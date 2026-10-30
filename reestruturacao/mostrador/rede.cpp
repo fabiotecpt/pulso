@@ -343,8 +343,8 @@ static void redeSubirOAp(const EstadoRede& r) {
 //  dela. Aqui só se regista o nome e se diz que está de pé.
 
 static void redeSubirOMdns(const EstadoRede& r) {
-  if (r.nomeMdns.valor[0] == '\0') return;
-  redeMdnsSubiu = MDNS.begin(r.nomeMdns.valor);
+  if (r.nomeMdnsDoMostrador.valor[0] == '\0') return;
+  redeMdnsSubiu = MDNS.begin(r.nomeMdnsDoMostrador.valor);
   if (!redeMdnsSubiu) registarLog(LOG_AVISO, LOG_MDNS_FALHOU, 0);
 }
 
@@ -387,7 +387,7 @@ static bool redeLigarASta(const EstadoRede& r) {
 //  sempre.
 static int64_t redeEsperaDaEscada(const EstadoRede& r) {
   const int64_t* escada =
-      (r.caminhoParaABase.valor == BASE_PELA_STA) ? REDE_ESCADA_PELA_STA : REDE_ESCADA_PELO_AP;
+      (r.caminhoParaABaseConfigurado.valor == BASE_PELA_STA) ? REDE_ESCADA_PELA_STA : REDE_ESCADA_PELO_AP;
   uint32_t indice = (redeFalhasSeguidas == 0) ? 0 : (redeFalhasSeguidas - 1);
   if (indice >= REDE_DEGRAUS_DA_ESCADA) indice = REDE_DEGRAUS_DA_ESCADA - 1;
   return escada[indice];
@@ -654,11 +654,11 @@ static void redeFecharAVolta(GrauDaDescoberta grauQueFalhou) {
 //  A exclusão nunca se pagou: o intervalo do AP são nove endereços, e o
 //  varrimento devolve falso de imediato sem STA.
 static GrauDaDescoberta redePrimeiraBuscaPorEndereco(const EstadoRede& r) {
-  return (r.caminhoParaABase.valor == BASE_PELO_AP) ? DESCOBERTA_CLIENTES : DESCOBERTA_VARRIMENTO;
+  return (r.caminhoParaABaseConfigurado.valor == BASE_PELO_AP) ? DESCOBERTA_CLIENTES : DESCOBERTA_VARRIMENTO;
 }
 
 static GrauDaDescoberta redeSegundaBuscaPorEndereco(const EstadoRede& r) {
-  return (r.caminhoParaABase.valor == BASE_PELO_AP) ? DESCOBERTA_VARRIMENTO : DESCOBERTA_CLIENTES;
+  return (r.caminhoParaABaseConfigurado.valor == BASE_PELO_AP) ? DESCOBERTA_VARRIMENTO : DESCOBERTA_CLIENTES;
 }
 
 static void redeDescobrirABase(const EstadoRede& r) {
@@ -729,8 +729,8 @@ struct FalhasDaBase {
 
 static void redeCopiarFalhasDaBase(const EstadoBase& base, void* contexto) {
   FalhasDaBase& f    = *static_cast<FalhasDaBase*>(contexto);
-  f.falhasSeguidas   = base.falhasSeguidas.valor;
-  f.temUltimoPedido  = base.ultimoPedidoEmMs.temValor();
+  f.falhasSeguidas   = base.falhasSeguidasDaBase.valor;
+  f.temUltimoPedido  = base.ultimoPedidoEmMs.valorJaExisteFuncao();
   f.ultimoPedidoEmMs = base.ultimoPedidoEmMs.valor;
 }
 
@@ -1159,7 +1159,7 @@ static bool redeSinalDaBaseNoAp(const char* enderecoDaBase, int32_t& rssi) {
 static void redeApurarEstado(EstadoRede& d, int64_t cadenciaEmMs) {
   // --- o AP ---
   d.apNoAr.definir(redeApSubiu);
-  d.canal.definir((uint8_t)WiFi.channel());
+  d.canalDoAp.definir((uint8_t)WiFi.channel());
   d.clientesNoAp.definir((uint8_t)WiFi.softAPgetStationNum());
   d.mdnsNoAr.definir(redeMdnsSubiu);
 
@@ -1171,12 +1171,12 @@ static void redeApurarEstado(EstadoRede& d, int64_t cadenciaEmMs) {
     char ip[16];
     redeGuardarIp(ip, sizeof(ip), WiFi.localIP());
     d.ipDaSta.definir(ip);
-    d.rssi.definir((int32_t)WiFi.RSSI());
-    d.bssid.definir(bssid);
+    d.sinalDaSta.definir((int32_t)WiFi.RSSI());
+    d.bssidDaSta.definir(bssid);
   } else {
     d.ipDaSta.semValor();
-    d.rssi.semValor();
-    d.bssid.semValor();
+    d.sinalDaSta.semValor();
+    d.bssidDaSta.semValor();
   }
 
   d.tentativasFalhadasSeguidas.definir(redeFalhasSeguidas);
@@ -1193,10 +1193,10 @@ static void redeApurarEstado(EstadoRede& d, int64_t cadenciaEmMs) {
   d.temPontoBom.definir(redePontoBomExiste);
   if (redePontoBomExiste) {
     d.bssidDoPontoBom.definir(redeBssidDoPontoBom);
-    d.rssiDoPontoBom.definir(redeRssiDoPontoBom);
+    d.sinalDoPontoBom.definir(redeRssiDoPontoBom);
   } else {
     d.bssidDoPontoBom.semValor();
-    d.rssiDoPontoBom.semValor();
+    d.sinalDoPontoBom.semValor();
   }
 
   if (redeSondagemEmCurso) {
@@ -1228,21 +1228,21 @@ static void redeApurarEstado(EstadoRede& d, int64_t cadenciaEmMs) {
   }
 
   CaminhoParaABase caminho = BASE_PELA_STA;
-  if (redeCaminhoDaBase(redeEnderecoDaBase, caminho)) d.caminhoDaBase.definir(caminho);
-  else                                                d.caminhoDaBase.semValor();
+  if (redeCaminhoDaBase(redeEnderecoDaBase, caminho)) d.caminhoParaABaseEmUso.definir(caminho);
+  else                                                d.caminhoParaABaseEmUso.semValor();
 
   bool alcancavel = false;
-  if (d.caminhoDaBase.temValor()) {
+  if (d.caminhoParaABaseEmUso.valorJaExisteFuncao()) {
     alcancavel = (caminho == BASE_PELO_AP) ? redeApSubiu : (redeSituacao == STA_LIGADA);
   }
   d.baseAlcancavel.definir(alcancavel);
 
   int32_t rssiDaBase = 0;
-  if (d.caminhoDaBase.temValor() && caminho == BASE_PELO_AP &&
+  if (d.caminhoParaABaseEmUso.valorJaExisteFuncao() && caminho == BASE_PELO_AP &&
       redeSinalDaBaseNoAp(redeEnderecoDaBase, rssiDaBase)) {
-    d.rssiDaBase.definir(rssiDaBase);
+    d.sinalDaBaseNoAp.definir(rssiDaBase);
   } else {
-    d.rssiDaBase.semValor();
+    d.sinalDaBaseNoAp.semValor();
   }
 
   d.grauDaDescoberta.definir(redeGrau);
@@ -1259,9 +1259,9 @@ static void redeApurarEstado(EstadoRede& d, int64_t cadenciaEmMs) {
 
   // --- a tarefa ---
   d.pilhaMinimaLivre.definir(pilhaMinimaLivreDestaTarefa());
-  d.pilha.definir(PILHA_DA_REDE);
-  d.cadenciaEmMs.definir(cadenciaEmMs);
-  d.atualizadoEmMs.definir(agoraEmMs());
+  d.pilhaTotal.definir(PILHA_DA_REDE);
+  d.cadenciaMs.definir(cadenciaEmMs);
+  d.estadoAtualizadoEmMs.definir(agoraEmMs());
 }
 
 // ---------------------------------------------------------------------------

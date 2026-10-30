@@ -193,9 +193,9 @@ static void sondagemPublicar() {
   else                             d.proximaRevisaoEmMs.semValor();
 
   d.pilhaMinimaLivre.definir(pilhaMinimaLivreDestaTarefa());
-  d.pilha.definir(PILHA_DA_SONDAGEM_MUNDO);
-  d.cadenciaEmMs.definir(sondagemCadencia);
-  d.atualizadoEmMs.definir(agoraEmMs());
+  d.pilhaTotal.definir(PILHA_DA_SONDAGEM_MUNDO);
+  d.cadenciaMs.definir(sondagemCadencia);
+  d.estadoAtualizadoEmMs.definir(agoraEmMs());
 
   estadoDaTarefa.publicar(d);
 }
@@ -205,7 +205,7 @@ static void sondagemPublicar() {
 // ---------------------------------------------------------------------------
 
 static void sondagemCopiarAlcancavel(const EstadoRede& rede, void* contexto) {
-  *static_cast<bool*>(contexto) = rede.baseAlcancavel.temValor() && rede.baseAlcancavel.valor;
+  *static_cast<bool*>(contexto) = rede.baseAlcancavel.valorJaExisteFuncao() && rede.baseAlcancavel.valor;
 }
 
 static bool sondagemBaseAlcancavel() {
@@ -347,7 +347,7 @@ static uint8_t sondagemVersaoHan(const RetratoDoContador& r) {
 static void sondagemPublicarRetrato(const RetratoDoContador& r, int64_t agora) {
   EstadoSondagemMundo& d = sondagemTrabalho;
 
-  d.apurado.definir(true);
+  d.mundoApurado.definir(true);
   d.numeroDeFases.definir(r.fases);
   d.temExportacao.definir(r.exportacao);
   d.potenciaContratada.definir(r.potencia);
@@ -356,9 +356,9 @@ static void sondagemPublicarRetrato(const RetratoDoContador& r, int64_t agora) {
   d.statusControl.definir((uint16_t)(((uint16_t)r.status[0] << 8) | r.status[1]));
   d.apuradoEmMs.definir(agora);
 
-  if (r.calendario[0] == 'C' && r.calendario[1] == 'D')      d.ciclo.definir(CICLO_DIARIO);
-  else if (r.calendario[0] == 'C' && r.calendario[1] == 'S') d.ciclo.definir(CICLO_SEMANAL);
-  else                                                       d.ciclo.definir(CICLO_DESCONHECIDO);
+  if (r.calendario[0] == 'C' && r.calendario[1] == 'D')      d.cicloHorario.definir(CICLO_DIARIO);
+  else if (r.calendario[0] == 'C' && r.calendario[1] == 'S') d.cicloHorario.definir(CICLO_SEMANAL);
+  else                                                       d.cicloHorario.definir(CICLO_DESCONHECIDO);
 
   switch (r.calendario[2]) {
     case '1': d.numeroDePeriodos.definir(PERIODOS_SIMPLES);      break;
@@ -372,12 +372,12 @@ static void sondagemPublicarRetrato(const RetratoDoContador& r, int64_t agora) {
 //  primeiro apuramento.
 static void sondagemRetirarRetrato() {
   EstadoSondagemMundo& d = sondagemTrabalho;
-  d.apurado.definir(false);
+  d.mundoApurado.definir(false);
   d.numeroDeFases.semValor();
   d.temExportacao.semValor();
   d.potenciaContratada.semValor();
   d.calendarioAtivo.semValor();
-  d.ciclo.semValor();
+  d.cicloHorario.semValor();
   d.numeroDePeriodos.semValor();
   d.versaoHan.semValor();
   d.statusControl.semValor();
@@ -606,12 +606,12 @@ static void sondagemPedirReinicio() {
 //  reinício. A partir daqui a tarefa só espera pelo corte. A revisão não se
 //  agenda: não há próxima.
 static void sondagemMundoMudou(int32_t mascara) {
-  char mudancas[sizeof(sondagemTrabalho.mudancas.valor)];
+  char mudancas[sizeof(sondagemTrabalho.mudancasEntreMundos.valor)];
   sondagemEscreverMudancas(mascara, mudancas, sizeof(mudancas));
 
   sondagemRetirarRetrato();
-  sondagemTrabalho.mudancas.definir(mudancas);
-  sondagemTrabalho.situacao.definir(MUNDO_MUDOU);
+  sondagemTrabalho.mudancasEntreMundos.definir(mudancas);
+  sondagemTrabalho.situacaoDaSondagem.definir(MUNDO_MUDOU);
 
   sondagemPassagemAberta = false;
   sondagemProximaRevisao = 0;
@@ -624,7 +624,7 @@ static void sondagemMundoMudou(int32_t mascara) {
 static void sondagemFecharPassagem() {
   //  Numa revisão, qualquer diferença reinicia o produto. Igual, publica-se
   //  por cima do anterior: os valores são os mesmos e só o instante é novo.
-  if (sondagemEUmaRevisao && sondagemTrabalho.apurado.valor) {
+  if (sondagemEUmaRevisao && sondagemTrabalho.mundoApurado.valor) {
     const int32_t mudou = sondagemDiferencas(sondagemTrabalho, sondagemEmCurso);
     if (mudou != 0) {
       sondagemMundoMudou(mudou);
@@ -682,20 +682,20 @@ static void sondagemTarefa(void* /*parametro*/) {
       }
     } else if (sondagemPassagemAberta) {
       if (!sondagemBaseAlcancavel()) {
-        d.situacao.definir(MUNDO_A_ESPERA_DA_BASE);
+        d.situacaoDaSondagem.definir(MUNDO_A_ESPERA_DA_BASE);
         sondagemBaseEstavaAlcancavel = false;
       } else {
         if (!sondagemBaseEstavaAlcancavel) {
           sondagemRecomecarEscada();
           sondagemBaseEstavaAlcancavel = true;
         }
-        d.situacao.definir(sondagemEUmaRevisao ? MUNDO_A_REVER : MUNDO_A_SONDAR);
+        d.situacaoDaSondagem.definir(sondagemEUmaRevisao ? MUNDO_A_REVER : MUNDO_A_SONDAR);
         sondagemCadencia = SONDAGEM_CADENCIA_A_SONDAR_MS;
         sondagemTentar();
-        if (!sondagemPassagemAberta && !sondagemReinicioPedido) d.situacao.definir(MUNDO_APURADO);
+        if (!sondagemPassagemAberta && !sondagemReinicioPedido) d.situacaoDaSondagem.definir(MUNDO_APURADO);
       }
     } else {
-      d.situacao.definir(MUNDO_APURADO);
+      d.situacaoDaSondagem.definir(MUNDO_APURADO);
       //  Marcada sem hora, e a hora chegou: prende-se à hora certa.
       if (sondagemProximaRevisao != 0 && !sondagemRevisaoPresaAHora && sondagemHaHora()) {
         sondagemAgendarRevisao();

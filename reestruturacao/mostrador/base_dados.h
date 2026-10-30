@@ -61,18 +61,18 @@ OPCOES_LISTA(CodigoDoPedido,
 //  Se a Base respondeu ao último pedido tentado. Diz por si o que se lê das
 //  falhas seguidas, e é o que o ecrã mostra na situação do produto. Sem valor
 //  até ao primeiro pedido tentado; um pedido que nem se tentou não o muda.
-DADO(bool, responde, BLOCO_DA_BASE + 1, 1, SEM_VALOR,
+DADO(bool, baseResponde, BLOCO_DA_BASE + 1, 1, SEM_VALOR,
      .rotulo = "Base responde", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "base")
 
 //  Sem valor enquanto a Base nunca respondeu.
 DADO(int64_t, ultimaRespostaEmMs, BLOCO_DA_BASE + 2, 1, SEM_VALOR,
      .rotulo = "Última resposta", .leitura = CANAIS_DE_CONSULTA, .grupo = "base",
-     .instante = CAMPO(ultimaRespostaEmMs), .mostrarIdade = true)
+     .tempo = TEMPO_ISO)
 
 //  Seguidas SEM resposta, com a Base alcançável. Um pedido que nem se tentou
 //  não conta: é o que a rede lê para redescobrir a Base ao fim de cinco, e
 //  contá-lo mandava-a procurar o que ela já anda a procurar.
-DADO(uint32_t, falhasSeguidas, BLOCO_DA_BASE + 3, 1, 0,
+DADO(uint32_t, falhasSeguidasDaBase, BLOCO_DA_BASE + 3, 1, 0,
      .rotulo = "Falhas seguidas", .leitura = CANAIS_DE_CONSULTA, .grupo = "base")
 
 // ============================================================================
@@ -85,25 +85,24 @@ DADO(uint32_t, pedidosFeitos, BLOCO_DA_BASE + 4, 1, 0,
 
 //  Nem chegou a haver tentativa: a Base não estava alcançável, ou o pedido não
 //  servia (sem caminho, URL grande, lugar sem PSRAM).
-DADO(uint32_t, naoTentados, BLOCO_DA_BASE + 5, 1, 0,
+DADO(uint32_t, pedidosNaoTentados, BLOCO_DA_BASE + 5, 1, 0,
      .rotulo = "Pedidos não tentados", .leitura = CANAIS_DE_CONSULTA, .grupo = "pedidos")
 
-//  Quando acabou de se atender o último pedido, tentado ou não. É o instante
-//  do código e da duração de baixo, que deixam de ter a idade do estado
-//  porque a base publica em cada acordar.
+//  Quando acabou de se atender o último pedido, tentado ou não. É também
+//  quando nasceram o código e a duração de baixo, que não têm a idade do
+//  estado, porque a base publica em cada acordar.
 DADO(int64_t, ultimoPedidoEmMs, BLOCO_DA_BASE + 6, 1, SEM_VALOR,
      .rotulo = "Último pedido", .leitura = CANAIS_DE_CONSULTA, .grupo = "pedidos",
-     .instante = CAMPO(ultimoPedidoEmMs), .mostrarIdade = true)
+     .tempo = TEMPO_ISO)
 
-DADO(CodigoDoPedido, ultimoCodigo, BLOCO_DA_BASE + 7, 1, SEM_VALOR,
-     .rotulo = "Código do último pedido", .leitura = CANAIS_DE_CONSULTA, .grupo = "pedidos",
-     .instante = CAMPO(ultimoPedidoEmMs))
+DADO(CodigoDoPedido, codigoDoUltimoPedido, BLOCO_DA_BASE + 7, 1, SEM_VALOR,
+     .rotulo = "Código do último pedido", .leitura = CANAIS_DE_CONSULTA, .grupo = "pedidos")
 
 //  Sem valor quando o último pedido nem se tentou. Tem teto no limite do
 //  próprio pedido, e fica em ms para se comparar com ele.
-DADO(int64_t, duracaoDoUltimoPedido, BLOCO_DA_BASE + 8, 1, SEM_VALOR,
-     .rotulo = "Duração do último pedido", .unidade = "ms", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "pedidos", .instante = CAMPO(ultimoPedidoEmMs))
+DADO(int64_t, duracaoDoUltimoPedidoMs, BLOCO_DA_BASE + 8, 1, SEM_VALOR,
+     .rotulo = "Duração do último pedido", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "pedidos", .tempo = TEMPO_DURACAO)
 
 // ============================================================================
 //  A tarefa
@@ -114,14 +113,14 @@ DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_BASE + 9, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "tarefa")
 
-DADO(uint32_t, pilha, BLOCO_DA_BASE + 10, 1, PILHA_DA_BASE,
+DADO(uint32_t, pilhaTotal, BLOCO_DA_BASE + 10, 1, PILHA_DA_BASE,
      .rotulo = "Pilha", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
 
 //  A espera máxima na caixa: a tarefa acorda com um pedido, ou ao fim disto
 //  para caducar os lugares e publicar.
-DADO(int64_t, cadenciaEmMs, BLOCO_DA_BASE + 11, 1, SEM_VALOR,
-     .rotulo = "Cadência", .unidade = "ms", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
+DADO(int64_t, cadenciaMs, BLOCO_DA_BASE + 11, 1, SEM_VALOR,
+     .rotulo = "Cadência", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa", .tempo = TEMPO_DURACAO)
 
-DADO(int64_t, atualizadoEmMs, BLOCO_DA_BASE + 12, 1, SEM_VALOR,
+DADO(int64_t, estadoAtualizadoEmMs, BLOCO_DA_BASE + 12, 1, SEM_VALOR,
      .rotulo = "Estado atualizado", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa",
-     .instante = CAMPO(atualizadoEmMs), .mostrarIdade = true)
+     .tempo = TEMPO_IDADE)

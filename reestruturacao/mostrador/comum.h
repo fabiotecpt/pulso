@@ -333,64 +333,65 @@ template <typename T>           struct Celula<T, 1>  { using t = T; };
 template <size_t N>             struct Celula<Texto, N> { using t = char[N + 1]; };
 template <>                     struct Celula<Texto, 1> { using t = char[2]; };
 
-//  QUALQUER DADO PODE ESTAR SEM VALOR. Não se declara nada para isso: cada
-//  campo do estado é um Dado, que guarda o valor e se o tem. Sem valor, a
-//  consola mostra "—" e a API mostrará null. Zero, texto vazio ou "por saber"
-//  são valores, e não querem dizer ausência.
+//  AS PEÇAS DE UM DADO:
+//    valor                 o valor;
+//    valorJaExiste         se o valor já chegou. Sem ele, a consola mostra "—"
+//                          e a API mostrará null. Zero, texto vazio ou "por
+//                          saber" são valores, e não querem dizer ausência;
+//    naoExisteNoContador   o dado não se aplica ao contador em vigor (a tensão
+//                          da fase 2 num monofásico). Não é ausência de valor:
+//                          é uma linha que não se aplica, e os canais
+//                          escondem-na se ela pedir .mostrar =
+//                          MOSTRAR_SO_SE_EXISTIR;
+//    nascimento            o instante, no relógio interno, em que o valor foi
+//                          obtido. Só nas linhas com .nascimento = true: nas
+//                          outras não existe, e não ocupa nada.
 //
 //  Na tarefa dona:
-//      d.rssi.definir(WiFi.RSSI());        com valor
-//      d.rssi.semValor();                  sem valor
-//      d.bssid.definir(WiFi.BSSID());      uma lista, a partir de um ponteiro
-//      d.ipDaSta.definir("192.168.1.2");   um texto, cortado ao tamanho
+//      d.sinalDaSta.definir(WiFi.RSSI());     com valor
+//      d.sinalDaSta.semValor();               sem valor
+//      d.bssidDaSta.definir(WiFi.BSSID());    uma lista, a partir de um ponteiro
+//      d.ipDaSta.definir("192.168.1.2");      um texto, cortado ao tamanho
+//      d.tensaoL1.definir(2301, nascimento);  o valor e o nascimento juntos
+//      d.tensaoL2.definirExisteNoContador(false);
 //  Em quem lê:
-//      if (r.rssi.temValor()) ... r.rssi.valor ...
+//      if (r.sinalDaSta.valorJaExisteFuncao()) ... r.sinalDaSta.valor ...
 //
-//  O campo valor só tem significado com temValor(). Sem valor, os bytes ficam
-//  a zero.
-//
-//  O INSTANTE PRÓPRIO: uma linha com .instanteProprio guarda o instante do
-//  valor dentro do próprio Dado, ao lado dele. A dona escreve os dois juntos:
-//      d.tensaoL1.definir(2301, instante);
-//  Sem valor, o instante vai com ele. Numa linha sem a propriedade o campo
-//  não existe, e não ocupa nada.
-//
-//  O QUE NÃO EXISTE NESTE MUNDO: todo o Dado tem a marca naoExiste, a falso
-//  de origem. A dona acende-a nos dados que o mundo em vigor não tem, e os
-//  canais escondem-nos se a linha pedir .mostrar = MOSTRAR_SO_SE_EXISTIR. Não
-//  é ausência de valor: é uma linha que não se aplica.
+//  O campo valor só tem significado com valor. Sem valor, os bytes ficam a
+//  zero, e o nascimento também.
 //  Um ponteiro nulo de texto lê-se como vazio.
 inline const char* textoOuVazio(const char* texto) { return (texto != nullptr) ? texto : ""; }
 
-//  O lugar do instante numa linha sem .instanteProprio: vazio, e com o
+//  O lugar do nascimento numa linha sem .nascimento: vazio, e com o
 //  [[no_unique_address]] não ocupa nada.
-struct SemInstanteProprio {};
+struct SemNascimento {};
 
-template <typename C, bool INSTANTE_PROPRIO = false>
+template <typename C, bool COM_NASCIMENTO = false>
 struct Dado {
   using Tipo = C;
 
   C    valor;
-  bool tem;
-  bool naoExiste;
-  [[no_unique_address]] std::conditional_t<INSTANTE_PROPRIO, int64_t, SemInstanteProprio> instante;
+  bool valorJaExiste;
+  bool naoExisteNoContador;
+  [[no_unique_address]] std::conditional_t<COM_NASCIMENTO, int64_t, SemNascimento> nascimento;
 
-  bool temValor() const { return tem; }
-  bool existe() const { return !naoExiste; }
-  void definirExiste(bool sim) { naoExiste = !sim; }
+  //  As funções levam "Funcao" no nome, porque o campo já tem o nome curto.
+  bool valorJaExisteFuncao() const { return valorJaExiste; }
+  bool existeNoContadorFuncao() const { return !naoExisteNoContador; }
+  void definirExisteNoContador(bool sim) { naoExisteNoContador = !sim; }
 
   void semValor() {
     memset(&valor, 0, sizeof(valor));
-    tem = false;
-    if constexpr (INSTANTE_PROPRIO) instante = 0;
+    valorJaExiste = false;
+    if constexpr (COM_NASCIMENTO) nascimento = 0;
   }
 
-  //  O valor e o instante dele, numa linha com .instanteProprio.
+  //  O valor e o nascimento dele, numa linha com .nascimento.
   template <typename V>
   void definir(const V& novo, int64_t quando) {
-    static_assert(INSTANTE_PROPRIO, "o instante junto do valor só numa linha com .instanteProprio");
+    static_assert(COM_NASCIMENTO, "o nascimento junto do valor só numa linha com .nascimento");
     definir(novo);
-    if constexpr (INSTANTE_PROPRIO) instante = quando;
+    if constexpr (COM_NASCIMENTO) nascimento = quando;
   }
 
   template <typename V>
@@ -405,13 +406,9 @@ struct Dado {
     } else {
       valor = static_cast<C>(novo);
     }
-    tem = true;
+    valorJaExiste = true;
   }
 };
-
-//  A posição do "tem" dentro do Dado de um instante. Serve a leitura do
-//  .instante, que aponta para o valor de outro dado.
-static constexpr size_t POSICAO_DO_TEM_NUM_INSTANTE = offsetof(Dado<int64_t>, tem);
 
 //  O valor inicial de um dado que arranca sem valor.
 struct SemValorInicial {};
@@ -705,9 +702,6 @@ enum Ficheiro : uint8_t {
   FICHEIRO_CONFIGURACAO = 1
 };
 
-//  Sem .instante: o campo não aponta para nenhum outro.
-static constexpr int16_t SEM_CAMPO = -1;
-
 //  Quando um dado aparece nos canais. SEMPRE é o de origem; SO_SE_EXISTIR
 //  esconde-o enquanto a dona disser que o mundo em vigor não o tem.
 enum QuandoMostrar : uint8_t {
@@ -726,6 +720,23 @@ enum FormaHexadecimal : uint8_t {
   HEXADECIMAL_NAO      = 0,
   HEXADECIMAL_SEPARADO = 1,
   HEXADECIMAL_JUNTO    = 2
+};
+
+//  Como se mostra um dado cujo VALOR é tempo. Só serve a esses dados.
+//    NENHUM        o valor mostra-se como qualquer outro;
+//    IDADE         um instante do relógio interno, pela distância a agora:
+//                  "há x" se já passou, "daqui a x" se ainda não chegou;
+//    ISO           um instante do relógio interno, na hora legal ISO
+//                  ("2026-10-30T19:03:35+00:00"); sem hora, como a IDADE;
+//    ISO_DE_UTC    um valor já em UTC, em segundos desde 1970, na hora legal
+//                  ISO; sem região, em UTC com o "Z";
+//    DURACAO       uma duração em ms, "+0000:00:00:05.000", sem unidade.
+enum FormaDoTempo : uint8_t {
+  TEMPO_NENHUM     = 0,
+  TEMPO_IDADE      = 1,
+  TEMPO_ISO        = 2,
+  TEMPO_ISO_DE_UTC = 3,
+  TEMPO_DURACAO    = 4
 };
 
 struct Propriedades {
@@ -750,17 +761,8 @@ struct Propriedades {
   //  Secção na consola e na página; independente da tarefa dona.
   const char*       grupo          = "";
 
-  //  O dado int64_t da mesma tarefa com o instante em que este valor foi
-  //  obtido. Escreve-se com CAMPO(nome); o gerar_tabela.h confere que o campo
-  //  existe e é do tipo certo. Só quando o valor tem um instante próprio,
-  //  diferente da atualização do estado.
-  int16_t           instante       = SEM_CAMPO;
-
-  //  Com o instante: a idade ("há +0000:00:00:06.879") ou a hora ISO. Um dado
-  //  cujo .instante aponta para ele próprio é um instante: mostra-se só a
-  //  idade, sem o número cru.
-  bool              mostrarIdade   = false;
-  bool              mostrarHoraIso = false;
+  //  Só nos dados cujo valor é tempo: como esse valor se mostra.
+  FormaDoTempo      tempo          = TEMPO_NENHUM;
 
   //  Valor inicial vazio quer dizer "a dona calcula-o no arranque".
   bool              derivado       = false;
@@ -779,15 +781,10 @@ struct Propriedades {
   //  quer dizer nada. Ver TEXTO_OFUSCADO.
   uint8_t           ofuscar        = 0;
 
-  //  O valor é o instante (agoraEmMs) de uma coisa marcada para depois — uma
-  //  tentativa, uma sondagem. Mostra-se quanto falta ("daqui a
-  //  +0000:00:00:40.000"), calculado na hora em que se lê; com o prazo já
-  //  passado, sai com sinal menos. Sem nada marcado, fica sem valor.
-  bool              mostrarFalta   = false;
-
-  //  O instante do valor vive dentro do próprio Dado, e não noutro dado: cada
-  //  valor tem o seu (as leituras do contador). Exclui o .instante.
-  bool              instanteProprio = false;
+  //  O dado guarda o seu nascimento: o instante em que o valor foi obtido. Só
+  //  quando nenhum outro dado da tarefa o diz (as grandezas do contador, que
+  //  a Base leu cada uma no seu instante).
+  bool              nascimento     = false;
 
   //  Se o dado se esconde quando o mundo em vigor não o tem.
   QuandoMostrar     mostrar        = MOSTRAR_SEMPRE;
@@ -805,9 +802,9 @@ struct LinhaDado {
   bool                 comSinal;
   uint16_t             elementos;           // num texto, o tamanho máximo
   uint16_t             posicao;             // offsetof do valor no estado
-  uint16_t             posicaoDoTem;        // offsetof do "tem" no estado
-  uint16_t             posicaoDoNaoExiste;  // offsetof do "naoExiste" no estado
-  uint16_t             posicaoDoInstante;   // offsetof do instante próprio; só com .instanteProprio
+  uint16_t             posicaoDoValorJaExiste;        // offsetof do "valorJaExiste" no estado
+  uint16_t             posicaoDoNaoExisteNoContador;  // offsetof do "naoExisteNoContador"
+  uint16_t             posicaoDoNascimento;           // offsetof do nascimento; só com .nascimento
   uint16_t             tamanho;             // sizeof do valor
   const ListaDeOpcoes* opcoes;              // só nas opções
   bool                 inicialComValor;     // falso = arranca sem valor
@@ -835,7 +832,7 @@ inline const char* rotuloDaLinha(const LinhaDado& linha) {
 //
 //  A linha conta-se a partir do zero, pela ordem da lista. Os motivos:
 //     1  o número está fora dos blocos da tarefa
-//     2  o .instante não aponta para um dado int64_t simples da mesma tarefa
+//     2  (deixou de existir)
 //     3  um enum sem OPCOES_LISTA, ou uma opção em lista
 //     4  o valor inicial é recusado pela restrição, ou não está nas opções
 //     5  o valor inicial não é do tipo do dado (texto num número, ou ao
@@ -847,9 +844,10 @@ inline const char* rotuloDaLinha(const LinhaDado& linha) {
 //     9  rótulo vazio: nullptr é que quer dizer "o nome"
 //    10  hexadecimal ou decimais fora de um inteiro
 //    11  ofuscar num canal que não está na leitura
-//    12  mostrarFalta num dado que não é int64_t simples
+//    12  .tempo que não serve ao tipo: IDADE e ISO só num int64_t simples;
+//        ISO_DE_UTC e DURACAO só num inteiro
 //    13  um dado guardado em ficheiro sem valor inicial: é o valor de fábrica
-//    14  .instanteProprio e .instante na mesma linha: o instante é um ou outro
+//    14  (deixou de existir)
 //    15  HEXADECIMAL_SEPARADO num dado de um só elemento: não há o que separar
 static constexpr int32_t TABELA_COERENTE = -1;
 
@@ -865,15 +863,6 @@ constexpr int32_t primeiraLinhaDoente(const LinhaDado* tabela, uint16_t numero,
 
     if (l.numero < bloco || l.numero >= (uint32_t)bloco + (uint32_t)blocos * TAMANHO_DO_BLOCO) {
       return e + 1;
-    }
-    if (l.p.instanteProprio && l.p.instante != SEM_CAMPO) return e + 14;
-
-    if (l.p.instante != SEM_CAMPO) {
-      bool certo = false;
-      for (uint16_t j = 0; j < numero; j++) {
-        if (tabela[j].posicao == (uint16_t)l.p.instante) certo = instanteSimples(tabela[j]);
-      }
-      if (!certo) return e + 2;
     }
 
     const Restricao& r = l.p.restricao;
@@ -912,7 +901,11 @@ constexpr int32_t primeiraLinhaDoente(const LinhaDado* tabela, uint16_t numero,
       return e + 10;
     }
     if ((l.p.ofuscar & ~l.p.leitura) != 0) return e + 11;
-    if (l.p.mostrarFalta && !instanteSimples(l)) return e + 12;
+    if ((l.p.tempo == TEMPO_IDADE || l.p.tempo == TEMPO_ISO) && !instanteSimples(l)) return e + 12;
+    if ((l.p.tempo == TEMPO_ISO_DE_UTC || l.p.tempo == TEMPO_DURACAO) &&
+        (l.tipo != TIPO_INTEIRO || l.elementos != 1)) {
+      return e + 12;
+    }
     if (l.p.ficheiro != FICHEIRO_NENHUM && !l.inicialComValor) return e + 13;
     if (l.p.hexadecimal == HEXADECIMAL_SEPARADO && l.elementos == 1) return e + 15;
   }

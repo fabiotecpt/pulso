@@ -27,29 +27,27 @@ const RegistoDeTarefa* registoPorNumero(uint16_t numero);   // pelo bloco
 const LinhaDado* registoLinhaPorNumero(const RegistoDeTarefa& tarefa, uint16_t numero);
 const LinhaDado* registoLinhaPorNome(const RegistoDeTarefa& tarefa, const char* nome);
 
-//  A linha cuja posição no estado é esta. Serve o .instante.
-const LinhaDado* registoLinhaPorPosicao(const RegistoDeTarefa& tarefa, int16_t posicao);
-
 //  Os valores iniciais de todas as linhas, num estado de trabalho. Uma linha
 //  com SEM_VALOR arranca sem valor; um texto derivado fica vazio, com valor:
 //  é a dona que o calcula.
 void registoAplicarIniciais(const LinhaDado* tabela, uint16_t numero, void* estado);
 
-//  Se um dado tem valor, se existe no mundo em vigor, e o instante dele (0 =
-//  sem instante), tirados de uma fotografia ou de uma leitura parcial.
-bool    registoTemValor(const LinhaDado& linha, const void* estado);
-bool    registoExiste(const LinhaDado& linha, const void* estado);
-int64_t registoInstante(const LinhaDado& linha, const void* estado);
+//  Se o valor de um dado já existe, se o dado existe no contador em vigor, e
+//  o nascimento dele (0 = sem nascimento), tirados de uma fotografia ou de
+//  uma leitura parcial.
+bool    registoValorJaExiste(const LinhaDado& linha, const void* estado);
+bool    registoExisteNoContador(const LinhaDado& linha, const void* estado);
+int64_t registoNascimento(const LinhaDado& linha, const void* estado);
 
-//  A leitura parcial de um dado pelo número: o valor, se o tem, e o instante
-//  vêm juntos, da mesma publicação, debaixo de uma só tranca.
+//  A leitura parcial de um dado pelo número: o valor, se já existe, e o
+//  nascimento vêm juntos, da mesma publicação, debaixo de uma só tranca.
 struct LeituraDeDado {
   const RegistoDeTarefa* tarefa;
   const LinhaDado*       linha;
   uint8_t                valor[TAMANHO_MAXIMO_DO_VALOR];
-  bool                   temValor;
-  bool                   existe;     // falso: o mundo em vigor não o tem
-  int64_t                instante;   // 0 = sem instante
+  bool                   valorJaExiste;
+  bool                   existeNoContador;   // falso: o contador em vigor não o tem
+  int64_t                nascimento;         // 0 = sem nascimento
 };
 
 //  Falso se o número não existir, ou se o dado for maior do que o buffer.

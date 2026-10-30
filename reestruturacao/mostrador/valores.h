@@ -25,6 +25,11 @@
 //  alinham. Recebe milissegundos; a medida do destino é LARGURA_DA_DURACAO.
 void formatarDuracao(int64_t duracaoEmMs, char* destino, size_t tamanho);
 
+//  Um valor de tempo na forma pedida (FormaDoTempo, no comum.h). Na IDADE, o
+//  sinal decide: "há x" se o instante já passou, "daqui a x" se não chegou.
+//  A medida do destino é TAMANHO_DO_TEXTO_DE_UM_VALOR, e chega sempre.
+void formatarTempo(FormaDoTempo forma, int64_t valor, char* destino, size_t tamanho);
+
 //  Um inteiro com as casas decimais e a unidade: 2301, 1 casa e "V" escreve-se
 //  "230.1 V". O sinal só sai quando é negativo; sem unidade, sem espaço.
 void formatarValorEscalado(int64_t valor, uint8_t casas, const char* unidade,

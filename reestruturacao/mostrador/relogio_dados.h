@@ -60,19 +60,20 @@ OPCOES_LISTA(MotivoDaRecusa,
 //  A hora
 // ============================================================================
 
-DADO(SituacaoDoRelogio, situacao, BLOCO_DO_RELOGIO + 1, 1, HORA_A_ESPERA,
+DADO(SituacaoDoRelogio, situacaoDaHora, BLOCO_DO_RELOGIO + 1, 1, HORA_A_ESPERA,
      .rotulo = "Situação", .leitura = CANAIS_DE_CONSULTA, .grupo = "hora")
 
 //  O UTC do acerto, em segundos desde 1970. Sem valor até à primeira leitura
 //  aceite; a partir daí não volta a ficar sem valor neste arranque.
-DADO(int64_t, utcDoAcerto, BLOCO_DO_RELOGIO + 2, 1, SEM_VALOR,
-     .rotulo = "UTC do acerto", .unidade = "s", .leitura = CANAIS_DE_CONSULTA, .grupo = "hora")
+DADO(int64_t, acertoEmUtc, BLOCO_DO_RELOGIO + 2, 1, SEM_VALOR,
+     .rotulo = "Acerto da hora, em UTC", .leitura = CANAIS_DE_CONSULTA, .grupo = "hora",
+     .tempo = TEMPO_ISO_DE_UTC)
 
 //  O agoraEmMs() em que começou o segundo utcDoAcerto. A hora ISO dele é a
 //  hora do acerto.
-DADO(int64_t, acertadoEmMs, BLOCO_DO_RELOGIO + 3, 1, SEM_VALOR,
-     .rotulo = "Acertado", .leitura = CANAIS_DE_CONSULTA, .grupo = "hora",
-     .instante = CAMPO(acertadoEmMs), .mostrarIdade = true, .mostrarHoraIso = true)
+DADO(int64_t, relogioInternoNoAcertoEmMs, BLOCO_DO_RELOGIO + 3, 1, SEM_VALOR,
+     .rotulo = "Relógio interno no acerto da hora", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "hora", .tempo = TEMPO_DURACAO)
 
 //  O desvio da hora legal em relação ao UTC, agora: o da região mais a hora
 //  de verão pela regra da UE. É o que o produto aplica.
@@ -104,19 +105,18 @@ DADO(Regiao, regiao, BLOCO_DO_RELOGIO + 6, 1, REGIAO_CONTINENTE,
 //  SER NEGATIVO: uma leitura de antes do arranque.
 DADO(int64_t, ultimaLeituraAceiteEmMs, BLOCO_DO_RELOGIO + 7, 1, SEM_VALOR,
      .rotulo = "Última leitura aceite", .leitura = CANAIS_DE_CONSULTA, .grupo = "leituras",
-     .instante = CAMPO(ultimaLeituraAceiteEmMs), .mostrarIdade = true)
+     .tempo = TEMPO_ISO)
 
 //  O que o contador diz, pelo bit 7 do byte de estado da última leitura
 //  aceite. A hora que o produto mostra não sai daqui, sai da regra (o
 //  desvioDaHoraLegal); os dois só divergem na guarda da mudança de hora.
 DADO(HorarioLegal, horarioDoContador, BLOCO_DO_RELOGIO + 8, 1, SEM_VALOR,
-     .rotulo = "Horário do contador", .leitura = CANAIS_DE_CONSULTA, .grupo = "leituras",
-     .instante = CAMPO(ultimaLeituraAceiteEmMs))
+     .rotulo = "Horário do contador", .leitura = CANAIS_DE_CONSULTA, .grupo = "leituras")
 
-DADO(uint32_t, leiturasAceites, BLOCO_DO_RELOGIO + 9, 1, 0,
+DADO(uint32_t, leiturasDoRelogioAceites, BLOCO_DO_RELOGIO + 9, 1, 0,
      .rotulo = "Leituras aceites", .leitura = CANAIS_DE_CONSULTA, .grupo = "leituras")
 
-DADO(uint32_t, leiturasRecusadas, BLOCO_DO_RELOGIO + 10, 1, 0,
+DADO(uint32_t, leiturasDoRelogioRecusadas, BLOCO_DO_RELOGIO + 10, 1, 0,
      .rotulo = "Leituras recusadas", .leitura = CANAIS_DE_CONSULTA, .grupo = "leituras")
 
 //  Porque é que a última leitura julgada foi recusada, e o valor cru que
@@ -139,21 +139,22 @@ DADO(uint16_t, valorRecusado, BLOCO_DO_RELOGIO + 12, 1, SEM_VALOR,
 
 //  Positivo é o contador adiantado. O instante é o do acerto que a fez.
 DADO(int64_t, ultimaCorrecaoMs, BLOCO_DO_RELOGIO + 13, 1, SEM_VALOR,
-     .rotulo = "Última correção", .unidade = "ms", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "correcao", .instante = CAMPO(acertadoEmMs), .mostrarIdade = true)
+     .rotulo = "Última correção", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "correcao", .tempo = TEMPO_DURACAO)
 
 //  As duas constantes, para comparar com a última correção.
 DADO(int64_t, bandaMortaMs, BLOCO_DO_RELOGIO + 14, 1, 5000,
-     .rotulo = "Banda morta", .unidade = "ms", .leitura = CANAIS_DE_CONSULTA, .grupo = "correcao")
+     .rotulo = "Banda morta", .leitura = CANAIS_DE_CONSULTA, .grupo = "correcao",
+     .tempo = TEMPO_DURACAO)
 
 DADO(int64_t, saltoQueReiniciaMs, BLOCO_DO_RELOGIO + 15, 1, 60000,
-     .rotulo = "Salto que reinicia", .unidade = "ms", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "correcao")
+     .rotulo = "Salto que reinicia", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "correcao", .tempo = TEMPO_DURACAO)
 
 //  O salto que pediu o reinício. Sem valor enquanto não houver.
 DADO(int64_t, saltoQuePediuReinicioMs, BLOCO_DO_RELOGIO + 16, 1, SEM_VALOR,
-     .rotulo = "Salto que pediu reinício", .unidade = "ms", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "correcao")
+     .rotulo = "Salto que pediu reinício", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "correcao", .tempo = TEMPO_DURACAO)
 
 // ============================================================================
 //  A tarefa
@@ -164,12 +165,12 @@ DADO(uint32_t, pilhaMinimaLivre, BLOCO_DO_RELOGIO + 17, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "tarefa")
 
-DADO(uint32_t, pilha, BLOCO_DO_RELOGIO + 18, 1, PILHA_DO_RELOGIO,
+DADO(uint32_t, pilhaTotal, BLOCO_DO_RELOGIO + 18, 1, PILHA_DO_RELOGIO,
      .rotulo = "Pilha", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
 
-DADO(int64_t, cadenciaEmMs, BLOCO_DO_RELOGIO + 19, 1, SEM_VALOR,
-     .rotulo = "Cadência", .unidade = "ms", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
+DADO(int64_t, cadenciaMs, BLOCO_DO_RELOGIO + 19, 1, SEM_VALOR,
+     .rotulo = "Cadência", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa", .tempo = TEMPO_DURACAO)
 
-DADO(int64_t, atualizadoEmMs, BLOCO_DO_RELOGIO + 20, 1, SEM_VALOR,
+DADO(int64_t, estadoAtualizadoEmMs, BLOCO_DO_RELOGIO + 20, 1, SEM_VALOR,
      .rotulo = "Estado atualizado", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa",
-     .instante = CAMPO(atualizadoEmMs), .mostrarIdade = true, .mostrarHoraIso = true)
+     .tempo = TEMPO_IDADE)

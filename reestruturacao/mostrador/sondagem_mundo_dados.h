@@ -63,66 +63,59 @@ OPCOES_LISTA(SituacaoDaSondagemMundo,
 
 //  Diz que a sondagem correu bem no total: só com ele verdadeiro o retrato
 //  vale. Quem lê o retrato confere-o primeiro, e falso é sempre PARAR.
-DADO(bool, apurado, BLOCO_DA_SONDAGEM_MUNDO + 1, 1, false,
+DADO(bool, mundoApurado, BLOCO_DA_SONDAGEM_MUNDO + 1, 1, false,
      .rotulo = "Mundo apurado", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "retrato")
 
 //  Pela recusa: o registo da energia importada da fase 1 só existe num
 //  trifásico.
 DADO(NumeroDeFases, numeroDeFases, BLOCO_DA_SONDAGEM_MUNDO + 2, 1, SEM_VALOR,
-     .rotulo = "Número de fases", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato",
-     .instante = CAMPO(apuradoEmMs))
+     .rotulo = "Número de fases", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato")
 
 //  Pela recusa: o registo da energia exportada só existe com exportação.
 DADO(bool, temExportacao, BLOCO_DA_SONDAGEM_MUNDO + 3, 1, SEM_VALOR,
-     .rotulo = "Exportação", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato",
-     .instante = CAMPO(apuradoEmMs))
+     .rotulo = "Exportação", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato")
 
 //  Em VA, como o contador a dá; mostra-se em kVA.
 DADO(uint32_t, potenciaContratada, BLOCO_DA_SONDAGEM_MUNDO + 4, 1, SEM_VALOR,
      .rotulo = "Potência contratada", .unidade = "kVA", .decimais = 3,
-     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "retrato", .instante = CAMPO(apuradoEmMs))
+     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "retrato")
 
 //  O nome do calendário TAL COMO O CONTADOR O DEVOLVE, com os espaços: "CD3T  ".
 //  Guarda-se cru e interpreta-se por cima, no ciclo e no número de períodos.
 DADO(Texto, calendarioAtivo, BLOCO_DA_SONDAGEM_MUNDO + 5, 6, SEM_VALOR,
-     .rotulo = "Calendário ativo", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato",
-     .instante = CAMPO(apuradoEmMs))
+     .rotulo = "Calendário ativo", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato")
 
 //  Desconhecido quando o calendário não começa por CD nem por CS.
-DADO(CicloHorario, ciclo, BLOCO_DA_SONDAGEM_MUNDO + 6, 1, SEM_VALOR,
-     .rotulo = "Ciclo horário do contador", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato",
-     .instante = CAMPO(apuradoEmMs))
+DADO(CicloHorario, cicloHorario, BLOCO_DA_SONDAGEM_MUNDO + 6, 1, SEM_VALOR,
+     .rotulo = "Ciclo horário do contador", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato")
 
 //  Desconhecido quando o calendário não traz 1, 2 nem 3. Serve o dinheiro e os
 //  tarifários.
 DADO(PeriodosDoContador, numeroDePeriodos, BLOCO_DA_SONDAGEM_MUNDO + 7, 1, SEM_VALOR,
-     .rotulo = "Número de períodos", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato",
-     .instante = CAMPO(apuradoEmMs))
+     .rotulo = "Número de períodos", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato")
 
 //  Os bits 5:4 do primeiro octeto do status control: 0 é V0, 1 é V1. Muda as
 //  tramas que o codec_mundo usa.
 DADO(uint8_t, versaoHan, BLOCO_DA_SONDAGEM_MUNDO + 8, 1, SEM_VALOR,
-     .rotulo = "Versão HAN", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato",
-     .instante = CAMPO(apuradoEmMs))
+     .rotulo = "Versão HAN", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato")
 
 //  O registo cru do status control, os dois octetos num só número, o primeiro
 //  como o mais significativo: sai como 0x1323. Ninguém o lê: guarda-se para se
 //  perceber em campo uma leitura estranha, sem lá ir com um portátil.
 DADO(uint16_t, statusControl, BLOCO_DA_SONDAGEM_MUNDO + 9, 1, SEM_VALOR,
      .rotulo = "Status control (cru)", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato",
-     .instante = CAMPO(apuradoEmMs), .hexadecimal = HEXADECIMAL_JUNTO)
+     .hexadecimal = HEXADECIMAL_JUNTO)
 
 //  Quando se tirou o retrato publicado. É o instante de todos os dados do
 //  retrato, e a hora ISO dele é a hora do retrato.
 DADO(int64_t, apuradoEmMs, BLOCO_DA_SONDAGEM_MUNDO + 10, 1, SEM_VALOR,
-     .rotulo = "Apurado", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato",
-     .instante = CAMPO(apuradoEmMs), .mostrarIdade = true, .mostrarHoraIso = true)
+     .rotulo = "Apurado", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato", .tempo = TEMPO_ISO)
 
 // ============================================================================
 //  A sondagem
 // ============================================================================
 
-DADO(SituacaoDaSondagemMundo, situacao, BLOCO_DA_SONDAGEM_MUNDO + 11, 1, MUNDO_A_ESPERA_DA_BASE,
+DADO(SituacaoDaSondagemMundo, situacaoDaSondagem, BLOCO_DA_SONDAGEM_MUNDO + 11, 1, MUNDO_A_ESPERA_DA_BASE,
      .rotulo = "Situação", .leitura = CANAIS_DE_CONSULTA, .grupo = "sondagem")
 
 //  Quantas das cinco sondas faltam na passagem em curso. Sem valor fora de
@@ -134,17 +127,17 @@ DADO(uint8_t, sondasEmFalta, BLOCO_DA_SONDAGEM_MUNDO + 12, 1, SEM_VALOR,
 //  uma passagem.
 DADO(int64_t, proximaTentativaEmMs, BLOCO_DA_SONDAGEM_MUNDO + 13, 1, SEM_VALOR,
      .rotulo = "Próxima tentativa", .leitura = CANAIS_DE_CONSULTA, .grupo = "sondagem",
-     .mostrarFalta = true)
+     .tempo = TEMPO_IDADE)
 
 //  Quando abre a revisão diária, e a que horas. Sem valor sem retrato
 //  publicado.
 DADO(int64_t, proximaRevisaoEmMs, BLOCO_DA_SONDAGEM_MUNDO + 14, 1, SEM_VALOR,
      .rotulo = "Próxima revisão", .leitura = CANAIS_DE_CONSULTA, .grupo = "sondagem",
-     .mostrarHoraIso = true, .mostrarFalta = true)
+     .tempo = TEMPO_ISO)
 
 //  Os nomes dos dados do retrato que a revisão achou diferentes, separados
 //  por vírgulas. Sem valor enquanto o mundo não mudou.
-DADO(Texto, mudancas, BLOCO_DA_SONDAGEM_MUNDO + 15, 96, SEM_VALOR,
+DADO(Texto, mudancasEntreMundos, BLOCO_DA_SONDAGEM_MUNDO + 15, 96, SEM_VALOR,
      .rotulo = "O que mudou", .leitura = CANAIS_DE_CONSULTA, .grupo = "sondagem")
 
 // ============================================================================
@@ -171,13 +164,13 @@ DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_SONDAGEM_MUNDO + 17, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "tarefa")
 
-DADO(uint32_t, pilha, BLOCO_DA_SONDAGEM_MUNDO + 18, 1, PILHA_DA_SONDAGEM_MUNDO,
+DADO(uint32_t, pilhaTotal, BLOCO_DA_SONDAGEM_MUNDO + 18, 1, PILHA_DA_SONDAGEM_MUNDO,
      .rotulo = "Pilha", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
 
 //  200 ms durante uma passagem, 1 s fora dela.
-DADO(int64_t, cadenciaEmMs, BLOCO_DA_SONDAGEM_MUNDO + 19, 1, SEM_VALOR,
-     .rotulo = "Cadência", .unidade = "ms", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
+DADO(int64_t, cadenciaMs, BLOCO_DA_SONDAGEM_MUNDO + 19, 1, SEM_VALOR,
+     .rotulo = "Cadência", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa", .tempo = TEMPO_DURACAO)
 
-DADO(int64_t, atualizadoEmMs, BLOCO_DA_SONDAGEM_MUNDO + 20, 1, SEM_VALOR,
+DADO(int64_t, estadoAtualizadoEmMs, BLOCO_DA_SONDAGEM_MUNDO + 20, 1, SEM_VALOR,
      .rotulo = "Estado atualizado", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa",
-     .instante = CAMPO(atualizadoEmMs), .mostrarIdade = true)
+     .tempo = TEMPO_IDADE)

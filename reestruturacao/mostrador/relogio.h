@@ -80,5 +80,5 @@ bool relogioFormatarIsoUtc(int64_t utc, char* destino, size_t tamanho);
 bool relogioFormatarIsoLegal(int64_t utc, char* destino, size_t tamanho);
 
 //  A hora ISO de um instante do Mostrador: a legal, ou a UTC se a legal não
-//  se souber. Falso sem hora. É o que a consola escreve no .mostrarHoraIso.
+//  se souber. Falso sem hora. É o que o TEMPO_ISO escreve.
 bool relogioFormatarInstanteIso(int64_t instanteEmMs, char* destino, size_t tamanho);

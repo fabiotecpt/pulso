@@ -60,9 +60,6 @@
 #undef OPCAO
 
 // --- 2. a tabela -------------------------------------------------------------
-//  CAMPO(nome) é a posição do valor de outro dado do mesmo estado, para o
-//  .instante. Um nome que não existe não compila.
-#define CAMPO(nome) ((int16_t)offsetof(ESTADO, nome.valor))
 #define OPCOES_LISTA(tipo, ...)
 #define DADO(tipo, nome, numero, elementos, inicial, ...)                          \
   {(uint16_t)(numero),                                                             \
@@ -72,9 +69,9 @@
    comSinal<tipo>(),                                                               \
    (uint16_t)(elementos),                                                          \
    (uint16_t)offsetof(ESTADO, nome.valor),                                         \
-   (uint16_t)offsetof(ESTADO, nome.tem),                                           \
-   (uint16_t)offsetof(ESTADO, nome.naoExiste),                                     \
-   (uint16_t)offsetof(ESTADO, nome.instante),                                      \
+   (uint16_t)offsetof(ESTADO, nome.valorJaExiste),                                 \
+   (uint16_t)offsetof(ESTADO, nome.naoExisteNoContador),                           \
+   (uint16_t)offsetof(ESTADO, nome.nascimento),                                    \
    (uint16_t)sizeof(decltype(ESTADO::nome)::Tipo),                                 \
    OpcoesDe<tipo>::lista,                                                          \
    comValorInicial(inicial),                                                       \
@@ -86,7 +83,6 @@ static constexpr LinhaDado TABELA_DE_DADOS[] = {
 };
 #undef DADO
 #undef OPCOES_LISTA
-#undef CAMPO
 
 static constexpr uint16_t NUMERO_DE_DADOS =
     (uint16_t)(sizeof(TABELA_DE_DADOS) / sizeof(TABELA_DE_DADOS[0]));

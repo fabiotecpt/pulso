@@ -187,7 +187,7 @@ uint16_t configuracaoCarregar(const RegistoDeTarefa& tarefa, void* estado) {
 
     char erro[96];
     if (valorDeJson(linha, valor, base + linha.posicao, erro, sizeof(erro))) {
-      base[linha.posicaoDoTem] = 1;
+      base[linha.posicaoDoValorJaExiste] = 1;
     } else {
       //  Fica no ficheiro como está — pode ser a tabela que está errada — e o
       //  estado fica com o inicial. Diz-se em todos os arranques.

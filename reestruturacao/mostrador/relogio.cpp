@@ -233,10 +233,10 @@ struct AcertoERegiao {
 
 static void relogioCopiarAcerto(const EstadoRelogio& estado, void* contexto) {
   AcertoERegiao* c = static_cast<AcertoERegiao*>(contexto);
-  c->temAcerto = estado.utcDoAcerto.temValor() && estado.acertadoEmMs.temValor();
-  c->utc       = estado.utcDoAcerto.valor;
-  c->emMs      = estado.acertadoEmMs.valor;
-  c->temRegiao = estado.regiao.temValor();
+  c->temAcerto = estado.acertoEmUtc.valorJaExisteFuncao() && estado.relogioInternoNoAcertoEmMs.valorJaExisteFuncao();
+  c->utc       = estado.acertoEmUtc.valor;
+  c->emMs      = estado.relogioInternoNoAcertoEmMs.valor;
+  c->temRegiao = estado.regiao.valorJaExisteFuncao();
   c->regiao    = estado.regiao.valor;
 }
 
@@ -356,13 +356,13 @@ struct CopiaDoRelogio {
 
 static void relogioCopiarDoCodec(const EstadoCodecMundo& estado, void* contexto) {
   CopiaDoRelogio* c = static_cast<CopiaDoRelogio*>(contexto);
-  c->tem = estado.relogio.temValor();
+  c->tem = estado.relogioDoContadorCru.valorJaExisteFuncao();
   if (!c->tem) return;
-  c->instante = estado.relogio.instante;
-  memcpy(c->bytes, estado.relogio.valor, sizeof(c->bytes));
+  c->instante = estado.relogioDoContadorCru.nascimento;
+  memcpy(c->bytes, estado.relogioDoContadorCru.valor, sizeof(c->bytes));
 }
 
-static_assert(sizeof(CopiaDoRelogio::bytes) == sizeof(decltype(EstadoCodecMundo::relogio)::Tipo),
+static_assert(sizeof(CopiaDoRelogio::bytes) == sizeof(decltype(EstadoCodecMundo::relogioDoContadorCru)::Tipo),
               "o dado relogio do codec_mundo não tem os doze bytes");
 
 static bool relogioObterLeitura(LeituraDoRelogio& r) {
@@ -473,7 +473,7 @@ static void relogioRecusar(MotivoDaRecusa motivo, uint16_t cru, uint16_t codigo,
   EstadoRelogio& d = relogioTrabalho;
   d.motivoDaRecusa.definir(motivo);
   d.valorRecusado.definir(cru);
-  d.leiturasRecusadas.definir(d.leiturasRecusadas.valor + 1);
+  d.leiturasDoRelogioRecusadas.definir(d.leiturasDoRelogioRecusadas.valor + 1);
 
   const int32_t estaRecusa = (int32_t)motivo * RELOGIO_FATOR_DO_MOTIVO + (int32_t)cru;
   if (estaRecusa != relogioUltimaRecusaDita) registarLog(LOG_AVISO, codigo, valorDoLog);
@@ -505,7 +505,7 @@ static bool relogioJulgarLeitura(const LeituraDoRelogio& r) {
   const int64_t utcDaLeitura    = relogioUtcDaLeitura(r, veraoDoContador, regiao);
 
   //  A guarda da mudança de hora. Na primeira leitura não há com que comparar.
-  if (d.utcDoAcerto.temValor() && veraoDoContador != relogioEstaEmHorarioDeVerao(utcDaLeitura)) {
+  if (d.acertoEmUtc.valorJaExisteFuncao() && veraoDoContador != relogioEstaEmHorarioDeVerao(utcDaLeitura)) {
     relogioRecusar(RECUSADA_PELO_VERAO, r.estado, LOG_VERAO_DIVERGE_DA_REGRA,
                    veraoDoContador ? 1 : 0);
     return false;
@@ -518,21 +518,21 @@ static bool relogioJulgarLeitura(const LeituraDoRelogio& r) {
   const int64_t utcAcerto       = utcDaLeitura + segundosDeIdade;
   const int64_t emMsAcerto      = r.instanteEmMs + segundosDeIdade * 1000LL;
 
-  if (!d.utcDoAcerto.temValor()) {
-    d.utcDoAcerto.definir(utcAcerto);
-    d.acertadoEmMs.definir(emMsAcerto);
+  if (!d.acertoEmUtc.valorJaExisteFuncao()) {
+    d.acertoEmUtc.definir(utcAcerto);
+    d.relogioInternoNoAcertoEmMs.definir(emMsAcerto);
     relogioEstabelecidaPorDizer = true;
   } else {
     //  Em milissegundos: o UTC que a leitura diz, contra o que a hora em curso
     //  previa para o mesmo instante. Positivo é o contador adiantado.
     const int64_t previstoMs =
-        d.utcDoAcerto.valor * 1000LL + (r.instanteEmMs - d.acertadoEmMs.valor);
+        d.acertoEmUtc.valor * 1000LL + (r.instanteEmMs - d.relogioInternoNoAcertoEmMs.valor);
     const int64_t erroMs = utcDaLeitura * 1000LL - previstoMs;
 
     //  A hora interna do contador foi mudada: fica a antiga e pede-se o
     //  reinício.
     if (erroMs > d.saltoQueReiniciaMs.valor || erroMs < -d.saltoQueReiniciaMs.valor) {
-      d.leiturasAceites.definir(d.leiturasAceites.valor + 1);
+      d.leiturasDoRelogioAceites.definir(d.leiturasDoRelogioAceites.valor + 1);
       d.saltoQuePediuReinicioMs.definir(erroMs);
       relogioReinicioPedido = true;
       relogioPedirReinicio();
@@ -540,8 +540,8 @@ static bool relogioJulgarLeitura(const LeituraDoRelogio& r) {
     }
 
     if (erroMs > d.bandaMortaMs.valor || erroMs < -d.bandaMortaMs.valor) {
-      d.utcDoAcerto.definir(utcAcerto);
-      d.acertadoEmMs.definir(emMsAcerto);
+      d.acertoEmUtc.definir(utcAcerto);
+      d.relogioInternoNoAcertoEmMs.definir(emMsAcerto);
       d.ultimaCorrecaoMs.definir(erroMs);
       registarLog(LOG_AVISO, LOG_HORA_CORRIGIDA, relogioParaOLog(erroMs));
     }
@@ -551,13 +551,13 @@ static bool relogioJulgarLeitura(const LeituraDoRelogio& r) {
   //  leitura aceite. Só depois de a leitura estar aceite, para uma recusa ou
   //  um salto não contarem como mudança.
   const HorarioLegal horario = veraoDoContador ? HORARIO_DE_VERAO : HORARIO_DE_INVERNO;
-  if (d.horarioDoContador.temValor() && d.horarioDoContador.valor != horario) {
+  if (d.horarioDoContador.valorJaExisteFuncao() && d.horarioDoContador.valor != horario) {
     registarLog(LOG_EVENTO, LOG_HORA_LEGAL_MUDOU,
                 (int32_t)(relogioDesvioEmSegundos(regiao, veraoDoContador) / 60LL));
   }
   d.horarioDoContador.definir(horario);
   d.ultimaLeituraAceiteEmMs.definir(r.instanteEmMs);
-  d.leiturasAceites.definir(d.leiturasAceites.valor + 1);
+  d.leiturasDoRelogioAceites.definir(d.leiturasDoRelogioAceites.valor + 1);
   return true;
 }
 
@@ -602,15 +602,15 @@ static void relogioPassagem() {
   }
   relogioConfirmada = confirmada;
 
-  if (relogioReinicioPedido)          d.situacao.definir(HORA_SALTOU);
-  else if (!d.utcDoAcerto.temValor()) d.situacao.definir(HORA_A_ESPERA);
-  else if (confirmada)                d.situacao.definir(HORA_CONFIRMADA);
-  else                                d.situacao.definir(HORA_SEM_CONFIRMACAO);
+  if (relogioReinicioPedido)          d.situacaoDaHora.definir(HORA_SALTOU);
+  else if (!d.acertoEmUtc.valorJaExisteFuncao()) d.situacaoDaHora.definir(HORA_A_ESPERA);
+  else if (confirmada)                d.situacaoDaHora.definir(HORA_CONFIRMADA);
+  else                                d.situacaoDaHora.definir(HORA_SEM_CONFIRMACAO);
 
   //  A hora legal de agora, pelas contas do próprio trabalho.
-  if (d.utcDoAcerto.temValor()) {
+  if (d.acertoEmUtc.valorJaExisteFuncao()) {
     int64_t utc = 0;
-    relogioUtcPeloAcerto(d.utcDoAcerto.valor, d.acertadoEmMs.valor, agora, utc);
+    relogioUtcPeloAcerto(d.acertoEmUtc.valor, d.relogioInternoNoAcertoEmMs.valor, agora, utc);
     HoraLegal legal = {};
     relogioDecompor(utc, d.regiao.valor, legal);
     d.desvioDaHoraLegal.definir(legal.desvioEmMinutos);
@@ -621,16 +621,16 @@ static void relogioPassagem() {
   }
 
   d.pilhaMinimaLivre.definir(pilhaMinimaLivreDestaTarefa());
-  d.pilha.definir(PILHA_DO_RELOGIO);
-  d.cadenciaEmMs.definir(RELOGIO_CADENCIA_MS);
-  d.atualizadoEmMs.definir(agora);
+  d.pilhaTotal.definir(PILHA_DO_RELOGIO);
+  d.cadenciaMs.definir(RELOGIO_CADENCIA_MS);
+  d.estadoAtualizadoEmMs.definir(agora);
 
   estadoDaTarefa.publicar(d);
 
   //  int32_t por ser o valor de um log; o tradutor lê-o sem sinal, e assim dá
   //  a data certa até 2106.
   if (relogioEstabelecidaPorDizer) {
-    registarLog(LOG_NOTA, LOG_HORA_ESTABELECIDA, (int32_t)d.utcDoAcerto.valor);
+    registarLog(LOG_NOTA, LOG_HORA_ESTABELECIDA, (int32_t)d.acertoEmUtc.valor);
     relogioEstabelecidaPorDizer = false;
   }
 }

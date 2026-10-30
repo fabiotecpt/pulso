@@ -63,23 +63,15 @@ const LinhaDado* registoLinhaPorNome(const RegistoDeTarefa& tarefa, const char* 
   return nullptr;
 }
 
-const LinhaDado* registoLinhaPorPosicao(const RegistoDeTarefa& tarefa, int16_t posicao) {
-  if (posicao == SEM_CAMPO) return nullptr;
-  for (uint16_t i = 0; i < tarefa.numeroDeDados; i++) {
-    if (tarefa.tabela[i].posicao == (uint16_t)posicao) return &tarefa.tabela[i];
-  }
-  return nullptr;
-}
-
 void registoAplicarIniciais(const LinhaDado* tabela, uint16_t numero, void* estado) {
   uint8_t* base = static_cast<uint8_t*>(estado);
   for (uint16_t i = 0; i < numero; i++) {
     const LinhaDado& l     = tabela[i];
     uint8_t*         campo = base + l.posicao;
     memset(campo, 0, l.tamanho);
-    base[l.posicaoDoTem]       = l.inicialComValor ? 1 : 0;
-    base[l.posicaoDoNaoExiste] = 0;
-    if (l.p.instanteProprio) memset(base + l.posicaoDoInstante, 0, sizeof(int64_t));
+    base[l.posicaoDoValorJaExiste]       = l.inicialComValor ? 1 : 0;
+    base[l.posicaoDoNaoExisteNoContador] = 0;
+    if (l.p.nascimento) memset(base + l.posicaoDoNascimento, 0, sizeof(int64_t));
     if (!l.inicialComValor) continue;
 
     if (l.tipo == TIPO_TEXTO) {
@@ -94,31 +86,21 @@ void registoAplicarIniciais(const LinhaDado* tabela, uint16_t numero, void* esta
   }
 }
 
-bool registoTemValor(const LinhaDado& linha, const void* estado) {
-  return *(static_cast<const uint8_t*>(estado) + linha.posicaoDoTem) != 0;
+bool registoValorJaExiste(const LinhaDado& linha, const void* estado) {
+  return *(static_cast<const uint8_t*>(estado) + linha.posicaoDoValorJaExiste) != 0;
 }
 
-bool registoExiste(const LinhaDado& linha, const void* estado) {
-  return *(static_cast<const uint8_t*>(estado) + linha.posicaoDoNaoExiste) == 0;
+bool registoExisteNoContador(const LinhaDado& linha, const void* estado) {
+  return *(static_cast<const uint8_t*>(estado) + linha.posicaoDoNaoExisteNoContador) == 0;
 }
 
-//  Com .instanteProprio, o instante está dentro do próprio Dado, e só vale com
-//  valor. Com .instante, aponta para o valor de um Dado<int64_t>; o "tem" dele
-//  está logo a seguir, numa posição fixa.
-int64_t registoInstante(const LinhaDado& linha, const void* estado) {
-  if (linha.p.instanteProprio) {
-    if (!registoTemValor(linha, estado)) return 0;
-    int64_t instante = 0;
-    memcpy(&instante, static_cast<const uint8_t*>(estado) + linha.posicaoDoInstante,
-           sizeof(instante));
-    return instante;
-  }
-  if (linha.p.instante == SEM_CAMPO) return 0;
-  const uint8_t* dado = static_cast<const uint8_t*>(estado) + linha.p.instante;
-  if (dado[POSICAO_DO_TEM_NUM_INSTANTE] == 0) return 0;
-  int64_t instante = 0;
-  memcpy(&instante, dado, sizeof(instante));
-  return instante;
+//  O nascimento está dentro do próprio Dado, e só vale com valor.
+int64_t registoNascimento(const LinhaDado& linha, const void* estado) {
+  if (!linha.p.nascimento || !registoValorJaExiste(linha, estado)) return 0;
+  int64_t nascimento = 0;
+  memcpy(&nascimento, static_cast<const uint8_t*>(estado) + linha.posicaoDoNascimento,
+         sizeof(nascimento));
+  return nascimento;
 }
 
 //  O contexto da leitura parcial: o que a função de cópia precisa, e onde
@@ -132,17 +114,17 @@ static void registoCopiarDado(const void* estado, void* contexto) {
   ContextoDaLeitura* c = static_cast<ContextoDaLeitura*>(contexto);
   memcpy(c->destino->valor, static_cast<const uint8_t*>(estado) + c->linha->posicao,
          c->linha->tamanho);
-  c->destino->temValor = registoTemValor(*c->linha, estado);
-  c->destino->existe   = registoExiste(*c->linha, estado);
-  c->destino->instante = registoInstante(*c->linha, estado);
+  c->destino->valorJaExiste    = registoValorJaExiste(*c->linha, estado);
+  c->destino->existeNoContador = registoExisteNoContador(*c->linha, estado);
+  c->destino->nascimento       = registoNascimento(*c->linha, estado);
 }
 
 bool registoLerDado(uint16_t numero, LeituraDeDado& destino) {
   destino.tarefa   = registoPorNumero(numero);
   destino.linha    = nullptr;
-  destino.temValor = false;
-  destino.existe   = true;
-  destino.instante = 0;
+  destino.valorJaExiste    = false;
+  destino.existeNoContador = true;
+  destino.nascimento       = 0;
   if (destino.tarefa == nullptr) return false;
 
   destino.linha = registoLinhaPorNumero(*destino.tarefa, numero);

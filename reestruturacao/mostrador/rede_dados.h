@@ -122,7 +122,7 @@ DADO(Texto, enderecoDoAp, BLOCO_DA_REDE + 3, 15, "192.168.5.1",
      .ajuda = "Não pode estar em 192.168.4.x, que é a sub-rede da Base.")
 
 //  Vazio = sem mDNS.
-DADO(Texto, nomeMdns, BLOCO_DA_REDE + 4, 32, "",
+DADO(Texto, nomeMdnsDoMostrador, BLOCO_DA_REDE + 4, 32, "",
      .rotulo = "Nome na rede de casa", .restricao = comprimento(0, 32),
      .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ap", .ambito = REPOR_REDE,
@@ -133,7 +133,7 @@ DADO(bool, apNoAr, BLOCO_DA_REDE + 5, 1, SEM_VALOR,
      .rotulo = "AP no ar", .leitura = CANAIS_DE_CONSULTA, .grupo = "ap")
 
 //  Um só rádio, um só canal: o AP é forçado para o canal da STA.
-DADO(uint8_t, canal, BLOCO_DA_REDE + 6, 1, SEM_VALOR,
+DADO(uint8_t, canalDoAp, BLOCO_DA_REDE + 6, 1, SEM_VALOR,
      .rotulo = "Canal Wi-Fi", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "ap")
 
 //  Quantos clientes estão associados ao AP: a Base, quando vai pelo AP, e quem
@@ -171,13 +171,13 @@ DADO(Texto, ipDaSta, BLOCO_DA_REDE + 12, 15, SEM_VALOR,
      .rotulo = "IP da STA", .leitura = CANAIS_DE_CONSULTA, .grupo = "sta")
 
 //  O sinal do Mostrador ao router.
-DADO(int32_t, rssi, BLOCO_DA_REDE + 13, 1, SEM_VALOR,
+DADO(int32_t, sinalDaSta, BLOCO_DA_REDE + 13, 1, SEM_VALOR,
      .rotulo = "Sinal da STA", .unidade = "dBm", .leitura = CANAIS_DE_CONSULTA | ECRA,
      .grupo = "sta")
 
 //  O ponto de acesso a que a STA está ligada: com extensores, várias redes têm
 //  o mesmo nome, e é o BSSID que diz qual delas é.
-DADO(uint8_t, bssid, BLOCO_DA_REDE + 14, 6, SEM_VALOR,
+DADO(uint8_t, bssidDaSta, BLOCO_DA_REDE + 14, 6, SEM_VALOR,
      .rotulo = "BSSID da STA", .leitura = CANAIS_DE_CONSULTA, .grupo = "sta",
      .hexadecimal = HEXADECIMAL_SEPARADO)
 
@@ -194,7 +194,7 @@ DADO(RazaoDoWifi, razaoDaUltimaFalha, BLOCO_DA_REDE + 16, 1, SEM_VALOR,
 //  marcada.
 DADO(int64_t, proximaTentativaEmMs, BLOCO_DA_REDE + 17, 1, SEM_VALOR,
      .rotulo = "Próxima tentativa", .leitura = CANAIS_DE_CONSULTA, .grupo = "sta",
-     .mostrarFalta = true)
+     .tempo = TEMPO_IDADE)
 
 // ============================================================================
 //  A sondagem de pontos
@@ -212,7 +212,7 @@ DADO(uint8_t, bssidDoPontoBom, BLOCO_DA_REDE + 19, 6, SEM_VALOR,
      .rotulo = "BSSID do ponto bom", .leitura = CANAIS_DE_CONSULTA, .grupo = "sondagem",
      .hexadecimal = HEXADECIMAL_SEPARADO)
 
-DADO(int32_t, rssiDoPontoBom, BLOCO_DA_REDE + 20, 1, SEM_VALOR,
+DADO(int32_t, sinalDoPontoBom, BLOCO_DA_REDE + 20, 1, SEM_VALOR,
      .rotulo = "Sinal do ponto bom", .unidade = "dBm", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "sondagem")
 
@@ -222,7 +222,7 @@ DADO(SituacaoDaSondagem, situacaoDaSondagem, BLOCO_DA_REDE + 21, 1, SEM_VALOR,
 //  Quando é a próxima sondagem. Sem valor quando não há nenhuma marcada.
 DADO(int64_t, proximaSondagemEmMs, BLOCO_DA_REDE + 22, 1, SEM_VALOR,
      .rotulo = "Próxima sondagem", .leitura = CANAIS_DE_CONSULTA, .grupo = "sondagem",
-     .mostrarFalta = true)
+     .tempo = TEMPO_IDADE)
 
 //  Sem valor enquanto não houve nenhuma.
 DADO(ResultadoDaSondagem, resultadoDaUltimaSondagem, BLOCO_DA_REDE + 23, 1, SEM_VALOR,
@@ -240,7 +240,7 @@ DADO(uint8_t, sondagensSemPontoBom, BLOCO_DA_REDE + 25, 1, SEM_VALOR,
 // ============================================================================
 
 //  Só ordena a procura, e escolhe a escada do recuo da STA.
-DADO(CaminhoParaABase, caminhoParaABase, BLOCO_DA_REDE + 26, 1, BASE_PELA_STA,
+DADO(CaminhoParaABase, caminhoParaABaseConfigurado, BLOCO_DA_REDE + 26, 1, BASE_PELA_STA,
      .rotulo = "Ligação à Base",
      .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "base", .ambito = REPOR_REDE,
@@ -275,7 +275,7 @@ DADO(OrigemDoEnderecoDaBase, origemDoEnderecoDaBase, BLOCO_DA_REDE + 30, 1, SEM_
 
 //  Por onde a Base está de facto, tirado do endereço: na sub-rede do AP está
 //  pelo AP, noutra está pela STA.
-DADO(CaminhoParaABase, caminhoDaBase, BLOCO_DA_REDE + 31, 1, SEM_VALOR,
+DADO(CaminhoParaABase, caminhoParaABaseEmUso, BLOCO_DA_REDE + 31, 1, SEM_VALOR,
      .rotulo = "Caminho até à Base", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "base")
 
 //  Se vale a pena falar com a Base agora: o endereço é conhecido e o rádio do
@@ -290,7 +290,7 @@ DADO(bool, baseAlcancavel, BLOCO_DA_REDE + 32, 1, SEM_VALOR,
 //  Mostrador não vê o sinal da Base ao router. Com mais de um cliente no AP e
 //  nenhum casamento pela tabela do DHCP, não se sabe qual é a Base, e fica
 //  sem valor.
-DADO(int32_t, rssiDaBase, BLOCO_DA_REDE + 33, 1, SEM_VALOR,
+DADO(int32_t, sinalDaBaseNoAp, BLOCO_DA_REDE + 33, 1, SEM_VALOR,
      .rotulo = "Sinal da Base no AP", .unidade = "dBm", .leitura = CANAIS_DE_CONSULTA | ECRA,
      .grupo = "base")
 
@@ -308,7 +308,7 @@ DADO(Texto, ultimoEnderecoVarrido, BLOCO_DA_REDE + 35, 15, SEM_VALOR,
 //  Base. Sem valor quando não há nenhuma marcada.
 DADO(int64_t, proximaDescobertaEmMs, BLOCO_DA_REDE + 36, 1, SEM_VALOR,
      .rotulo = "Próxima descoberta", .leitura = CANAIS_DE_CONSULTA, .grupo = "base",
-     .mostrarFalta = true)
+     .tempo = TEMPO_IDADE)
 
 // ============================================================================
 //  A tarefa
@@ -322,16 +322,16 @@ DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_REDE + 37, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "tarefa")
 
-DADO(uint32_t, pilha, BLOCO_DA_REDE + 38, 1, PILHA_DA_REDE,
+DADO(uint32_t, pilhaTotal, BLOCO_DA_REDE + 38, 1, PILHA_DA_REDE,
      .rotulo = "Pilha", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
 
 //  A espera da passagem atual: 1 s quando há trabalho, 5 s quando está
 //  estável. É por ela que se lê a idade do estado.
-DADO(int64_t, cadenciaEmMs, BLOCO_DA_REDE + 39, 1, SEM_VALOR,
-     .rotulo = "Cadência", .unidade = "ms", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
+DADO(int64_t, cadenciaMs, BLOCO_DA_REDE + 39, 1, SEM_VALOR,
+     .rotulo = "Cadência", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa", .tempo = TEMPO_DURACAO)
 
 //  O instante da última atualização do estado. Mostra-se pela idade: muito
 //  mais do que a cadência, a tarefa encravou.
-DADO(int64_t, atualizadoEmMs, BLOCO_DA_REDE + 40, 1, SEM_VALOR,
+DADO(int64_t, estadoAtualizadoEmMs, BLOCO_DA_REDE + 40, 1, SEM_VALOR,
      .rotulo = "Estado atualizado", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa",
-     .instante = CAMPO(atualizadoEmMs), .mostrarIdade = true)
+     .tempo = TEMPO_IDADE)

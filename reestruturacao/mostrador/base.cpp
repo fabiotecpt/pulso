@@ -117,8 +117,8 @@ struct CaminhoAteABase {
 //  pode acontecer.
 static void baseCopiarCaminho(const EstadoRede& rede, void* contexto) {
   CaminhoAteABase& c = *static_cast<CaminhoAteABase*>(contexto);
-  c.alcancavel = rede.baseAlcancavel.temValor() && rede.baseAlcancavel.valor &&
-                 rede.enderecoDaBaseApurado.temValor();
+  c.alcancavel = rede.baseAlcancavel.valorJaExisteFuncao() && rede.baseAlcancavel.valor &&
+                 rede.enderecoDaBaseApurado.valorJaExisteFuncao();
   memcpy(c.endereco, rede.enderecoDaBaseApurado.valor, sizeof(c.endereco));
 }
 
@@ -314,38 +314,38 @@ static void baseRetratarPedido(const RespostaHttp& resposta) {
                             resposta.codigo == BASE_CORPO_EM_PEDACOS);
 
   d.ultimoPedidoEmMs.definir(agora);
-  d.ultimoCodigo.definir(resposta.codigo);
+  d.codigoDoUltimoPedido.definir(resposta.codigo);
 
   if (nemSeTentou) {
-    d.naoTentados.definir(d.naoTentados.valor + 1);
-    d.duracaoDoUltimoPedido.semValor();
+    d.pedidosNaoTentados.definir(d.pedidosNaoTentados.valor + 1);
+    d.duracaoDoUltimoPedidoMs.semValor();
     return;
   }
 
   d.pedidosFeitos.definir(d.pedidosFeitos.valor + 1);
-  d.duracaoDoUltimoPedido.definir(resposta.duracaoEmMs);
+  d.duracaoDoUltimoPedidoMs.definir(resposta.duracaoEmMs);
 
-  const bool respondia = d.responde.temValor() && d.responde.valor;
+  const bool respondia = d.baseResponde.valorJaExisteFuncao() && d.baseResponde.valor;
 
   if (aBaseFalou) {
     //  Recuperar é voltar de uma falha. O primeiro contacto de sempre não é
     //  recuperação de nada: que a Base apareceu já o diz a rede.
-    if (d.falhasSeguidas.valor > 0) registarLog(LOG_NOTA, LOG_BASE_RECUPERADA, resposta.codigo);
-    d.falhasSeguidas.definir(0);
+    if (d.falhasSeguidasDaBase.valor > 0) registarLog(LOG_NOTA, LOG_BASE_RECUPERADA, resposta.codigo);
+    d.falhasSeguidasDaBase.definir(0);
     d.ultimaRespostaEmMs.definir(agora);
-    d.responde.definir(true);
+    d.baseResponde.definir(true);
   } else {
-    if (d.falhasSeguidas.valor < 0xFFFFFFFFUL) d.falhasSeguidas.definir(d.falhasSeguidas.valor + 1);
+    if (d.falhasSeguidasDaBase.valor < 0xFFFFFFFFUL) d.falhasSeguidasDaBase.definir(d.falhasSeguidasDaBase.valor + 1);
     if (respondia) registarLog(LOG_AVISO, LOG_BASE_SEM_RESPOSTA, resposta.codigo);
-    d.responde.definir(false);
+    d.baseResponde.definir(false);
   }
 }
 
 static void baseAtualizarTarefa() {
   baseTrabalho.pilhaMinimaLivre.definir(pilhaMinimaLivreDestaTarefa());
-  baseTrabalho.pilha.definir(PILHA_DA_BASE);
-  baseTrabalho.cadenciaEmMs.definir(BASE_ESPERA_NA_CAIXA_MS);
-  baseTrabalho.atualizadoEmMs.definir(agoraEmMs());
+  baseTrabalho.pilhaTotal.definir(PILHA_DA_BASE);
+  baseTrabalho.cadenciaMs.definir(BASE_ESPERA_NA_CAIXA_MS);
+  baseTrabalho.estadoAtualizadoEmMs.definir(agoraEmMs());
 }
 
 // ---------------------------------------------------------------------------

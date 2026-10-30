@@ -20,7 +20,7 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 
 2.3. O projeto está em desenvolvimento. Nada está em campo: os números dos dados, os ficheiros e os formatos podem mudar à vontade. Passam a ser contrato quando houver produto em casa de clientes.
 
-2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo`, `estados codec_mundo`, `estados relogio` (com `tempo=idade|instante|iso`) e `logs` na consola, e a gravação da `regiao`, com o reinício.
+2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo`, `estados codec_mundo`, `estados relogio` (com `tempo=idade|instante|iso` nos nascimentos) e `logs` na consola, e a gravação da `regiao`, com o reinício.
 
 ## 3. Termos
 
@@ -30,7 +30,7 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 
 3.3. **Número**: identidade de um dado. É único em todo o projeto. Tudo o que identifica um dado fora do firmware usa o número: a API, os ficheiros e a configuração dos ecrãs.
 
-3.4. **Nome**: identificador técnico de um dado, sem acentos nem espaços. É também o nome do campo em C++. Pode repetir-se entre tarefas, mas não dentro da mesma tarefa.
+3.4. **Nome**: identificador técnico de um dado, sem acentos nem espaços. É também o nome do campo em C++. Pode repetir-se entre tarefas, mas não dentro da mesma tarefa. **Tem de ser o mais explícito possível**: percebe-se sem ler o código nem o rótulo (`sinalDaSta`, e não `rssi`; `codigoDoUltimoPedido`, e não `ultimoCodigo`).
 
 3.5. **Rótulo**: o nome legível, com acentos e espaços, para a página e o ecrã. Por omissão é igual ao nome.
 
@@ -68,13 +68,13 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 3.17. **Leitura parcial**: cópia, debaixo de uma só tranca, de um dado ou de um conjunto de dados de uma tarefa, sem copiar o estado inteiro.
 
 3.18. **Sem valor**: um dado que neste momento não tem valor. Qualquer dado pode estar sem valor, e não se declara nada para isso (ponto 6.6). Zero, um texto vazio ou uma opção são valores, e nunca querem dizer ausência.
-- 3.18.1. **Não existe no mundo**: um dado que o mundo em vigor não tem (por exemplo, a tensão da fase 2 num monofásico). Não é ausência de valor: é uma linha que não se aplica. A dona marca-o, e os canais escondem-no se a linha pedir (`.mostrar`).
+- 3.18.1. **Não existe no contador**: um dado que o contador em vigor não tem (por exemplo, a tensão da fase 2 num monofásico). Não é ausência de valor: é uma linha que não se aplica. A dona marca-o (`naoExisteNoContador`), e os canais escondem-no se a linha pedir (`.mostrar`).
 
-3.19. **Instante**: um `agoraEmMs()`, guardado num `int64_t`. É sempre no relógio interno do Mostrador; a tarefa relogio converte-o em hora UTC/ISO.
-- 3.19.1. O **instante de um dado** é o instante em que o valor foi obtido: o "nascimento" do valor. Serve para mostrar a idade ou a hora a que corresponde.
-- 3.19.2. Um dado pode ser ele próprio um instante: de uma coisa que já aconteceu (por exemplo, a última atualização do estado), ou de uma coisa marcada para depois (por exemplo, a próxima tentativa de ligar). Sem nada marcado, fica sem valor.
-- 3.19.3. A **idade** é `agora − instante`, calculada na hora em que se mostra ("há x tempo"). Não se guarda.
-- 3.19.4. O instante de um dado vive noutro dado `int64_t` da mesma tarefa (`.instante`), quando vários dados o partilham, ou dentro do próprio dado (`.instanteProprio`), quando cada valor tem o seu.
+3.19. **Instante**: um `agoraEmMs()`, guardado num `int64_t`. É sempre no relógio interno do Mostrador, e pode ser negativo (uma leitura de antes do arranque); a tarefa relogio converte-o em hora UTC/ISO.
+- 3.19.1. **Dado de tempo**: um dado cujo valor é tempo — um instante (de uma coisa que já aconteceu, ou marcada para depois), um UTC, ou uma duração. A propriedade `.tempo` diz como se mostra (6.2.9).
+- 3.19.2. **Nascimento**: o instante, no relógio interno, em que o valor de um dado foi obtido. Guarda-se dentro do próprio dado, e só nos dados que o declaram (`.nascimento = true`, 6.2.15). Só o declara um dado cujo nascimento nenhum outro dado da tarefa diga: na prática, as grandezas do contador, que a Base leu cada uma no seu instante (15.2).
+- 3.19.3. A **idade** é `agora − instante`, calculada na hora em que se mostra: "há x" se já passou, "daqui a x" se ainda não chegou. Não se guarda.
+- 3.19.4. **Os nomes dizem a escala**: um instante do relógio interno acaba em `EmMs`; um valor em UTC (segundos desde 1970) acaba em `EmUtc`; uma duração em milissegundos acaba em `Ms` (`cadenciaMs`, `duracaoDoUltimoPedidoMs`).
 
 3.20. **Dado composto**: dado cujo tipo é uma estrutura, declarada ela própria por uma lista de `DADO`. Ainda não existe (ponto 19).
 
@@ -185,17 +185,16 @@ mostrador/
 | 6.2.6 | `.escrita` | `0` | canais por onde o dado pode ser alterado (`ECRA` não se aplica) |
 | 6.2.7 | `.ficheiro` | `FICHEIRO_NENHUM` | ficheiro onde o dado se guarda; hoje há só `FICHEIRO_CONFIGURACAO` |
 | 6.2.8 | `.grupo` | `""` | o assunto do dado: a secção na consola e na página |
-| 6.2.9 | `.instante` | sem instante | `CAMPO(nome)` de um dado `int64_t` da mesma tarefa com o instante em que o valor foi obtido; só quando o valor tem um instante próprio, diferente da atualização do estado (ponto 15.2) |
-| 6.2.10 | `.mostrarIdade` | `false` | escreve a idade a partir do instante ("há +0000:00:00:06.879"). Se o `.instante` apontar para o próprio dado, sai só a idade, sem o número cru |
-| 6.2.11 | `.mostrarHoraIso` | `false` | escreve a hora ISO a partir do instante: a hora legal com o desvio (`2026-10-30T19:03:35+00:00`), sem milissegundos; sem hora, `—`. Com a `.mostrarIdade` saem as duas, a idade primeiro |
-| 6.2.12 | `.derivado` | `false` | valor inicial vazio quer dizer "a dona calcula-o no arranque" |
-| 6.2.13 | `.ambito` | `REPOR_CONFIGURACAO` | o âmbito de reposição mais estreito que repõe este dado (ponto 12.6) |
-| 6.2.14 | `.ajuda` | `""` | texto de ajuda na página |
-| 6.2.15 | `.hexadecimal` | `HEXADECIMAL_NAO` | mostra um inteiro em hexadecimal, em maiúsculas: `HEXADECIMAL_SEPARADO`, os elementos de uma lista separados por `:` (um BSSID, `64:66:24:56:E2:C9`); `HEXADECIMAL_JUNTO`, `0x` e os elementos colados (`0x1332`, ou os doze bytes do relógio do contador) |
-| 6.2.16 | `.ofuscar` | `0` | canais onde o dado aparece ofuscado; tem de estar contido na `.leitura` (ponto 10.3) |
-| 6.2.17 | `.mostrarFalta` | `false` | o valor é o instante de uma coisa marcada para depois; escreve quanto falta ("daqui a +0000:00:00:40.000"), calculado na hora em que se lê; com o prazo já passado, sai com sinal menos; sem valor, sai `—` |
-| 6.2.18 | `.instanteProprio` | `false` | o instante do valor vive dentro do próprio `Dado`, no campo `instante`, e escreve-se com o valor: `d.tensaoL1.definir(2301, instante)`. Para dados em que cada valor tem o seu instante (as leituras do contador). Exclui o `.instante` |
-| 6.2.19 | `.mostrar` | `MOSTRAR_SEMPRE` | `MOSTRAR_SO_SE_EXISTIR` esconde o dado em todos os canais enquanto a dona disser que o mundo em vigor não o tem (6.6.7) |
+| 6.2.9 | `.tempo` | `TEMPO_NENHUM` | só nos dados de tempo (3.19.1): como o valor se mostra. `TEMPO_IDADE`, um instante pela idade ("há x", ou "daqui a x" se ainda não chegou); `TEMPO_ISO`, um instante na hora legal ISO (`2026-10-30T19:03:35+00:00`), e sem hora legal como a idade; `TEMPO_ISO_DE_UTC`, um valor já em UTC na hora legal ISO, e sem região em UTC com `Z`; `TEMPO_DURACAO`, uma duração em ms (`+0000:00:00:05.000`), sem unidade |
+| 6.2.10 | `.derivado` | `false` | valor inicial vazio quer dizer "a dona calcula-o no arranque" |
+| 6.2.11 | `.ambito` | `REPOR_CONFIGURACAO` | o âmbito de reposição mais estreito que repõe este dado (ponto 12.6) |
+| 6.2.12 | `.ajuda` | `""` | texto de ajuda na página |
+| 6.2.13 | `.hexadecimal` | `HEXADECIMAL_NAO` | mostra um inteiro em hexadecimal, em maiúsculas: `HEXADECIMAL_SEPARADO`, os elementos de uma lista separados por `:` (um BSSID, `64:66:24:56:E2:C9`); `HEXADECIMAL_JUNTO`, `0x` e os elementos colados (`0x1332`, ou os doze bytes do relógio do contador) |
+| 6.2.14 | `.ofuscar` | `0` | canais onde o dado aparece ofuscado; tem de estar contido na `.leitura` (ponto 10.3) |
+| 6.2.15 | `.nascimento` | `false` | o dado guarda o seu nascimento (3.19.2), que se escreve com o valor: `d.tensaoL1.definir(2301, nascimento)`. Na consola sai à frente do valor, pela idade |
+| 6.2.16 | `.mostrar` | `MOSTRAR_SEMPRE` | `MOSTRAR_SO_SE_EXISTIR` esconde o dado em todos os canais enquanto a dona disser que o contador em vigor não o tem (6.6.4) |
+
+6.2.17. **Que forma de `.tempo`**: um acontecimento passado vai em `TEMPO_ISO` (diz quando foi); a atualização do estado vai em `TEMPO_IDADE` (diz se a tarefa está viva); uma coisa marcada para depois vai em `TEMPO_IDADE` ("daqui a x") se o instante varia, e em `TEMPO_ISO` se é a uma hora fixa (a revisão diária); as durações vão em `TEMPO_DURACAO`.
 
 6.3. **Exemplo**, com várias propriedades:
 
@@ -234,20 +233,22 @@ OPCOES_LISTA(CaminhoParaABase,
 - 6.5.5. Uma lista pode servir vários dados.
 - 6.5.6. Não há opções "por saber": enquanto não se sabe, o dado fica sem valor.
 
-6.6. **Sem valor**: cada campo do estado é um `Dado`, que guarda o valor e se o tem. A lista não declara nada para isso, e não há booleanos de ausência.
-- 6.6.1. Na tarefa dona:
+6.6. **As peças de um dado**: cada campo do estado é um `Dado`, com:
+- 6.6.1. `valor`, o valor;
+- 6.6.2. `valorJaExiste`, se o valor já chegou. Sem ele, a consola mostra `—` e a API mostrará `null`. A lista não declara nada para isso, e não há booleanos de ausência;
+- 6.6.3. o `nascimento`, só nas linhas com `.nascimento` (numa linha sem a propriedade o campo não existe e não ocupa nada). Sem valor, o nascimento vai com ele;
+- 6.6.4. `naoExisteNoContador`, a falso de origem: a dona chama `d.x.definirExisteNoContador(false)` nos dados que o contador em vigor não tem. Não é ausência de valor (3.18.1), e só esconde o dado onde a linha pedir `.mostrar = MOSTRAR_SO_SE_EXISTIR`;
+- 6.6.5. as funções levam `Funcao` no nome, porque o campo já tem o nome curto: `valorJaExisteFuncao()` e `existeNoContadorFuncao()`.
+- 6.6.6. Na tarefa dona:
   ```cpp
-  d.rssi.definir(WiFi.RSSI());        // com valor
-  d.rssi.semValor();                  // sem valor
-  d.bssid.definir(WiFi.BSSID());      // uma lista, a partir de um ponteiro
-  d.ipDaSta.definir("192.168.1.2");   // um texto, cortado ao tamanho
+  d.sinalDaSta.definir(WiFi.RSSI());     // com valor
+  d.sinalDaSta.semValor();               // sem valor
+  d.bssidDaSta.definir(WiFi.BSSID());    // uma lista, a partir de um ponteiro
+  d.ipDaSta.definir("192.168.1.2");      // um texto, cortado ao tamanho
+  d.tensaoL1.definir(2301, nascimento);  // o valor e o nascimento juntos
   ```
-- 6.6.2. Em quem lê: `if (r.rssi.temValor()) ... r.rssi.valor ...`. O campo `valor` só tem significado com `temValor()`; sem valor, os bytes ficam a zero.
-- 6.6.3. Sem valor, a consola mostra `—` e a API mostrará `null`.
-- 6.6.4. Vários dados podem apontar para o mesmo `.instante`.
-- 6.6.5. Um booleano que junte numa linha o estado de outros dados pode existir, se disser alguma coisa por si (por exemplo, `temPontoBom`, que diz se há ponto bom, e cujo BSSID e sinal ficam sem valor quando não há).
-- 6.6.6. Com `.instanteProprio`, o `Dado` guarda também o instante; sem valor, o instante vai com ele. Numa linha sem a propriedade o campo não existe e não ocupa nada.
-- 6.6.7. Todo o `Dado` tem a marca `naoExiste`, a falso de origem. A dona chama `d.x.definirExiste(false)` nos dados que o mundo em vigor não tem. Não é ausência de valor (3.18.1), e só esconde o dado onde a linha pedir `.mostrar = MOSTRAR_SO_SE_EXISTIR`.
+- 6.6.7. Em quem lê: `if (r.sinalDaSta.valorJaExisteFuncao()) ... r.sinalDaSta.valor ...`. O campo `valor` só tem significado com valor; sem valor, os bytes ficam a zero.
+- 6.6.8. Um booleano que junte numa linha o estado de outros dados pode existir, se disser alguma coisa por si (por exemplo, `temPontoBom`, que diz se há ponto bom, e cujo BSSID e sinal ficam sem valor quando não há).
 
 6.7. **Acrescentar uma propriedade**: acrescenta-se um campo **no fim** da estrutura `Propriedades`, no `comum.h`, sempre com valor por omissão. As linhas existentes ficam com esse valor.
 
@@ -280,14 +281,14 @@ OPCOES_LISTA(CaminhoParaABase,
 
 8.2. **Nome repetido dentro da mesma tarefa**: campo repetido na estrutura.
 
-8.3. **Propriedade fora de ordem ou com nome errado**, e **`CAMPO()` com um nome que não existe**.
+8.3. **Propriedade fora de ordem ou com nome errado**.
 
 8.4. **Linha incoerente**: o `gerar_tabela.h` verifica a tabela inteira. O erro é `DadosDaTarefa<N>`, com N = linha × 100 + motivo (a linha conta-se a partir do zero, pela ordem da lista). Por exemplo, `DadosDaTarefa<105>` é a linha 1, motivo 5. Os motivos:
 
 | Motivo | Significado |
 |---|---|
 | 1 | o número está fora dos blocos da tarefa |
-| 2 | o `.instante` não aponta para um dado `int64_t` simples da mesma tarefa |
+| 2 | (deixou de existir) |
 | 3 | um enum sem `OPCOES_LISTA`, ou uma opção com mais de um elemento |
 | 4 | o valor inicial é recusado pela restrição, ou não está nas opções |
 | 5 | o valor inicial não é do tipo do dado |
@@ -297,9 +298,9 @@ OPCOES_LISTA(CaminhoParaABase,
 | 9 | rótulo vazio (sem rótulo escreve-se omitindo a propriedade) |
 | 10 | `.hexadecimal` ou `.decimais` fora de um inteiro |
 | 11 | `.ofuscar` num canal que não está na `.leitura` |
-| 12 | `.mostrarFalta` num dado que não é `int64_t` simples |
+| 12 | `.tempo` que não serve ao tipo: `TEMPO_IDADE` e `TEMPO_ISO` só num `int64_t` simples; `TEMPO_ISO_DE_UTC` e `TEMPO_DURACAO` só num inteiro |
 | 13 | um dado guardado em ficheiro com `SEM_VALOR` como valor inicial |
-| 14 | `.instanteProprio` e `.instante` na mesma linha |
+| 14 | (deixou de existir) |
 | 15 | `HEXADECIMAL_SEPARADO` num dado de um só elemento |
 
 8.5. **O catálogo de tramas do codec_mundo** confere-se também em compilação: o nome `MX_nn`, o hexadecimal, o CRC, os limites do contrato e os campos de cada trama, e as listas dos mundos. O erro é `CatalogoDoCodec<N>` ou `ListaDoCodec<N>`, com os motivos escritos no `codec_mundo.cpp`.
@@ -310,7 +311,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 9.2. **Por leitura parcial**: `<tarefa>Consultar(função, contexto)` chama a função com o estado debaixo da tranca. A função copia o que precisa, e mais nada.
 
-9.3. **Por número**: `registoLerDado(número, leitura)` encontra a tarefa dona pelo bloco e devolve o valor, se o tem, se existe no mundo, e o instante, todos da mesma publicação.
+9.3. **Por número**: `registoLerDado(número, leitura)` encontra a tarefa dona pelo bloco e devolve o valor, se já existe, se existe no contador, e o nascimento, todos da mesma publicação.
 
 9.4. **Entre tarefas, para fazer contas**: uma tarefa inclui o `<dona>.h` e lê os campos pelo nome, por fotografia ou leitura parcial. Não precisa da tabela.
 
@@ -319,18 +320,20 @@ OPCOES_LISTA(CaminhoParaABase,
 10.1. **Consola** (`SERIE`):
 - 10.1.1. `estados` mostra todas as tarefas registadas; `estados rede` (ou `estados tarefa=rede`) mostra uma.
 - 10.1.2. Cada tarefa sai agrupada pelo `.grupo`, pela ordem em que cada grupo aparece na lista. Só saem os dados com `SERIE` na `.leitura`.
-- 10.1.3. Cada linha tem o número, o nome, o valor e, quando a linha o pede, o tempo: a idade, a hora ISO, ou as duas. Um `*` a seguir ao número marca os dados com `.ficheiro`:
+- 10.1.3. Cada linha tem o número, o nome e o valor; um valor de tempo sai pela forma da linha (`.tempo`). Nos dados com nascimento, a idade dele sai à frente do valor. Um `*` a seguir ao número marca os dados com `.ficheiro`:
   ```
       4009* nomeDaRede                  : Lote10
-      4013  rssi                        : -88 dBm
-      4017  proximaTentativaEmMs        : daqui a +0000:00:00:40.000
-      4040  atualizadoEmMs              : há +0000:00:00:02.100
+      4013  sinalDaSta                  : -81 dBm
+      4022  proximaSondagemEmMs         : daqui a +0000:00:09:16.964
+      9010  apuradoEmMs                 : 2026-10-30T23:33:49+00:00
+      108   tensaoL1                    : 238.8 V                    há +0000:00:00:06.719
+      4039  cadenciaMs                  : +0000:00:00:05.000
   ```
 - 10.1.4. Sem valor, sai `—`.
 - 10.1.5. As colunas alinham-se por caracteres e não por bytes, porque há acentos.
-- 10.1.6. `estados ... tempo=idade|instante|iso` escreve o tempo de todas as linhas que mostram um (`.mostrarIdade`, `.mostrarHoraIso`, `.mostrarFalta`) na mesma forma: a idade (ou quanto falta), o instante cru na forma da coluna dos logs (para os cruzar), ou a hora ISO. Sem a opção, manda a tabela. As linhas com `.instante` que não pedem tempo continuam sem ele (15.2).
+- 10.1.6. `estados ... tempo=idade|instante|iso` muda a forma **dos nascimentos, e só deles**: a idade (a de omissão), o instante cru na forma da coluna dos logs (para os cruzar), ou a hora ISO. Os valores de tempo saem sempre pela forma da linha.
 
-10.2. **Formatação** (`valorFormatar`): booleano em `sim`/`não`; inteiro com as casas e a unidade; lista separada por `, `, ou por `:` em hexadecimal; opção como `Rótulo (valor)`; texto tal como está.
+10.2. **Formatação** (`valorFormatar`): booleano em `sim`/`não`; inteiro com as casas e a unidade, ou, num dado de tempo, pelo `.tempo` (`formatarTempo`); lista separada por `, `, ou em hexadecimal; opção como `Rótulo (valor)`; texto tal como está.
 
 10.3. **Ofuscação** (`valorFormatarNoCanal`): num canal que está no `.ofuscar`, um dado com valor sai como `********`, sempre com oito asteriscos, para não se saber o tamanho. Um texto vazio sai vazio, para se ver que não está definido. Um dado pode estar na `.leitura` de um canal sem estar no `.ofuscar` desse canal: aí sai explícito.
 
@@ -408,13 +411,13 @@ OPCOES_LISTA(CaminhoParaABase,
 | N.º | Nome | Tipo | Valor | Mostra-se |
 |---|---|---|---|---|
 | 15.1.1 | `pilhaMinimaLivre` | `uint32_t` | a marca de água da pilha, `pilhaMinimaLivreDestaTarefa()`, em cada publicação | em bytes |
-| 15.1.2 | `pilha` | `uint32_t` | a pilha total, a constante `PILHA_DA_<TAREFA>` do vocabulário, como valor inicial | em bytes, para comparar com a livre |
-| 15.1.3 | `cadenciaEmMs` | `int64_t` | a espera da passagem atual; numa tarefa que dorme à espera de um evento, a espera máxima | em ms |
-| 15.1.4 | `atualizadoEmMs` | `int64_t` | o `agoraEmMs()` da última atualização do estado, com `.instante` a apontar para ele próprio | pela idade |
+| 15.1.2 | `pilhaTotal` | `uint32_t` | a pilha total, a constante `PILHA_DA_<TAREFA>` do vocabulário, como valor inicial | em bytes, para comparar com a livre |
+| 15.1.3 | `cadenciaMs` | `int64_t` | a espera da passagem atual; numa tarefa que dorme à espera de um evento, a espera máxima | `TEMPO_DURACAO` |
+| 15.1.4 | `estadoAtualizadoEmMs` | `int64_t` | o `agoraEmMs()` da última atualização do estado | `TEMPO_IDADE` |
 
-15.2. Um dado só tem instante (`.instante` ou `.instanteProprio`) quando o valor tem um instante próprio, diferente da atualização do estado. Os valores que a tarefa lê de novo em cada passagem têm todos a idade da atualização, e essa já se vê no `atualizadoEmMs`: repeti-la em cada linha não diz nada. O caso típico é o do codec_mundo, em que cada leitura do contador tem, no próprio dado, o instante em que a Base a fez, que pode ser bem mais antigo do que a atualização, e até anterior ao arranque.
+15.2. Um dado só tem nascimento quando nenhum outro dado da tarefa diz quando o valor foi obtido. Os valores que a tarefa lê de novo em cada passagem têm a idade da atualização, e essa já se vê no `estadoAtualizadoEmMs`. Os de um retrato ou de um pedido têm o instante deste noutro dado (o `apuradoEmMs`, o `ultimoPedidoEmMs`, a `ultimaLeituraAceiteEmMs`). O caso que fica é o do codec_mundo: cada grandeza tem, no próprio dado, o instante em que a Base a leu, que pode ser bem mais antigo do que a atualização, e até anterior ao arranque.
 
-15.3. A idade lê-se pela cadência: uma idade muito maior do que a cadência diz que a tarefa encravou.
+15.3. A idade da atualização lê-se pela cadência: uma idade muito maior do que a cadência diz que a tarefa encravou.
 
 15.4. Uma tarefa que publica quando alguma coisa muda, e não em todas as passagens, publica também quando a cadência muda.
 
@@ -424,14 +427,14 @@ OPCOES_LISTA(CaminhoParaABase,
 
 | N.º | Pergunta | Se a resposta for sim |
 |---|---|---|
-| 16.1.1 | Repete outro dado, ou deduz-se dele sem conta nenhuma? | sai, a não ser que diga alguma coisa por si (ponto 6.6.5) |
+| 16.1.1 | Repete outro dado, ou deduz-se dele sem conta nenhuma? | sai, a não ser que diga alguma coisa por si (ponto 6.6.8) |
 | 16.1.2 | Só existe para mostrar (um texto já formatado, uma duração já escrita)? | sai; formata-se pelas propriedades |
 | 16.1.3 | Muda de significado conforme outro dado? | parte-se em dois, um por significado |
 | 16.1.4 | Usa o zero, um texto vazio, um "por saber" ou outro valor especial para dizer "sem valor", ou um booleano à parte para o dizer? | passa a ficar sem valor (ponto 6.6), e o booleano sai |
-| 16.1.5 | É um "segundos até" calculado ao publicar? | passa a instante, com `.mostrarFalta` |
-| 16.1.6 | É um instante mostrado como número cru? | mostra-se pela idade |
-| 16.1.7 | É uma constante do código? | só fica se servir para comparar com um dado (como a `pilha`) |
-| 16.1.8 | O nome não se percebe sem ler o código? | muda de nome (por exemplo, "referência" passou a "ponto bom") |
+| 16.1.5 | É um "segundos até" calculado ao publicar? | passa a instante, com `.tempo` (6.2.17) |
+| 16.1.6 | É um instante mostrado como número cru? | mostra-se pelo `.tempo` (6.2.17) |
+| 16.1.7 | É uma constante do código? | só fica se servir para comparar com um dado (como a `pilhaTotal`) |
+| 16.1.8 | O nome não se percebe sem ler o código, ou não diz a escala do tempo (3.19.4)? | muda de nome (por exemplo, "referência" passou a "ponto bom", `rssi` a `sinalDaSta`) |
 | 16.1.9 | Ninguém o usa, e não serve para perceber o que a tarefa está a fazer nem para nenhum propósito previsto? | sai |
 
 16.2. A ausência tem uma regra só: sem valor é sem valor (ponto 6.6). Não se usa o zero, o texto vazio nem uma opção "por saber" para a dizer, nem um booleano à parte.
@@ -449,7 +452,7 @@ OPCOES_LISTA(CaminhoParaABase,
 17.3. **`<tarefa>_dados.h`**: primeiro a revisão dos dados (ponto 16), decidida na conversa. Depois as `OPCOES_LISTA` e uma linha `DADO` por dado, acabando nos quatro dados comuns (ponto 15). Por cada dado:
 - 17.3.1. o que se faz com ele: o grupo (o assunto), a leitura, a escrita, o ofuscar e o ficheiro;
 - 17.3.2. o valor inicial, ou `SEM_VALOR` se arranca sem valor; quando fica sem valor, di-lo a tarefa no código (ponto 6.6);
-- 17.3.3. se o valor tem um instante próprio: `.instante` e `.mostrarIdade` (ponto 15.2); se é uma coisa marcada para depois: um instante com `.mostrarFalta`;
+- 17.3.3. se o valor é tempo: a forma, `.tempo` (6.2.17); se o valor tem um nascimento que nenhum outro dado diz: `.nascimento` (15.2);
 - 17.3.4. se é parâmetro: `.ficheiro`, `.restricao`, `.ambito` e `.ajuda`.
 
 17.4. **`<tarefa>.h`**: o contrato (ponto 5.6). Os enums e estruturas que as outras tarefas usam vêm para aqui.
@@ -479,7 +482,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 18.2. **Uma fonte só**: o dado `relogio` do codec_mundo (número 1), os doze bytes crus. A relogio parte-os e julga-os; o motivo da última recusa fica no `motivoDaRecusa`.
 
-18.3. **O acerto**: a hora é o par `utcDoAcerto` (segundos) e `acertadoEmMs` (o instante desse segundo). Muda quando a hora se estabelece e quando se corrige (acima da banda morta de 5 s); acima de 60 s o produto reinicia. Entre acertos, a hora anda pelo cristal.
+18.3. **O acerto**: a hora é o par `acertoEmUtc` (segundos, mostrado em ISO) e `relogioInternoNoAcertoEmMs` (o instante desse segundo no relógio interno, mostrado como duração). Muda quando a hora se estabelece e quando se corrige (acima da banda morta de 5 s); acima de 60 s o produto reinicia. Entre acertos, a hora anda pelo cristal.
 
 18.4. **A região** (`regiao`, 3006) é um parâmetro da relogio, porque é ela que faz o fuso. A erse, quando entrar, lê-a do `relogio.h`.
 
@@ -496,7 +499,7 @@ OPCOES_LISTA(CaminhoParaABase,
 | 19.1.6 | `configuracao.cpp` | o pino do botão, e o ecrã a dizer o que acontece se se largar o botão agora |
 
 19.2. Por decidir ou por fazer, sem marcador no código:
-- 19.2.1. o publicador JSON da API, compacto e descritivo, e os nomes dos parâmetros do pedido; entra com a ligacao_local. Um dado com instante leva sempre o instante cru, e a hora ISO quando houver hora (`relogioFormatarInstanteIso`); um dado que não existe no mundo distingue-se de um sem valor;
+- 19.2.1. o publicador JSON da API, compacto e descritivo, e os nomes dos parâmetros do pedido; entra com a ligacao_local. Sai tudo: os tempos (os valores de tempo e os nascimentos) vão em instante cru e em hora ISO, com a ISO a `null` quando não há hora legal; um dado que não existe no contador distingue-se de um sem valor;
 - 19.2.2. os dados compostos, e como se numeram os campos de uma estrutura usada mais do que uma vez (por exemplo, o balde de hoje e o do mês); decide-se quando se migrar a agregacao_energia;
 - 19.2.3. a configuração dos ecrãs ativos e da sua ordem, como lista de números guardada em ficheiro; trata-se quando se migrar o ecrã;
 - 19.2.4. as rotas binárias (descarregar, ler, ficheiro), que servem bytes de ficheiros e não dados: não passam pelas tabelas, e entram com a ligacao_local;

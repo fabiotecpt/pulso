@@ -148,10 +148,10 @@ static constexpr uint16_t CODEC_POTENCIA_ATIVA    = CODEC_NUMERO(potenciaAtiva);
 static constexpr uint16_t CODEC_POTENCIA_ATIVA_L1 = CODEC_NUMERO(potenciaAtivaL1);
 static constexpr uint16_t CODEC_POTENCIA_ATIVA_L2 = CODEC_NUMERO(potenciaAtivaL2);
 static constexpr uint16_t CODEC_POTENCIA_ATIVA_L3 = CODEC_NUMERO(potenciaAtivaL3);
-static constexpr uint16_t CODEC_APARENTE          = CODEC_NUMERO(aparente);
-static constexpr uint16_t CODEC_APARENTE_L1       = CODEC_NUMERO(aparenteL1);
-static constexpr uint16_t CODEC_APARENTE_L2       = CODEC_NUMERO(aparenteL2);
-static constexpr uint16_t CODEC_APARENTE_L3       = CODEC_NUMERO(aparenteL3);
+static constexpr uint16_t CODEC_APARENTE          = CODEC_NUMERO(potenciaAparente);
+static constexpr uint16_t CODEC_APARENTE_L1       = CODEC_NUMERO(potenciaAparenteL1);
+static constexpr uint16_t CODEC_APARENTE_L2       = CODEC_NUMERO(potenciaAparenteL2);
+static constexpr uint16_t CODEC_APARENTE_L3       = CODEC_NUMERO(potenciaAparenteL3);
 
 //  As primárias e as derivadas: as grandezas, os blocos 0 e 1. O bloco 2 é a
 //  tarefa.
@@ -626,7 +626,7 @@ static constexpr int32_t codecPrimeiraTramaDoente() {
       if ((uint16_t)campo.deslocamento + campo.tamanho > t.bytesDeDados) return e + 6;
 
       const LinhaDado* l = codecLinhaDoNumero(campo.numero);
-      if (l == nullptr || !codecEPrimaria(*l) || !l->p.instanteProprio || l->elementos != 1 ||
+      if (l == nullptr || !codecEPrimaria(*l) || !l->p.nascimento || l->elementos != 1 ||
           (l->tipo != TIPO_INTEIRO && l->tipo != TIPO_OPCAO) ||
           l->tamanhoDoElemento < campo.tamanho) {
         return e + 7;
@@ -723,7 +723,7 @@ struct CodecMundo {
 
 static void codecCopiarMundo(const EstadoSondagemMundo& sondagem, void* contexto) {
   CodecMundo& m = *static_cast<CodecMundo*>(contexto);
-  m.apurado     = sondagem.apurado.temValor() && sondagem.apurado.valor;
+  m.apurado     = sondagem.mundoApurado.valorJaExisteFuncao() && sondagem.mundoApurado.valor;
   if (!m.apurado) return;
   m.fases         = sondagem.numeroDeFases.valor;
   m.temExportacao = sondagem.temExportacao.valor;
@@ -731,7 +731,7 @@ static void codecCopiarMundo(const EstadoSondagemMundo& sondagem, void* contexto
 }
 
 static void codecCopiarAlcancavel(const EstadoRede& rede, void* contexto) {
-  *static_cast<bool*>(contexto) = rede.baseAlcancavel.temValor() && rede.baseAlcancavel.valor;
+  *static_cast<bool*>(contexto) = rede.baseAlcancavel.valorJaExisteFuncao() && rede.baseAlcancavel.valor;
 }
 
 //  Sem Base alcançável não se pergunta nada, e não é falha: a ausência da
@@ -782,11 +782,11 @@ static int16_t codecIndiceDaLinha(uint16_t numero) {
 
 static bool codecExiste(uint16_t numero) {
   const int16_t i = codecIndiceDaLinha(numero);
-  return i >= 0 && registoExiste(TABELA_DE_DADOS[i], codecBase());
+  return i >= 0 && registoExisteNoContador(TABELA_DE_DADOS[i], codecBase());
 }
 
 static void codecMarcarExiste(const LinhaDado& l, bool existe) {
-  codecBase()[l.posicaoDoNaoExiste] = existe ? 0 : 1;
+  codecBase()[l.posicaoDoNaoExisteNoContador] = existe ? 0 : 1;
 }
 
 //  Falso se não existir no mundo, ou se estiver sem valor.
@@ -794,26 +794,26 @@ static bool codecObter(uint16_t numero, int64_t& valor, int64_t& instante) {
   const int16_t i = codecIndiceDaLinha(numero);
   if (i < 0) return false;
   const LinhaDado& l = TABELA_DE_DADOS[i];
-  if (!registoExiste(l, codecBase()) || !registoTemValor(l, codecBase())) return false;
+  if (!registoExisteNoContador(l, codecBase()) || !registoValorJaExiste(l, codecBase())) return false;
   valor    = valorLerInteiro(l, codecBase() + l.posicao, 0);
-  instante = registoInstante(l, codecBase());
+  instante = registoNascimento(l, codecBase());
   return true;
 }
 
 static void codecEsvaziarLinha(const LinhaDado& l) {
   memset(codecBase() + l.posicao, 0, l.tamanho);
-  codecBase()[l.posicaoDoTem] = 0;
-  if (l.p.instanteProprio) memset(codecBase() + l.posicaoDoInstante, 0, sizeof(int64_t));
+  codecBase()[l.posicaoDoValorJaExiste] = 0;
+  if (l.p.nascimento) memset(codecBase() + l.posicaoDoNascimento, 0, sizeof(int64_t));
 }
 
 static void codecDefinir(uint16_t numero, int64_t valor, int64_t instante) {
   const int16_t i = codecIndiceDaLinha(numero);
   if (i < 0) return;
   const LinhaDado& l = TABELA_DE_DADOS[i];
-  if (!registoExiste(l, codecBase())) return;
+  if (!registoExisteNoContador(l, codecBase())) return;
   valorEscreverInteiro(l, codecBase() + l.posicao, 0, valor);
-  codecBase()[l.posicaoDoTem] = 1;
-  memcpy(codecBase() + l.posicaoDoInstante, &instante, sizeof(instante));
+  codecBase()[l.posicaoDoValorJaExiste] = 1;
+  memcpy(codecBase() + l.posicaoDoNascimento, &instante, sizeof(instante));
 }
 
 static void codecEsvaziar(uint16_t numero) {
@@ -1315,7 +1315,7 @@ static void codecDescodificarCampos(uint8_t trama, const uint8_t* dados, int64_t
 
 //  Os doze bytes do relógio, tal como vieram.
 static void codecGuardarRelogio(const uint8_t* dados, int64_t instante) {
-  codecTrabalho.relogio.definir(dados, instante);
+  codecTrabalho.relogioDoContadorCru.definir(dados, instante);
 }
 
 //  Uma entrada do values[], já correlacionada com a sua trama e com o at novo.
@@ -1693,8 +1693,8 @@ static void codecExpirar() {
     const uint8_t trama = codecTramaDaLinha[i];
     if (trama == CODEC_SEM_TRAMA) continue;
     const LinhaDado& l = TABELA_DE_DADOS[i];
-    if (!registoTemValor(l, codecBase())) continue;
-    if ((agora - registoInstante(l, codecBase())) <= CODEC_CATALOGO[trama].validadeEmMs) continue;
+    if (!registoValorJaExiste(l, codecBase())) continue;
+    if ((agora - registoNascimento(l, codecBase())) <= CODEC_CATALOGO[trama].validadeEmMs) continue;
     codecEsvaziarLinha(l);
     codecRegistarExpiracao(trama);
   }
@@ -1834,8 +1834,8 @@ static void codecPublicar(int64_t cadencia) {
   if (codecCanalConhecido) d.canalDosDados.definir(codecCanal);
   else                     d.canalDosDados.semValor();
 
-  d.dadosRespondidos.definir(codecDadosRespondidos);
-  d.dadosFalhados.definir(codecDadosFalhados);
+  d.pedidosDeDadosRespondidos.definir(codecDadosRespondidos);
+  d.pedidosDeDadosFalhados.definir(codecDadosFalhados);
 
   if (codecTemCodigoDosDados) d.ultimoCodigoDosDados.definir(codecUltimoCodigoDosDados);
   else                        d.ultimoCodigoDosDados.semValor();
@@ -1844,9 +1844,9 @@ static void codecPublicar(int64_t cadencia) {
   else                        d.contadorEmSilencio.semValor();
 
   d.pilhaMinimaLivre.definir(pilhaMinimaLivreDestaTarefa());
-  d.pilha.definir(PILHA_DO_CODEC_MUNDO);
-  d.cadenciaEmMs.definir(cadencia);
-  d.atualizadoEmMs.definir(agoraEmMs());
+  d.pilhaTotal.definir(PILHA_DO_CODEC_MUNDO);
+  d.cadenciaMs.definir(cadencia);
+  d.estadoAtualizadoEmMs.definir(agoraEmMs());
 
   estadoDaTarefa.publicar(d);
 }
