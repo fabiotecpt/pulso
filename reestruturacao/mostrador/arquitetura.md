@@ -16,11 +16,11 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 
 2.1. É o Mostrador do Contador Inteligente: ESP32-S3, Arduino IDE, pacote ESP32 da Espressif 3.3.11, compilado em C++20 (`-std=gnu++2a`). Usa a biblioteca ArduinoJson 7.
 
-2.2. É um projeto novo, começado de raiz. Tem duas tarefas completas, a rede e a base. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
+2.2. É um projeto novo, começado de raiz. Tem três tarefas completas, a rede, a base e a sondagem_mundo. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
 
 2.3. O projeto está em desenvolvimento. Nada está em campo: os números dos dados, os ficheiros e os formatos podem mudar à vontade. Passam a ser contrato quando houver produto em casa de clientes.
 
-2.4. Validado em bancada: os comandos `estados rede`, `estados base` e `logs` na consola.
+2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo` e `logs` na consola.
 
 ## 3. Termos
 
@@ -79,7 +79,7 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 
 3.22. **Implementação mínima**: um `<tarefa>.cpp` que cumpre o contrato de uma tarefa que ainda não entrou no projeto, só com o necessário para as outras funcionarem. Quando a tarefa entra, substitui-se o `.cpp` e o `.h` fica.
 
-3.23. **Módulos genéricos**: código escrito uma só vez, que trabalha só sobre as tabelas descritivas e não conhece tarefa nenhuma: `registo`, `valores`, `escrita`, a consola e a persistência na configuracao.
+3.23. **Módulos genéricos**: código escrito uma só vez, que trabalha só sobre as tabelas descritivas e não conhece tarefa nenhuma: `registo`, `valores`, `escrita`, `modbus`, a consola e a persistência na configuracao.
 
 ## 4. Regras
 
@@ -124,6 +124,8 @@ mostrador/
 ├── configuracao.h / .cpp  ← a persistência dos parâmetros e as reposições
 ├── rede.h / rede.cpp / rede_dados.h
 ├── base.h / base.cpp / base_dados.h
+├── sondagem_mundo.h / sondagem_mundo.cpp / sondagem_mundo_dados.h
+├── modbus.h               ← as tramas Modbus do contador, validadas
 ├── logs.h / logs.cpp                    ← implementação mínima
 ├── armazenamento.h / armazenamento.cpp  ← implementação mínima
 └── reiniciar.h / reiniciar.cpp          ← implementação mínima
@@ -373,7 +375,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 13.2. **armazenamento** (`armazenamento.h`): `armazenamentoMontagem`, ler, gravar (atómico, por temporário e troca) e apagar ficheiros. Hoje monta no `setup()`, e formata quando a reposição o pede ou quando a flash não monta (primeiro arranque). Falta: os ficheiros de dados, a fila de gravação e as quarentenas.
 
-13.3. **reiniciar** (`reiniciar.h`): `pedirReinicio(motivo)` e `reiniciarNomeDoMotivo`. Hoje regista o pedido e reinicia passado o prazo de cortesia. Falta: a marca na RTC, a vida do arranque anterior e a saúde do produto.
+13.3. **reiniciar** (`reiniciar.h`): `pedirReinicio(motivo)`, `pedirReinicioComLog(motivo, código, valor)`, `vaiReiniciar()` e `reiniciarNomeDoMotivo`. Hoje regista o pedido e reinicia passado o prazo de cortesia; o pedido com log regista a linha só neste arranque. Falta: a marca na RTC (que leva a linha ao arranque seguinte), a vida do arranque anterior e a saúde do produto.
 
 13.4. A consola e a configuracao ainda não têm dados próprios (por exemplo, a flash montada, ou os comandos atendidos). Ganham-nos quando se trabalhar nelas como tarefas.
 
@@ -469,6 +471,7 @@ OPCOES_LISTA(CaminhoParaABase,
 | 18.1.4 | `escrita.cpp`, `escritaAplicar` | a escrita de um dado sem ficheiro, entregue à tarefa dona por uma fila no registo |
 | 18.1.5 | `consola.cpp` e `logs.cpp` | a hora ISO dos instantes e a hora legal dos logs, quando o relogio entrar |
 | 18.1.6 | `configuracao.cpp` | o pino do botão, e o ecrã a dizer o que acontece se se largar o botão agora |
+| 18.1.7 | `sondagem_mundo.cpp`, `sondagemAgendarRevisao` | quando o relogio entrar: prender a revisão diária à `horaDaRevisao` e ao `minutoDaRevisao`, em hora legal; até lá, de 24 em 24 horas |
 
 18.2. Por decidir ou por fazer, sem marcador no código:
 - 18.2.1. o publicador JSON da API, compacto e descritivo, e os nomes dos parâmetros do pedido; entra com a ligacao_local;

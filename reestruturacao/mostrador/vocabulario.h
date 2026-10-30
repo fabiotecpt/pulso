@@ -53,6 +53,10 @@ static const uint32_t PILHA_DA_BASE              = 6144;
 static const uint8_t  PRIORIDADE_DA_BASE         = 3;
 static const uint8_t  NUCLEO_DA_BASE             = 0;
 
+static const uint32_t PILHA_DA_SONDAGEM_MUNDO      = 6144;   // uma TramaModbus e o JSON da Base
+static const uint8_t  PRIORIDADE_DA_SONDAGEM_MUNDO = 2;
+static const uint8_t  NUCLEO_DA_SONDAGEM_MUNDO     = 1;
+
 // ============================================================================
 //  Blocos de números dos dados
 // ============================================================================
@@ -68,6 +72,7 @@ static const uint16_t BLOCO_DA_BASE          = 5000;
 static const uint16_t BLOCO_DA_CONFIGURACAO  = 6000;
 static const uint16_t BLOCO_DO_ARMAZENAMENTO = 7000;
 static const uint16_t BLOCO_DO_REINICIAR     = 8000;
+static const uint16_t BLOCO_DA_SONDAGEM_MUNDO = 9000;
 
 //  O arranque não é uma tarefa nem tem dados. Fica com o último bloco, para os
 //  logs dele ficarem no fim e não parecerem do codec_mundo. Nenhuma tarefa usa
@@ -91,6 +96,24 @@ static const uint8_t NUMERO_MAXIMO_DE_TAREFAS_REGISTADAS = 24;
 #define PORTO_DA_SONDA_DA_BASE    50505
 #define SONDA_PERGUNTA_PELA_BASE  "MOSTRADOR?"
 #define SONDA_RESPOSTA_DA_BASE    "BASE"
+
+//  Injeta uma trama Modbus no contador, com o CRC já incluído: o caminho é
+//  este prefixo seguido da trama em hexadecimal. É MONTADO EM EXECUÇÃO, e quem
+//  pede mantém o buffer vivo até colher ou libertar (base.h).
+#define ROTA_DA_BASE_COMANDO_COM_CRC  "/api/cmd_c_crc/"
+
+// ============================================================================
+//  Os registos do contador
+// ============================================================================
+//  Os endereços Modbus, que são também os números das grandezas primárias do
+//  codec_mundo (blocos 0 a 3). Só os que o código já usa.
+enum : uint16_t {
+  REGISTO_STATUS_CONTROL              = 0x0009,   // bits 5:4 = versão HAN
+  REGISTO_CALENDARIO_ATIVO            = 0x000A,   // "CD3T  ", "CS3T  "
+  REGISTO_POTENCIA_CONTRATADA         = 0x0012,   // VA
+  REGISTO_ENERGIA_ATIVA_EXPORTADA     = 0x0017,   // A- agregado; só com exportação
+  REGISTO_ENERGIA_ATIVA_IMPORTADA_L1  = 0x001C    // só trifásico
+};
 
 // ============================================================================
 //  Ficheiros
@@ -122,6 +145,7 @@ static const uint16_t LOGS_DA_BASE          = BLOCO_DA_BASE / 10;
 static const uint16_t LOGS_DA_CONFIGURACAO  = BLOCO_DA_CONFIGURACAO / 10;
 static const uint16_t LOGS_DO_ARMAZENAMENTO = BLOCO_DO_ARMAZENAMENTO / 10;
 static const uint16_t LOGS_DO_REINICIAR     = BLOCO_DO_REINICIAR / 10;
+static const uint16_t LOGS_DA_SONDAGEM_MUNDO = BLOCO_DA_SONDAGEM_MUNDO / 10;
 static const uint16_t LOGS_DO_ARRANQUE      = BLOCO_DO_ARRANQUE / 10;
 
 enum : uint16_t {
@@ -173,6 +197,21 @@ enum : uint16_t {
   // --- o reiniciar ----------------------------------------------------------
   LOG_REINICIO_PEDIDO                 = LOGS_DO_REINICIAR + 1,      // valor = motivo
 
+  // --- a sondagem_mundo -----------------------------------------------------
+  //  O "mundo mudou" é sempre seguido de reinício: o mundo não muda em
+  //  execução.
+  //
+  //  As falhas das sondas saem só nas transições, por sonda. Valor = registo
+  //  × 1000 + detalhe; o silêncio de todas as sondas sai numa linha só, com 0.
+  LOG_MUNDO_APURADO                   = LOGS_DA_SONDAGEM_MUNDO + 1,   // valor = potência contratada (VA)
+  LOG_MUNDO_NAO_APURADO               = LOGS_DA_SONDAGEM_MUNDO + 2,   // valor = registo que faltou
+  LOG_MUNDO_MUDOU                     = LOGS_DA_SONDAGEM_MUNDO + 3,   // valor = máscara do que mudou
+  LOG_SONDA_EM_SILENCIO               = LOGS_DA_SONDAGEM_MUNDO + 4,   // valor = registo × 1000, ou 0 = todas
+  LOG_SONDA_CRC_ERRADO                = LOGS_DA_SONDAGEM_MUNDO + 5,   // valor = registo × 1000
+  LOG_SONDA_COMPRIMENTO_ERRADO        = LOGS_DA_SONDAGEM_MUNDO + 6,   // valor = registo × 1000 + bytes recebidos
+  LOG_SONDA_MAL_FORMADA               = LOGS_DA_SONDAGEM_MUNDO + 7,   // valor = registo × 1000 + resultado
+  LOG_SONDA_EXCECAO_MODBUS            = LOGS_DA_SONDAGEM_MUNDO + 8,   // valor = registo × 1000 + código
+
   // --- o arranque e as tarefas ----------------------------------------------
   LOG_ARRANQUE                        = LOGS_DO_ARRANQUE + 1,       // valor = razão do reset
   LOG_TAREFA_CRIADA                   = LOGS_DO_ARRANQUE + 2,
@@ -213,6 +252,15 @@ static const NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_FORMATACAO_FALHOU,         "formatação falhou"},
 
     {LOG_REINICIO_PEDIDO,           "reinício pedido"},
+
+    {LOG_MUNDO_APURADO,             "mundo apurado"},
+    {LOG_MUNDO_NAO_APURADO,         "mundo não apurado"},
+    {LOG_MUNDO_MUDOU,               "mundo mudou"},
+    {LOG_SONDA_EM_SILENCIO,         "sonda em silêncio"},
+    {LOG_SONDA_CRC_ERRADO,          "sonda com CRC errado"},
+    {LOG_SONDA_COMPRIMENTO_ERRADO,  "sonda com comprimento errado"},
+    {LOG_SONDA_MAL_FORMADA,         "sonda mal formada"},
+    {LOG_SONDA_EXCECAO_MODBUS,      "sonda com exceção Modbus"},
 
     {LOG_ARRANQUE,                  "arranque"},
     {LOG_TAREFA_CRIADA,             "tarefa criada"},

@@ -25,6 +25,7 @@
 #include "reiniciar.h"
 #include "rede.h"
 #include "base.h"
+#include "sondagem_mundo.h"
 #include "consola.h"
 
 struct DescritorDeTarefa {
@@ -38,13 +39,14 @@ struct DescritorDeTarefa {
 //      reposição, e o armazenamento precisa dela para saber se formata;
 //    - o resto é indiferente.
 static const DescritorDeTarefa TAREFAS[] = {
-    {"logs",          logsIniciar},            // primeira, sempre
-    {"configuracao",  configuracaoIniciar},
-    {"armazenamento", armazenamentoIniciar},
-    {"reiniciar",     reiniciarIniciar},
-    {"rede",          redeIniciar},
-    {"base",          baseIniciar},
-    {"consola",       consolaIniciar}};
+    {"logs",           logsIniciar},            // primeira, sempre
+    {"configuracao",   configuracaoIniciar},
+    {"armazenamento",  armazenamentoIniciar},
+    {"reiniciar",      reiniciarIniciar},
+    {"rede",           redeIniciar},
+    {"base",           baseIniciar},
+    {"sondagem_mundo", sondagemMundoIniciar},
+    {"consola",        consolaIniciar}};
 
 static const uint8_t NUMERO_DE_TAREFAS = sizeof(TAREFAS) / sizeof(TAREFAS[0]);
 

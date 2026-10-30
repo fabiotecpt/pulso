@@ -29,5 +29,15 @@ void reiniciarIniciar();
 
 void pedirReinicio(MotivoDoReinicio motivo);
 
+//  O mesmo, com a linha de log que explica porquê. A linha regista-se já, e
+//  volta a registar-se no arranque seguinte, para não se perder com o anel.
+//  (Na implementação mínima só se regista já: a marca na RTC que a leva ao
+//  arranque seguinte vem com a tarefa reiniciar.)
+void pedirReinicioComLog(MotivoDoReinicio motivo, uint16_t codigo, int32_t valor);
+
+//  Verdadeiro desde que um reinício foi pedido e aceite. Quem pediu e não o vê
+//  anunciado pode voltar a pedir: um pedido perdido não deixa o produto parado.
+bool vaiReiniciar();
+
 //  "configuração", "consola"…; "?" para um número que não é motivo.
 const char* reiniciarNomeDoMotivo(uint8_t motivo);

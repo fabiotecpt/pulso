@@ -62,3 +62,12 @@ void pedirReinicio(MotivoDoReinicio motivo) {
                          (uint64_t)(REINICIAR_PRAZO_DE_CORTESIA_MS * 1000LL));
   }
 }
+
+void pedirReinicioComLog(MotivoDoReinicio motivo, uint16_t codigo, int32_t valor) {
+  registarLog(LOG_NOTA, codigo, valor);
+  pedirReinicio(motivo);
+}
+
+bool vaiReiniciar() {
+  return reiniciarTemporizador != nullptr && esp_timer_is_active(reiniciarTemporizador);
+}
