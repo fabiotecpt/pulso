@@ -491,4 +491,7 @@ OPCOES_LISTA(CaminhoParaABase,
 - 18.2.4. as rotas binárias (descarregar, ler, ficheiro), que servem bytes de ficheiros e não dados: não passam pelas tabelas, e entram com a ligacao_local;
 - 18.2.5. esconder as grandezas que não existem no mundo: hoje todas as linhas do codec_mundo estão em `MOSTRAR_SEMPRE`; quando tudo estiver a funcionar, as que dependem do mundo passam a `MOSTRAR_SO_SE_EXISTIR`;
 - 18.2.6. o relogio, quando entrar, parte e julga os doze bytes crus do dado `relogio` do codec_mundo (número 1);
-- 18.2.7. os mundos trifásicos do codec_mundo estão por validar em hardware: as tramas e o CRC estão conferidos, mas nenhuma resposta foi vista.
+- 18.2.7. os mundos trifásicos do codec_mundo estão por validar em hardware: as tramas e o CRC estão conferidos, mas nenhuma resposta foi vista;
+- 18.2.8. **na passagem da relogio**: a propriedade `.hexadecimal` passa de sim/não a três valores, `HEXADECIMAL_NAO` (por omissão), `HEXADECIMAL_SEPARADO` (bytes separados por `:`, os dois BSSID da rede) e `HEXADECIMAL_JUNTO` (`0x` e os bytes colados: o `relogio` do codec_mundo, que passa a caber na coluna do valor, e o `statusControl` da sondagem_mundo). Mexe nas três linhas, no `valores.cpp`, no motivo 10 e no 6.2.15;
+- 18.2.9. **na passagem da relogio**: no codec_mundo, o grupo "fator de potencia e frequencia" separa-se em "fator de potencia" e "frequencia";
+- 18.2.10. **na passagem da relogio**, com o 18.1.5: o comando `estados` ganha a opção `tempo=idade|instante|iso`, que escreve o tempo das linhas com instante pela idade (o de hoje), pelo instante no formato dos logs (para os cruzar), ou pela hora ISO. Sem a opção, manda a tabela (`.mostrarIdade`, `.mostrarHoraIso`).
