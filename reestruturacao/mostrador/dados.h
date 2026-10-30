@@ -10,6 +10,7 @@
 //  Uma tarefa nova acrescenta aqui a sua lista.
 // ============================================================================
 
+#include "codec_mundo_dados.h"
 #include "rede_dados.h"
 #include "base_dados.h"
 #include "sondagem_mundo_dados.h"

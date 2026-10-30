@@ -348,21 +348,49 @@ template <>                     struct Celula<Texto, 1> { using t = char[2]; };
 //
 //  O campo valor só tem significado com temValor(). Sem valor, os bytes ficam
 //  a zero.
+//
+//  O INSTANTE PRÓPRIO: uma linha com .instanteProprio guarda o instante do
+//  valor dentro do próprio Dado, ao lado dele. A dona escreve os dois juntos:
+//      d.tensaoL1.definir(2301, instante);
+//  Sem valor, o instante vai com ele. Numa linha sem a propriedade o campo
+//  não existe, e não ocupa nada.
+//
+//  O QUE NÃO EXISTE NESTE MUNDO: todo o Dado tem a marca naoExiste, a falso
+//  de origem. A dona acende-a nos dados que o mundo em vigor não tem, e os
+//  canais escondem-nos se a linha pedir .mostrar = MOSTRAR_SO_SE_EXISTIR. Não
+//  é ausência de valor: é uma linha que não se aplica.
 //  Um ponteiro nulo de texto lê-se como vazio.
 inline const char* textoOuVazio(const char* texto) { return (texto != nullptr) ? texto : ""; }
 
-template <typename C>
+//  O lugar do instante numa linha sem .instanteProprio: vazio, e com o
+//  [[no_unique_address]] não ocupa nada.
+struct SemInstanteProprio {};
+
+template <typename C, bool INSTANTE_PROPRIO = false>
 struct Dado {
   using Tipo = C;
 
   C    valor;
   bool tem;
+  bool naoExiste;
+  [[no_unique_address]] std::conditional_t<INSTANTE_PROPRIO, int64_t, SemInstanteProprio> instante;
 
   bool temValor() const { return tem; }
+  bool existe() const { return !naoExiste; }
+  void definirExiste(bool sim) { naoExiste = !sim; }
 
   void semValor() {
     memset(&valor, 0, sizeof(valor));
     tem = false;
+    if constexpr (INSTANTE_PROPRIO) instante = 0;
+  }
+
+  //  O valor e o instante dele, numa linha com .instanteProprio.
+  template <typename V>
+  void definir(const V& novo, int64_t quando) {
+    static_assert(INSTANTE_PROPRIO, "o instante junto do valor só numa linha com .instanteProprio");
+    definir(novo);
+    if constexpr (INSTANTE_PROPRIO) instante = quando;
   }
 
   template <typename V>
@@ -680,6 +708,13 @@ enum Ficheiro : uint8_t {
 //  Sem .instante: o campo não aponta para nenhum outro.
 static constexpr int16_t SEM_CAMPO = -1;
 
+//  Quando um dado aparece nos canais. SEMPRE é o de origem; SO_SE_EXISTIR
+//  esconde-o enquanto a dona disser que o mundo em vigor não o tem.
+enum QuandoMostrar : uint8_t {
+  MOSTRAR_SEMPRE        = 0,
+  MOSTRAR_SO_SE_EXISTIR = 1
+};
+
 struct Propriedades {
   //  Nome legível, com acentos. nullptr = o nome.
   const char*       rotulo         = nullptr;
@@ -737,6 +772,13 @@ struct Propriedades {
   //  +0000:00:00:40.000"), calculado na hora em que se lê; com o prazo já
   //  passado, sai com sinal menos. Sem nada marcado, fica sem valor.
   bool              mostrarFalta   = false;
+
+  //  O instante do valor vive dentro do próprio Dado, e não noutro dado: cada
+  //  valor tem o seu (as leituras do contador). Exclui o .instante.
+  bool              instanteProprio = false;
+
+  //  Se o dado se esconde quando o mundo em vigor não o tem.
+  QuandoMostrar     mostrar        = MOSTRAR_SEMPRE;
 };
 
 // ============================================================================
@@ -752,6 +794,8 @@ struct LinhaDado {
   uint16_t             elementos;           // num texto, o tamanho máximo
   uint16_t             posicao;             // offsetof do valor no estado
   uint16_t             posicaoDoTem;        // offsetof do "tem" no estado
+  uint16_t             posicaoDoNaoExiste;  // offsetof do "naoExiste" no estado
+  uint16_t             posicaoDoInstante;   // offsetof do instante próprio; só com .instanteProprio
   uint16_t             tamanho;             // sizeof do valor
   const ListaDeOpcoes* opcoes;              // só nas opções
   bool                 inicialComValor;     // falso = arranca sem valor
@@ -778,7 +822,7 @@ inline const char* rotuloDaLinha(const LinhaDado& linha) {
 //      linha × 100 + motivo       "DadosDaTarefa<1205>" é a linha 12, motivo 5
 //
 //  A linha conta-se a partir do zero, pela ordem da lista. Os motivos:
-//     1  o número está fora do bloco da tarefa
+//     1  o número está fora dos blocos da tarefa
 //     2  o .instante não aponta para um dado int64_t simples da mesma tarefa
 //     3  um enum sem OPCOES_LISTA, ou uma opção em lista
 //     4  o valor inicial é recusado pela restrição, ou não está nas opções
@@ -793,6 +837,7 @@ inline const char* rotuloDaLinha(const LinhaDado& linha) {
 //    11  ofuscar num canal que não está na leitura
 //    12  mostrarFalta num dado que não é int64_t simples
 //    13  um dado guardado em ficheiro sem valor inicial: é o valor de fábrica
+//    14  .instanteProprio e .instante na mesma linha: o instante é um ou outro
 static constexpr int32_t TABELA_COERENTE = -1;
 
 constexpr bool instanteSimples(const LinhaDado& l) {
@@ -800,12 +845,15 @@ constexpr bool instanteSimples(const LinhaDado& l) {
 }
 
 constexpr int32_t primeiraLinhaDoente(const LinhaDado* tabela, uint16_t numero,
-                                      uint16_t bloco) {
+                                      uint16_t bloco, uint8_t blocos) {
   for (uint16_t i = 0; i < numero; i++) {
     const LinhaDado& l = tabela[i];
     const int32_t    e = (int32_t)i * 100;
 
-    if (l.numero < bloco || l.numero >= (uint32_t)bloco + TAMANHO_DO_BLOCO) return e + 1;
+    if (l.numero < bloco || l.numero >= (uint32_t)bloco + (uint32_t)blocos * TAMANHO_DO_BLOCO) {
+      return e + 1;
+    }
+    if (l.p.instanteProprio && l.p.instante != SEM_CAMPO) return e + 14;
 
     if (l.p.instante != SEM_CAMPO) {
       bool certo = false;
@@ -873,7 +921,8 @@ struct DadosDaTarefa {
 //  pela registoRegistar (registo.h).
 struct RegistoDeTarefa {
   const char*      nome;
-  uint16_t         bloco;
+  uint16_t         bloco;            // o primeiro
+  uint8_t          numeroDeBlocos;   // seguidos, a partir do primeiro
   const LinhaDado* tabela;
   uint16_t         numeroDeDados;
   uint16_t         tamanhoDoEstado;

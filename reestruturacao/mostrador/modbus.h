@@ -49,7 +49,8 @@ struct TramaModbus {
 };
 
 //  CRC-16/Modbus: polinómio 0xA001, resto a viajar com o byte baixo primeiro.
-inline uint16_t modbusCrc(const uint8_t* dados, size_t quantidade) {
+//  constexpr: o codec_mundo confere em compilação o CRC das tramas do catálogo.
+constexpr uint16_t modbusCrc(const uint8_t* dados, size_t quantidade) {
   uint16_t crc = 0xFFFF;
   for (size_t i = 0; i < quantidade; i++) {
     crc ^= (uint16_t)dados[i];
@@ -60,7 +61,7 @@ inline uint16_t modbusCrc(const uint8_t* dados, size_t quantidade) {
   return crc;
 }
 
-inline int8_t modbusDigitoHexadecimal(char c) {
+constexpr int8_t modbusDigitoHexadecimal(char c) {
   if (c >= '0' && c <= '9') return (int8_t)(c - '0');
   if (c >= 'a' && c <= 'f') return (int8_t)(c - 'a' + 10);
   if (c >= 'A' && c <= 'F') return (int8_t)(c - 'A' + 10);

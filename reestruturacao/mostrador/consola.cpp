@@ -117,6 +117,14 @@ static void consolaMostrarDado(const LinhaDado& linha, const uint8_t* estado) {
   Serial.println(valor);
 }
 
+//  Uma linha aparece com SERIE na leitura, e, se pedir só quando existir,
+//  enquanto a dona não disser que o mundo em vigor não a tem.
+static bool consolaMostra(const LinhaDado& linha, const uint8_t* estado) {
+  if ((linha.p.leitura & SERIE) == 0) return false;
+  if (linha.p.mostrar == MOSTRAR_SO_SE_EXISTIR && !registoExiste(linha, estado)) return false;
+  return true;
+}
+
 //  Uma tarefa inteira, de uma fotografia só: todos os valores vêm da mesma
 //  publicação. A fotografia vai para a PSRAM, para não pesar na pilha.
 static void consolaMostrarTarefa(const RegistoDeTarefa& tarefa) {
@@ -140,7 +148,7 @@ static void consolaMostrarTarefa(const RegistoDeTarefa& tarefa) {
   uint8_t     numeroDeGrupos = 0;
   for (uint16_t i = 0; i < tarefa.numeroDeDados; i++) {
     const LinhaDado& linha = tarefa.tabela[i];
-    if ((linha.p.leitura & SERIE) == 0) continue;
+    if (!consolaMostra(linha, fotografia)) continue;
     bool conhecido = false;
     for (uint8_t g = 0; g < numeroDeGrupos; g++) {
       if (strcmp(grupos[g], linha.p.grupo) == 0) conhecido = true;
@@ -155,7 +163,7 @@ static void consolaMostrarTarefa(const RegistoDeTarefa& tarefa) {
     }
     for (uint16_t i = 0; i < tarefa.numeroDeDados; i++) {
       const LinhaDado& linha = tarefa.tabela[i];
-      if ((linha.p.leitura & SERIE) == 0) continue;
+      if (!consolaMostra(linha, fotografia)) continue;
       if (strcmp(linha.p.grupo, grupos[g]) != 0) continue;
       consolaMostrarDado(linha, fotografia);
     }

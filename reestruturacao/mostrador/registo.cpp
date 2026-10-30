@@ -12,8 +12,14 @@ static uint8_t                registoNumero = 0;
 
 bool registoRegistar(const RegistoDeTarefa& tarefa) {
   if (registoNumero >= NUMERO_MAXIMO_DE_TAREFAS_REGISTADAS) return false;
+  //  Os blocos de uma tarefa não podem tocar nos de outra.
+  const uint32_t inicio = tarefa.bloco;
+  const uint32_t fim    = inicio + (uint32_t)tarefa.numeroDeBlocos * TAMANHO_DO_BLOCO;
   for (uint8_t i = 0; i < registoNumero; i++) {
-    if (registoTarefas[i]->bloco == tarefa.bloco) return false;
+    const uint32_t outroInicio = registoTarefas[i]->bloco;
+    const uint32_t outroFim =
+        outroInicio + (uint32_t)registoTarefas[i]->numeroDeBlocos * TAMANHO_DO_BLOCO;
+    if (inicio < outroFim && outroInicio < fim) return false;
   }
   registoTarefas[registoNumero++] = &tarefa;
   return true;
@@ -36,7 +42,8 @@ const RegistoDeTarefa* registoPorNome(const char* nome) {
 const RegistoDeTarefa* registoPorNumero(uint16_t numero) {
   for (uint8_t i = 0; i < registoNumero; i++) {
     const uint32_t bloco = registoTarefas[i]->bloco;
-    if (numero >= bloco && numero < bloco + TAMANHO_DO_BLOCO) return registoTarefas[i];
+    const uint32_t fim   = bloco + (uint32_t)registoTarefas[i]->numeroDeBlocos * TAMANHO_DO_BLOCO;
+    if (numero >= bloco && numero < fim) return registoTarefas[i];
   }
   return nullptr;
 }
@@ -70,7 +77,9 @@ void registoAplicarIniciais(const LinhaDado* tabela, uint16_t numero, void* esta
     const LinhaDado& l     = tabela[i];
     uint8_t*         campo = base + l.posicao;
     memset(campo, 0, l.tamanho);
-    base[l.posicaoDoTem] = l.inicialComValor ? 1 : 0;
+    base[l.posicaoDoTem]       = l.inicialComValor ? 1 : 0;
+    base[l.posicaoDoNaoExiste] = 0;
+    if (l.p.instanteProprio) memset(base + l.posicaoDoInstante, 0, sizeof(int64_t));
     if (!l.inicialComValor) continue;
 
     if (l.tipo == TIPO_TEXTO) {
@@ -89,9 +98,21 @@ bool registoTemValor(const LinhaDado& linha, const void* estado) {
   return *(static_cast<const uint8_t*>(estado) + linha.posicaoDoTem) != 0;
 }
 
-//  O .instante aponta para o valor de um Dado<int64_t>; o "tem" dele está logo
-//  a seguir, numa posição fixa.
+bool registoExiste(const LinhaDado& linha, const void* estado) {
+  return *(static_cast<const uint8_t*>(estado) + linha.posicaoDoNaoExiste) == 0;
+}
+
+//  Com .instanteProprio, o instante está dentro do próprio Dado, e só vale com
+//  valor. Com .instante, aponta para o valor de um Dado<int64_t>; o "tem" dele
+//  está logo a seguir, numa posição fixa.
 int64_t registoInstante(const LinhaDado& linha, const void* estado) {
+  if (linha.p.instanteProprio) {
+    if (!registoTemValor(linha, estado)) return 0;
+    int64_t instante = 0;
+    memcpy(&instante, static_cast<const uint8_t*>(estado) + linha.posicaoDoInstante,
+           sizeof(instante));
+    return instante;
+  }
   if (linha.p.instante == SEM_CAMPO) return 0;
   const uint8_t* dado = static_cast<const uint8_t*>(estado) + linha.p.instante;
   if (dado[POSICAO_DO_TEM_NUM_INSTANTE] == 0) return 0;
@@ -112,6 +133,7 @@ static void registoCopiarDado(const void* estado, void* contexto) {
   memcpy(c->destino->valor, static_cast<const uint8_t*>(estado) + c->linha->posicao,
          c->linha->tamanho);
   c->destino->temValor = registoTemValor(*c->linha, estado);
+  c->destino->existe   = registoExiste(*c->linha, estado);
   c->destino->instante = registoInstante(*c->linha, estado);
 }
 
@@ -119,6 +141,7 @@ bool registoLerDado(uint16_t numero, LeituraDeDado& destino) {
   destino.tarefa   = registoPorNumero(numero);
   destino.linha    = nullptr;
   destino.temValor = false;
+  destino.existe   = true;
   destino.instante = 0;
   if (destino.tarefa == nullptr) return false;
 

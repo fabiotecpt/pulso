@@ -10,6 +10,10 @@
 //    #define NOME_DA_TAREFA  "rede"
 //    #define BLOCO_DA_TAREFA BLOCO_DA_REDE
 //
+//  e, só se tiver mais do que um bloco:
+//
+//    #define BLOCOS_DA_TAREFA BLOCOS_DO_CODEC_MUNDO
+//
 //  O QUE FICA DEFINIDO, tudo static, privado da tarefa:
 //    estadoDaTarefa      o Estado<ESTADO> publicado
 //    TABELA_DE_DADOS     a tabela descritiva, uma linha por dado, em flash
@@ -30,6 +34,9 @@
 #endif
 #ifndef BLOCO_DA_TAREFA
 #error "defina BLOCO_DA_TAREFA antes de incluir o gerar_tabela.h"
+#endif
+#ifndef BLOCOS_DA_TAREFA
+#define BLOCOS_DA_TAREFA 1
 #endif
 
 #include "registo.h"
@@ -66,6 +73,8 @@
    (uint16_t)(elementos),                                                          \
    (uint16_t)offsetof(ESTADO, nome.valor),                                         \
    (uint16_t)offsetof(ESTADO, nome.tem),                                           \
+   (uint16_t)offsetof(ESTADO, nome.naoExiste),                                     \
+   (uint16_t)offsetof(ESTADO, nome.instante),                                      \
    (uint16_t)sizeof(decltype(ESTADO::nome)::Tipo),                                 \
    OpcoesDe<tipo>::lista,                                                          \
    comValorInicial(inicial),                                                       \
@@ -85,7 +94,7 @@ static constexpr uint16_t NUMERO_DE_DADOS =
 static_assert(sizeof(ESTADO) <= 0xFFFF, "o estado não cabe nas posições da tabela");
 
 static_assert(DadosDaTarefa<primeiraLinhaDoente(TABELA_DE_DADOS, NUMERO_DE_DADOS,
-                                                BLOCO_DA_TAREFA)>::coerentes,
+                                                BLOCO_DA_TAREFA, BLOCOS_DA_TAREFA)>::coerentes,
               "linha DADO incoerente");
 
 // --- 3. o estado e o registo -------------------------------------------------
@@ -105,11 +114,12 @@ static void aplicarIniciaisDaTarefa(void* estado) {
 }
 
 static const RegistoDeTarefa REGISTO_DA_TAREFA = {
-    NOME_DA_TAREFA,       BLOCO_DA_TAREFA,   TABELA_DE_DADOS,
-    NUMERO_DE_DADOS,      (uint16_t)sizeof(ESTADO),
+    NOME_DA_TAREFA,       BLOCO_DA_TAREFA,   (uint8_t)(BLOCOS_DA_TAREFA),
+    TABELA_DE_DADOS,      NUMERO_DE_DADOS,   (uint16_t)sizeof(ESTADO),
     fotografarDaTarefa,   consultarDaTarefa, aplicarIniciaisDaTarefa};
 
 #undef LISTA_DADOS
 #undef ESTADO
 #undef NOME_DA_TAREFA
 #undef BLOCO_DA_TAREFA
+#undef BLOCOS_DA_TAREFA

@@ -57,15 +57,26 @@ static const uint32_t PILHA_DA_SONDAGEM_MUNDO      = 6144;   // uma TramaModbus 
 static const uint8_t  PRIORIDADE_DA_SONDAGEM_MUNDO = 2;
 static const uint8_t  NUCLEO_DA_SONDAGEM_MUNDO     = 1;
 
+//  Uma TramaModbus na pilha; o JSON do /api/data e da lista vai para a PSRAM.
+static const uint32_t PILHA_DO_CODEC_MUNDO         = 8192;
+static const uint8_t  PRIORIDADE_DO_CODEC_MUNDO    = 3;
+static const uint8_t  NUCLEO_DO_CODEC_MUNDO        = 1;
+
 // ============================================================================
 //  Blocos de números dos dados
 // ============================================================================
 //  O bloco é a identidade da tarefa: cada tarefa tem o seu, mesmo que ainda
 //  não tenha dados, e os números dos dados e dos logs dela derivam dele.
 //
-//  O codec_mundo terá os blocos 0 a 3; cada outra tarefa tem um bloco, pela
-//  ordem em que entrou. A lista é a das constantes abaixo.
+//  O codec_mundo tem os blocos 0 a 2: as primárias no 0, com o número igual ao
+//  registo do contador; as derivadas no 1; os dados da tarefa no 2. Cada outra
+//  tarefa tem um bloco, pela ordem em que entrou: o 3000 fica para a próxima,
+//  e depois dele seguem-se os do 10000 para cima. A lista é a das constantes
+//  abaixo.
 static const uint16_t TAMANHO_DO_BLOCO = 1000;
+
+static const uint16_t BLOCO_DO_CODEC_MUNDO   = 0;
+static const uint8_t  BLOCOS_DO_CODEC_MUNDO  = 3;
 
 static const uint16_t BLOCO_DA_REDE          = 4000;
 static const uint16_t BLOCO_DA_BASE          = 5000;
@@ -90,6 +101,10 @@ static const uint8_t NUMERO_MAXIMO_DE_TAREFAS_REGISTADAS = 24;
 //  o código e para o tipo de conteúdo, e nunca lê o corpo.
 #define ROTA_DA_BASE_DADOS        "/api/data"
 
+//  A lista de tramas que a Base lê em ciclo. É partilhada com terceiros: o
+//  codec_mundo só mexe nas entradas dele.
+#define ROTA_DA_BASE_PARAMETROS   "/api/parameters"
+
 //  A sonda de descoberta. O Mostrador manda a pergunta em difusão, a Base
 //  responde com uma linha que começa pela palavra abaixo, e o endereço de
 //  origem do pacote É a resposta.
@@ -106,13 +121,54 @@ static const uint8_t NUMERO_MAXIMO_DE_TAREFAS_REGISTADAS = 24;
 //  Os registos do contador
 // ============================================================================
 //  Os endereços Modbus, que são também os números das grandezas primárias do
-//  codec_mundo (blocos 0 a 3). Só os que o código já usa.
+//  codec_mundo (bloco 0). Só os que o código já usa.
 enum : uint16_t {
+  REGISTO_RELOGIO                     = 0x0001,   // data e hora legais, 12 bytes
   REGISTO_STATUS_CONTROL              = 0x0009,   // bits 5:4 = versão HAN
   REGISTO_CALENDARIO_ATIVO            = 0x000A,   // "CD3T  ", "CS3T  "
+  REGISTO_PERIODO_DO_CONTADOR         = 0x000B,   // o período tarifário em curso
   REGISTO_POTENCIA_CONTRATADA         = 0x0012,   // VA
+
+  REGISTO_ENERGIA_ATIVA_IMPORTADA     = 0x0016,   // A+ agregado, Wh
   REGISTO_ENERGIA_ATIVA_EXPORTADA     = 0x0017,   // A- agregado; só com exportação
-  REGISTO_ENERGIA_ATIVA_IMPORTADA_L1  = 0x001C    // só trifásico
+  REGISTO_ENERGIA_ATIVA_IMPORTADA_L1  = 0x001C,   // só trifásico
+  REGISTO_ENERGIA_ATIVA_IMPORTADA_L2  = 0x001D,
+  REGISTO_ENERGIA_ATIVA_IMPORTADA_L3  = 0x001E,
+  REGISTO_ENERGIA_ATIVA_EXPORTADA_L1  = 0x001F,   // só trifásico, com exportação
+  REGISTO_ENERGIA_ATIVA_EXPORTADA_L2  = 0x0020,
+  REGISTO_ENERGIA_ATIVA_EXPORTADA_L3  = 0x0021,
+
+  REGISTO_TENSAO_L1                   = 0x006C,   // décimas de V
+  REGISTO_CORRENTE_L1                 = 0x006D,   // décimas de A
+  REGISTO_TENSAO_L2                   = 0x006E,   // só trifásico
+  REGISTO_CORRENTE_L2                 = 0x006F,
+  REGISTO_TENSAO_L3                   = 0x0070,
+  REGISTO_CORRENTE_L3                 = 0x0071,
+  REGISTO_CORRENTE_SOMA               = 0x0072,
+
+  REGISTO_POTENCIA_ATIVA_IMPORTADA_L1 = 0x0073,   // W; só trifásico
+  REGISTO_POTENCIA_ATIVA_EXPORTADA_L1 = 0x0074,   // só trifásico, com exportação
+  REGISTO_POTENCIA_ATIVA_IMPORTADA_L2 = 0x0075,
+  REGISTO_POTENCIA_ATIVA_EXPORTADA_L2 = 0x0076,
+  REGISTO_POTENCIA_ATIVA_IMPORTADA_L3 = 0x0077,
+  REGISTO_POTENCIA_ATIVA_EXPORTADA_L3 = 0x0078,
+  REGISTO_POTENCIA_ATIVA_IMPORTADA    = 0x0079,   // P+ agregado, W
+  REGISTO_POTENCIA_ATIVA_EXPORTADA    = 0x007A,   // P- agregado; só com exportação
+
+  REGISTO_FATOR_DE_POTENCIA           = 0x007B,   // milésimos; agregado
+  REGISTO_FATOR_DE_POTENCIA_L1        = 0x007C,   // só trifásico
+  REGISTO_FATOR_DE_POTENCIA_L2        = 0x007D,
+  REGISTO_FATOR_DE_POTENCIA_L3        = 0x007E,
+  REGISTO_FREQUENCIA                  = 0x007F,   // décimas de Hz
+
+  REGISTO_APARENTE_IMPORTADA_L1       = 0x00AB,   // S+ L1, VA; só trifásico, V1
+  REGISTO_APARENTE_EXPORTADA_L1       = 0x00AC,   // só trifásico, com exportação
+  REGISTO_APARENTE_IMPORTADA_L2       = 0x00AD,
+  REGISTO_APARENTE_EXPORTADA_L2       = 0x00AE,
+  REGISTO_APARENTE_IMPORTADA_L3       = 0x00AF,
+  REGISTO_APARENTE_EXPORTADA_L3       = 0x00B0,
+  REGISTO_APARENTE_IMPORTADA          = 0x00B1,   // S+ agregado; só V1
+  REGISTO_APARENTE_EXPORTADA          = 0x00B2    // S- agregado; só V1, com exportação
 };
 
 // ============================================================================
@@ -140,6 +196,7 @@ enum : uint16_t {
 //  vive no bloco de quem o regista, e não no do assunto (a Base encontrada é
 //  da rede, que é quem a descobre). Os números ficam gravados nos ficheiros
 //  dos logs e, com produto em campo, não se renumeram.
+static const uint16_t LOGS_DO_CODEC_MUNDO   = BLOCO_DO_CODEC_MUNDO / 10;
 static const uint16_t LOGS_DA_REDE          = BLOCO_DA_REDE / 10;
 static const uint16_t LOGS_DA_BASE          = BLOCO_DA_BASE / 10;
 static const uint16_t LOGS_DA_CONFIGURACAO  = BLOCO_DA_CONFIGURACAO / 10;
@@ -149,6 +206,25 @@ static const uint16_t LOGS_DA_SONDAGEM_MUNDO = BLOCO_DA_SONDAGEM_MUNDO / 10;
 static const uint16_t LOGS_DO_ARRANQUE      = BLOCO_DO_ARRANQUE / 10;
 
 enum : uint16_t {
+  // --- o codec_mundo --------------------------------------------------------
+  //  Os das tramas saem só nas transições, por trama. Valor = o nn do MX_nn
+  //  × 1000 + detalhe. O silêncio de todas as tramas sai numa linha só, com 0,
+  //  e o fim dele é o "valor voltou" com 0.
+  //
+  //  Os da lista e dos dados da Base levam o código da falha: o HTTP da Base,
+  //  um CodigoDoPedido da base, ou um dos LISTA_* do codec_mundo.h.
+  LOG_CONTADOR_EM_SILENCIO            = LOGS_DO_CODEC_MUNDO + 1,    // valor = trama × 1000, ou 0 = todas
+  LOG_TRAMA_CRC_ERRADO                = LOGS_DO_CODEC_MUNDO + 2,    // valor = trama × 1000
+  LOG_TRAMA_COMPRIMENTO_ERRADO        = LOGS_DO_CODEC_MUNDO + 3,    // valor = trama × 1000 + bytes recebidos
+  LOG_VALOR_EXPIROU                   = LOGS_DO_CODEC_MUNDO + 4,    // valor = trama × 1000
+  LOG_VALOR_VOLTOU                    = LOGS_DO_CODEC_MUNDO + 5,    // valor = trama × 1000, ou 0 = fim do silêncio de todas
+  LOG_TRAMA_MAL_FORMADA               = LOGS_DO_CODEC_MUNDO + 6,    // valor = trama × 1000 + resultado
+  LOG_TRAMA_EXCECAO_MODBUS            = LOGS_DO_CODEC_MUNDO + 7,    // valor = trama × 1000 + código
+  LOG_LISTA_DA_BASE_ACERTADA          = LOGS_DO_CODEC_MUNDO + 8,    // valor = entradas removidas + acrescentadas
+  LOG_LISTA_DA_BASE_CHEIA             = LOGS_DO_CODEC_MUNDO + 9,
+  LOG_LISTA_DA_BASE_RECUSADA          = LOGS_DO_CODEC_MUNDO + 10,   // valor = código da falha
+  LOG_DADOS_DA_BASE_RECUSADOS         = LOGS_DO_CODEC_MUNDO + 11,   // valor = código da falha, ou 200 = aceites de novo
+
   // --- a rede ---------------------------------------------------------------
   //  O "sem credenciais" sai uma vez por arranque: as credenciais só mudam
   //  gravando, e isso reinicia.
@@ -227,6 +303,18 @@ struct NomeDeCodigoDeLog {
 };
 
 static const NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
+    {LOG_CONTADOR_EM_SILENCIO,      "contador em silêncio"},
+    {LOG_TRAMA_CRC_ERRADO,          "trama com CRC errado"},
+    {LOG_TRAMA_COMPRIMENTO_ERRADO,  "trama com comprimento errado"},
+    {LOG_VALOR_EXPIROU,             "valor expirou"},
+    {LOG_VALOR_VOLTOU,              "valor voltou"},
+    {LOG_TRAMA_MAL_FORMADA,         "trama mal formada"},
+    {LOG_TRAMA_EXCECAO_MODBUS,      "trama com exceção Modbus"},
+    {LOG_LISTA_DA_BASE_ACERTADA,    "lista da Base acertada"},
+    {LOG_LISTA_DA_BASE_CHEIA,       "lista da Base cheia"},
+    {LOG_LISTA_DA_BASE_RECUSADA,    "lista da Base recusada"},
+    {LOG_DADOS_DA_BASE_RECUSADOS,   "dados da Base recusados"},
+
     {LOG_REDE_LIGADA,               "rede ligada"},
     {LOG_REDE_CAIU,                 "rede caiu"},
     {LOG_AP_NO_AR,                  "AP no ar"},

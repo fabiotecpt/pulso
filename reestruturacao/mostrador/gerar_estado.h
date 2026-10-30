@@ -35,14 +35,19 @@
 #undef OPCAO
 
 // --- 2. a estrutura ----------------------------------------------------------
+//  As propriedades leem-se aqui só para saber se o Dado leva o instante
+//  próprio. O CAMPO() do .instante ainda não tem estrutura para onde apontar,
+//  e por isso vale SEM_CAMPO nesta passagem: quem o confere é o gerar_tabela.h.
+#define CAMPO(nome) SEM_CAMPO
 #define OPCOES_LISTA(tipo, ...)
 #define DADO(tipo, nome, numero, elementos, inicial, ...) \
-  Dado<typename Celula<tipo, (elementos)>::t> nome;
+  Dado<typename Celula<tipo, (elementos)>::t, Propriedades{__VA_ARGS__}.instanteProprio> nome;
 struct ESTADO {
 #include LISTA_DADOS
 };
 #undef DADO
 #undef OPCOES_LISTA
+#undef CAMPO
 
 #undef LISTA_DADOS
 #undef ESTADO

@@ -26,6 +26,7 @@
 #include "rede.h"
 #include "base.h"
 #include "sondagem_mundo.h"
+#include "codec_mundo.h"
 #include "consola.h"
 
 struct DescritorDeTarefa {
@@ -46,6 +47,7 @@ static const DescritorDeTarefa TAREFAS[] = {
     {"rede",           redeIniciar},
     {"base",           baseIniciar},
     {"sondagem_mundo", sondagemMundoIniciar},
+    {"codec_mundo",    codecMundoIniciar},
     {"consola",        consolaIniciar}};
 
 static const uint8_t NUMERO_DE_TAREFAS = sizeof(TAREFAS) / sizeof(TAREFAS[0]);

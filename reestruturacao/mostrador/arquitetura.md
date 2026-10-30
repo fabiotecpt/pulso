@@ -16,11 +16,11 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 
 2.1. É o Mostrador do Contador Inteligente: ESP32-S3, Arduino IDE, pacote ESP32 da Espressif 3.3.11, compilado em C++20 (`-std=gnu++2a`). Usa a biblioteca ArduinoJson 7.
 
-2.2. É um projeto novo, começado de raiz. Tem três tarefas completas, a rede, a base e a sondagem_mundo. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
+2.2. É um projeto novo, começado de raiz. Tem quatro tarefas completas, a rede, a base, a sondagem_mundo e o codec_mundo. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
 
 2.3. O projeto está em desenvolvimento. Nada está em campo: os números dos dados, os ficheiros e os formatos podem mudar à vontade. Passam a ser contrato quando houver produto em casa de clientes.
 
-2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo` e `logs` na consola.
+2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo`, `estados codec_mundo` e `logs` na consola.
 
 ## 3. Termos
 
@@ -68,10 +68,13 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 3.17. **Leitura parcial**: cópia, debaixo de uma só tranca, de um dado ou de um conjunto de dados de uma tarefa, sem copiar o estado inteiro.
 
 3.18. **Sem valor**: um dado que neste momento não tem valor. Qualquer dado pode estar sem valor, e não se declara nada para isso (ponto 6.6). Zero, um texto vazio ou uma opção são valores, e nunca querem dizer ausência.
+- 3.18.1. **Não existe no mundo**: um dado que o mundo em vigor não tem (por exemplo, a tensão da fase 2 num monofásico). Não é ausência de valor: é uma linha que não se aplica. A dona marca-o, e os canais escondem-no se a linha pedir (`.mostrar`).
 
-3.19. **Instante**: um `agoraEmMs()`, guardado num `int64_t`.
-- 3.19.1. O **instante de um dado** é o instante em que o valor foi obtido. Serve para mostrar a idade ou a hora a que corresponde.
+3.19. **Instante**: um `agoraEmMs()`, guardado num `int64_t`. É sempre no relógio interno do Mostrador; a tarefa relogio converte-o em hora UTC/ISO.
+- 3.19.1. O **instante de um dado** é o instante em que o valor foi obtido: o "nascimento" do valor. Serve para mostrar a idade ou a hora a que corresponde.
 - 3.19.2. Um dado pode ser ele próprio um instante: de uma coisa que já aconteceu (por exemplo, a última atualização do estado), ou de uma coisa marcada para depois (por exemplo, a próxima tentativa de ligar). Sem nada marcado, fica sem valor.
+- 3.19.3. A **idade** é `agora − instante`, calculada na hora em que se mostra ("há x tempo"). Não se guarda.
+- 3.19.4. O instante de um dado vive noutro dado `int64_t` da mesma tarefa (`.instante`), quando vários dados o partilham, ou dentro do próprio dado (`.instanteProprio`), quando cada valor tem o seu.
 
 3.20. **Dado composto**: dado cujo tipo é uma estrutura, declarada ela própria por uma lista de `DADO`. Ainda não existe (ponto 18).
 
@@ -125,6 +128,7 @@ mostrador/
 ├── rede.h / rede.cpp / rede_dados.h
 ├── base.h / base.cpp / base_dados.h
 ├── sondagem_mundo.h / sondagem_mundo.cpp / sondagem_mundo_dados.h
+├── codec_mundo.h / codec_mundo.cpp / codec_mundo_dados.h
 ├── modbus.h               ← as tramas Modbus do contador, validadas
 ├── logs.h / logs.cpp                    ← implementação mínima
 ├── armazenamento.h / armazenamento.cpp  ← implementação mínima
@@ -164,7 +168,7 @@ mostrador/
 |---|---|---|
 | 6.1.1 | tipo | `bool`; um inteiro com ou sem sinal, de 8 a 64 bits (o tempo é sempre `int64_t`); `Texto`; ou um enum de `OPCOES_LISTA` |
 | 6.1.2 | nome | nome técnico e nome do campo em C++ |
-| 6.1.3 | número | `BLOCO_DA_<TAREFA> + n` (ponto 7) |
+| 6.1.3 | número | `BLOCO_DA_<TAREFA> + n` (ponto 7); as primárias do codec_mundo usam o registo, `REGISTO_*` |
 | 6.1.4 | elementos | `1` = um valor; `N` = lista de N valores; num `Texto`, o tamanho máximo em bytes |
 | 6.1.5 | valor inicial | valor no arranque, que é também o valor de fábrica. Numa lista aplica-se a todos os elementos; numa opção escreve-se o nome do enum. `SEM_VALOR` faz o dado arrancar sem valor; um dado guardado em ficheiro tem sempre valor inicial |
 
@@ -189,6 +193,8 @@ mostrador/
 | 6.2.15 | `.hexadecimal` | `false` | mostra um inteiro em hexadecimal; numa lista, os elementos saem separados por `:` (um BSSID) |
 | 6.2.16 | `.ofuscar` | `0` | canais onde o dado aparece ofuscado; tem de estar contido na `.leitura` (ponto 10.3) |
 | 6.2.17 | `.mostrarFalta` | `false` | o valor é o instante de uma coisa marcada para depois; escreve quanto falta ("daqui a +0000:00:00:40.000"), calculado na hora em que se lê; com o prazo já passado, sai com sinal menos; sem valor, sai `—` |
+| 6.2.18 | `.instanteProprio` | `false` | o instante do valor vive dentro do próprio `Dado`, no campo `instante`, e escreve-se com o valor: `d.tensaoL1.definir(2301, instante)`. Para dados em que cada valor tem o seu instante (as leituras do contador). Exclui o `.instante` |
+| 6.2.19 | `.mostrar` | `MOSTRAR_SEMPRE` | `MOSTRAR_SO_SE_EXISTIR` esconde o dado em todos os canais enquanto a dona disser que o mundo em vigor não o tem (6.6.7) |
 
 6.3. **Exemplo**, com várias propriedades:
 
@@ -239,6 +245,8 @@ OPCOES_LISTA(CaminhoParaABase,
 - 6.6.3. Sem valor, a consola mostra `—` e a API mostrará `null`.
 - 6.6.4. Vários dados podem apontar para o mesmo `.instante`.
 - 6.6.5. Um booleano que junte numa linha o estado de outros dados pode existir, se disser alguma coisa por si (por exemplo, `temPontoBom`, que diz se há ponto bom, e cujo BSSID e sinal ficam sem valor quando não há).
+- 6.6.6. Com `.instanteProprio`, o `Dado` guarda também o instante; sem valor, o instante vai com ele. Numa linha sem a propriedade o campo não existe e não ocupa nada.
+- 6.6.7. Todo o `Dado` tem a marca `naoExiste`, a falso de origem. A dona chama `d.x.definirExiste(false)` nos dados que o mundo em vigor não tem. Não é ausência de valor (3.18.1), e só esconde o dado onde a linha pedir `.mostrar = MOSTRAR_SO_SE_EXISTIR`.
 
 6.7. **Acrescentar uma propriedade**: acrescenta-se um campo **no fim** da estrutura `Propriedades`, no `comum.h`, sempre com valor por omissão. As linhas existentes ficam com esse valor.
 
@@ -251,16 +259,16 @@ OPCOES_LISTA(CaminhoParaABase,
 7.1. Cada tarefa tem um bloco de 1000 números (`TAMANHO_DO_BLOCO`). A constante do bloco está no `vocabulario.h` (por exemplo, `BLOCO_DA_REDE = 4000`), e os números da tarefa derivam dela. **O bloco é a identidade da tarefa**: cada tarefa tem o seu, mesmo que ainda não tenha dados, porque os códigos de log também derivam dele (ponto 7.5).
 
 7.2. Blocos:
-- 7.2.1. o codec_mundo terá os blocos 0 a 3 (0–3999): as grandezas primárias com o número igual ao endereço do registo Modbus, e as derivadas a partir de 2000;
+- 7.2.1. o codec_mundo tem os blocos 0 a 2 (0–2999): as grandezas primárias no 0, com o número igual ao endereço do registo Modbus; as derivadas no 1, a partir de 1001; os dados da tarefa no 2, a partir de 2001. Uma tarefa com mais de um bloco define `BLOCOS_DA_TAREFA` antes do `gerar_tabela.h`;
 - 7.2.2. a rede tem o 4000;
-- 7.2.3. as outras tarefas, a partir do 5000, pela ordem em que entrarem. A lista é a das constantes no `vocabulario.h`, e não se repete em mais lado nenhum;
+- 7.2.3. as outras tarefas, pela ordem em que entrarem: as que já entraram têm o 5000 a 9000; a próxima fica com o 3000, e as seguintes com o 10000 para cima. A lista é a das constantes no `vocabulario.h`, e não se repete em mais lado nenhum;
 - 7.2.4. o arranque, que não é tarefa nem tem dados, tem o último bloco (`BLOCO_DO_ARRANQUE = 65000`), para os logs dele ficarem no fim e não parecerem do codec_mundo.
 
 7.3. **Onde se escreve o número**: na própria linha, como `BLOCO_DA_REDE + 5`. Só quando outro código precisa de pedir um dado pelo número (por exemplo, o ecrã) é que o número passa a uma constante no `vocabulario.h`, e a linha passa a usar essa constante.
 
 7.4. Em desenvolvimento podem renumerar-se à vontade. Quando houver produto em campo, os números ficam gravados nos ficheiros e na configuração dos ecrãs, e deixam de se renumerar ou reutilizar.
 
-7.5. **Códigos de log**: cada tarefa tem um bloco de cem códigos, derivado do bloco dos dados (`LOGS_DA_REDE = BLOCO_DA_REDE / 10`, de 400 a 499). Tirando os dois últimos algarismos, o código diz de que tarefa é: 409 é da rede (4000), 6501 é do arranque (65000).
+7.5. **Códigos de log**: cada tarefa tem um bloco de cem códigos, derivado do primeiro bloco dos dados (`LOGS_DA_REDE = BLOCO_DA_REDE / 10`, de 400 a 499; o codec_mundo tem de 1 a 99). Tirando os dois últimos algarismos, o código diz de que tarefa é: 409 é da rede (4000), 6501 é do arranque (65000).
 - 7.5.1. Um código vive no bloco de **quem o regista**, e não no do assunto. A Base encontrada é da rede, que é quem a descobre.
 - 7.5.2. Os códigos de uma tarefa escrevem-se `LOGS_DA_<TAREFA> + n`, a começar no 1, e o nome de cada um fica na `NOMES_DOS_CODIGOS_DE_LOG`, ao lado.
 - 7.5.3. Com produto em campo, os códigos ficam gravados nos ficheiros dos logs e deixam de se renumerar.
@@ -277,7 +285,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 | Motivo | Significado |
 |---|---|
-| 1 | o número está fora do bloco da tarefa |
+| 1 | o número está fora dos blocos da tarefa |
 | 2 | o `.instante` não aponta para um dado `int64_t` simples da mesma tarefa |
 | 3 | um enum sem `OPCOES_LISTA`, ou uma opção com mais de um elemento |
 | 4 | o valor inicial é recusado pela restrição, ou não está nas opções |
@@ -290,6 +298,9 @@ OPCOES_LISTA(CaminhoParaABase,
 | 11 | `.ofuscar` num canal que não está na `.leitura` |
 | 12 | `.mostrarFalta` num dado que não é `int64_t` simples |
 | 13 | um dado guardado em ficheiro com `SEM_VALOR` como valor inicial |
+| 14 | `.instanteProprio` e `.instante` na mesma linha |
+
+8.5. **O catálogo de tramas do codec_mundo** confere-se também em compilação: o nome `MX_nn`, o hexadecimal, o CRC, os limites do contrato e os campos de cada trama, e as listas dos mundos. O erro é `CatalogoDoCodec<N>` ou `ListaDoCodec<N>`, com os motivos escritos no `codec_mundo.cpp`.
 
 ## 9. Leitura
 
@@ -297,7 +308,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 9.2. **Por leitura parcial**: `<tarefa>Consultar(função, contexto)` chama a função com o estado debaixo da tranca. A função copia o que precisa, e mais nada.
 
-9.3. **Por número**: `registoLerDado(número, leitura)` encontra a tarefa dona pelo bloco e devolve o valor, se o tem, e o instante, todos da mesma publicação.
+9.3. **Por número**: `registoLerDado(número, leitura)` encontra a tarefa dona pelo bloco e devolve o valor, se o tem, se existe no mundo, e o instante, todos da mesma publicação.
 
 9.4. **Entre tarefas, para fazer contas**: uma tarefa inclui o `<dona>.h` e lê os campos pelo nome, por fotografia ou leitura parcial. Não precisa da tabela.
 
@@ -398,7 +409,7 @@ OPCOES_LISTA(CaminhoParaABase,
 | 15.1.3 | `cadenciaEmMs` | `int64_t` | a espera da passagem atual; numa tarefa que dorme à espera de um evento, a espera máxima | em ms |
 | 15.1.4 | `atualizadoEmMs` | `int64_t` | o `agoraEmMs()` da última atualização do estado, com `.instante` a apontar para ele próprio | pela idade |
 
-15.2. Um dado só tem `.instante` quando o valor tem um instante próprio, diferente da atualização do estado. Os valores que a tarefa lê de novo em cada passagem têm todos a idade da atualização, e essa já se vê no `atualizadoEmMs`: repeti-la em cada linha não diz nada. O caso típico é o do codec_mundo, em que cada leitura do contador tem o instante em que a Base a fez, que pode ser bem mais antigo do que a atualização.
+15.2. Um dado só tem instante (`.instante` ou `.instanteProprio`) quando o valor tem um instante próprio, diferente da atualização do estado. Os valores que a tarefa lê de novo em cada passagem têm todos a idade da atualização, e essa já se vê no `atualizadoEmMs`: repeti-la em cada linha não diz nada. O caso típico é o do codec_mundo, em que cada leitura do contador tem, no próprio dado, o instante em que a Base a fez, que pode ser bem mais antigo do que a atualização, e até anterior ao arranque.
 
 15.3. A idade lê-se pela cadência: uma idade muito maior do que a cadência diz que a tarefa encravou.
 
@@ -474,7 +485,10 @@ OPCOES_LISTA(CaminhoParaABase,
 | 18.1.7 | `sondagem_mundo.cpp`, `sondagemAgendarRevisao` | quando o relogio entrar: prender a revisão diária à `horaDaRevisao`, em hora legal, ao minuto 7; até lá, de 24 em 24 horas |
 
 18.2. Por decidir ou por fazer, sem marcador no código:
-- 18.2.1. o publicador JSON da API, compacto e descritivo, e os nomes dos parâmetros do pedido; entra com a ligacao_local;
+- 18.2.1. o publicador JSON da API, compacto e descritivo, e os nomes dos parâmetros do pedido; entra com a ligacao_local. Um dado com instante leva sempre o instante cru, e a hora ISO quando o relogio tiver hora fidedigna; um dado que não existe no mundo distingue-se de um sem valor;
 - 18.2.2. os dados compostos, e como se numeram os campos de uma estrutura usada mais do que uma vez (por exemplo, o balde de hoje e o do mês); decide-se quando se migrar a agregacao_energia;
 - 18.2.3. a configuração dos ecrãs ativos e da sua ordem, como lista de números guardada em ficheiro; trata-se quando se migrar o ecrã;
-- 18.2.4. as rotas binárias (descarregar, ler, ficheiro), que servem bytes de ficheiros e não dados: não passam pelas tabelas, e entram com a ligacao_local.
+- 18.2.4. as rotas binárias (descarregar, ler, ficheiro), que servem bytes de ficheiros e não dados: não passam pelas tabelas, e entram com a ligacao_local;
+- 18.2.5. esconder as grandezas que não existem no mundo: hoje todas as linhas do codec_mundo estão em `MOSTRAR_SEMPRE`; quando tudo estiver a funcionar, as que dependem do mundo passam a `MOSTRAR_SO_SE_EXISTIR`;
+- 18.2.6. o relogio, quando entrar, parte e julga os doze bytes crus do dado `relogio` do codec_mundo (número 1);
+- 18.2.7. os mundos trifásicos do codec_mundo estão por validar em hardware: as tramas e o CRC estão conferidos, mas nenhuma resposta foi vista.

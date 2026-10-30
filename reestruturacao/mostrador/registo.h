@@ -35,9 +35,10 @@ const LinhaDado* registoLinhaPorPosicao(const RegistoDeTarefa& tarefa, int16_t p
 //  é a dona que o calcula.
 void registoAplicarIniciais(const LinhaDado* tabela, uint16_t numero, void* estado);
 
-//  Se um dado tem valor, e o instante dele (0 = sem instante), tirados de uma
-//  fotografia ou de uma leitura parcial.
+//  Se um dado tem valor, se existe no mundo em vigor, e o instante dele (0 =
+//  sem instante), tirados de uma fotografia ou de uma leitura parcial.
 bool    registoTemValor(const LinhaDado& linha, const void* estado);
+bool    registoExiste(const LinhaDado& linha, const void* estado);
 int64_t registoInstante(const LinhaDado& linha, const void* estado);
 
 //  A leitura parcial de um dado pelo número: o valor, se o tem, e o instante
@@ -47,6 +48,7 @@ struct LeituraDeDado {
   const LinhaDado*       linha;
   uint8_t                valor[TAMANHO_MAXIMO_DO_VALOR];
   bool                   temValor;
+  bool                   existe;     // falso: o mundo em vigor não o tem
   int64_t                instante;   // 0 = sem instante
 };
 
