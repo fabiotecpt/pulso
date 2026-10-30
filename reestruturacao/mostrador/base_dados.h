@@ -70,9 +70,8 @@ DADO(int64_t, ultimaRespostaEmMs, BLOCO_DA_BASE + 2, 1, SEM_VALOR,
      .instante = CAMPO(ultimaRespostaEmMs), .mostrarIdade = true)
 
 //  Seguidas SEM resposta, com a Base alcançável. Um pedido que nem se tentou
-//  não conta: é o que a rede vai ler para redescobrir a Base ao fim de cinco
-//  (arquitetura.md, pendência 18.1.1), e contá-lo mandava-a procurar o que
-//  ela já anda a procurar.
+//  não conta: é o que a rede lê para redescobrir a Base ao fim de cinco, e
+//  contá-lo mandava-a procurar o que ela já anda a procurar.
 DADO(uint32_t, falhasSeguidas, BLOCO_DA_BASE + 3, 1, 0,
      .rotulo = "Falhas seguidas", .leitura = CANAIS_DE_CONSULTA, .grupo = "base")
 

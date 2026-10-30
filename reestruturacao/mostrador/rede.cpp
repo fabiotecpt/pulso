@@ -50,6 +50,7 @@
 // ============================================================================
 
 #include "rede.h"
+#include "base.h"
 #include "registo.h"
 #include "configuracao.h"
 #include "logs.h"
@@ -119,6 +120,7 @@ static const int64_t  REDE_PAUSA_DA_LEITURA_MS            = 10;
 static const uint8_t  REDE_ENDERECOS_POR_PASSAGEM         = 16;   // do varrimento
 static const uint8_t  REDE_ULTIMO_DA_POOL_DO_AP           = 10;
 static const int64_t  REDE_INTERVALO_ENTRE_DESCOBERTAS_MS = 30000;
+static const uint32_t REDE_FALHAS_DA_BASE_PARA_REPETIR    = 5;
 
 //  Sondagem de pontos. O limiar é o início do sinal fraco; a margem é o que
 //  separa um ponto de facto melhor de dois pontos parecidos, entre os quais o
@@ -213,6 +215,10 @@ static int32_t redeRssiAntesDaTroca = 0;
 static GrauDaDescoberta redeGrau                = DESCOBERTA_SONDA;
 static uint8_t          redeProximoDoVarrimento = 1;
 static int64_t          redeMillisDaUltimaBusca = 0;
+
+//  Quando se aceitou o endereço atual. Só as falhas da base depois disto são
+//  falhas DESTE endereço.
+static int64_t          redeMillisDoEnderecoAceite = 0;
 
 //  O aviso de que a Base não aparece dá-se UMA VEZ, e só volta a dar-se depois
 //  de ela ter aparecido outra vez.
@@ -474,8 +480,9 @@ static void redeAceitarEndereco(const IPAddress& endereco) {
   const GrauDaDescoberta grauQueAchou = redeGrau;   // antes de o apagar
   redeGuardarIp(redeEnderecoDaBase, sizeof(redeEnderecoDaBase), endereco);
   redeGuardarOrigemDoGrau(grauQueAchou);
-  redeGrau               = DESCOBERTA_PARADA;
-  redeJaAvisouQueNaoAcha = false;
+  redeGrau                   = DESCOBERTA_PARADA;
+  redeJaAvisouQueNaoAcha     = false;
+  redeMillisDoEnderecoAceite = agoraEmMs();
 
   //  O valor leva as duas coisas, e lê-se de olho: 4164 é "grau 4, endereço
   //  .164". O estado perde-se num reinício, o log não.
@@ -713,7 +720,28 @@ static void redeDescobrirABase(const EstadoRede& r) {
   }
 }
 
-//  Quando é que o endereço publicado deixou de servir.
+//  O que a rede lê da base, da mesma publicação.
+struct FalhasDaBase {
+  uint32_t falhasSeguidas;
+  bool     temUltimoPedido;
+  int64_t  ultimoPedidoEmMs;
+};
+
+static void redeCopiarFalhasDaBase(const EstadoBase& base, void* contexto) {
+  FalhasDaBase& f    = *static_cast<FalhasDaBase*>(contexto);
+  f.falhasSeguidas   = base.falhasSeguidas.valor;
+  f.temUltimoPedido  = base.ultimoPedidoEmMs.temValor();
+  f.ultimoPedidoEmMs = base.ultimoPedidoEmMs.valor;
+}
+
+//  Quando é que o endereço publicado deixou de servir: quando quem fala com a
+//  Base diz que ela não responde, com REDE_FALHAS_DA_BASE_PARA_REPETIR falhas
+//  seguidas. É o sinal certo, e ler um estado não acopla nada.
+//
+//  AS FALHAS TÊM DE SER DESTE ENDEREÇO: o último pedido tem de ser posterior a
+//  ele ter sido aceite. Depois de se redescobrir a Base, as falhas da base só
+//  voltam a zero no primeiro pedido que ela atenda; sem esta condição, voltava
+//  a procurar-se a cada intervalo até esse pedido chegar.
 static void redeRepetirDescobertaSeAImagemEnvelheceu(const EstadoRede& r) {
   if (r.enderecoDaBase.valor[0] != '\0') return;            // dado à mão, não se mexe
   if (redeGrau != DESCOBERTA_PARADA) return;          // já anda à procura
@@ -722,15 +750,18 @@ static void redeRepetirDescobertaSeAImagemEnvelheceu(const EstadoRede& r) {
     return;
   }
 
-  //  >>> AQUI: quando a tarefa base entrar no projeto, volta a procurar-se a
-  //      Base quando ela deixa de responder: com cinco falhas seguidas no estado
-  //      da base (uma constante nova aqui, ao lado das outras da descoberta), e
-  //      passado o intervalo entre
-  //      descobertas desde a última busca, apaga-se o endereço, o grau volta à
-  //      sonda, a origem fica sem valor e o varrimento volta ao 1. É o sinal
-  //      certo: quem fala com a Base é que sabe que ela não responde, e ler um
-  //      estado não acopla nada. Até lá, uma Base que mude de endereço só se
-  //      volta a achar num reinício. <<<
+  if ((agoraEmMs() - redeMillisDaUltimaBusca) < REDE_INTERVALO_ENTRE_DESCOBERTAS_MS) return;
+
+  FalhasDaBase base = {};
+  baseConsultar(redeCopiarFalhasDaBase, &base);
+  if (base.falhasSeguidas < REDE_FALHAS_DA_BASE_PARA_REPETIR) return;
+  if (!base.temUltimoPedido || base.ultimoPedidoEmMs <= redeMillisDoEnderecoAceite) return;
+
+  redeEnderecoDaBase[0]   = '\0';
+  redeOrigemDoEndereco.semValor();
+  redeGrau                = DESCOBERTA_SONDA;
+  redeProximoDoVarrimento = 1;
+  redeMillisDaUltimaBusca = agoraEmMs();
 }
 
 // ---------------------------------------------------------------------------

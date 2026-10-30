@@ -463,13 +463,12 @@ OPCOES_LISTA(CaminhoParaABase,
 
 | N.º | Onde | O quê |
 |---|---|---|
-| 18.1.1 | `rede.cpp`, `redeRepetirDescobertaSeAImagemEnvelheceu` | voltar a procurar a Base com cinco `falhasSeguidas` no estado da base; a base já entrou, e o dado existe |
-| 18.1.2 | `rede.cpp`, `redeConfirmarQueEBase` | confirmar a identidade da Base quando ela tiver a rota de identidade |
-| 18.1.3 | `rede.cpp`, a sonda | o código de emparelhamento entre o Mostrador e a sua Base |
-| 18.1.4 | `rede_dados.h`, `passwordDoAp` | a password do AP aleatória, gerada no fabrico, antes de haver produto em clientes |
-| 18.1.5 | `escrita.cpp`, `escritaAplicar` | a escrita de um dado sem ficheiro, entregue à tarefa dona por uma fila no registo |
-| 18.1.6 | `consola.cpp` e `logs.cpp` | a hora ISO dos instantes e a hora legal dos logs, quando o relogio entrar |
-| 18.1.7 | `configuracao.cpp` | o pino do botão, e o ecrã a dizer o que acontece se se largar o botão agora |
+| 18.1.1 | `rede.cpp`, `redeConfirmarQueEBase` | confirmar a identidade da Base quando ela tiver a rota de identidade |
+| 18.1.2 | `rede.cpp`, a sonda | o código de emparelhamento entre o Mostrador e a sua Base |
+| 18.1.3 | `rede_dados.h`, `passwordDoAp` | a password do AP aleatória, gerada no fabrico, antes de haver produto em clientes |
+| 18.1.4 | `escrita.cpp`, `escritaAplicar` | a escrita de um dado sem ficheiro, entregue à tarefa dona por uma fila no registo |
+| 18.1.5 | `consola.cpp` e `logs.cpp` | a hora ISO dos instantes e a hora legal dos logs, quando o relogio entrar |
+| 18.1.6 | `configuracao.cpp` | o pino do botão, e o ecrã a dizer o que acontece se se largar o botão agora |
 
 18.2. Por decidir ou por fazer, sem marcador no código:
 - 18.2.1. o publicador JSON da API, compacto e descritivo, e os nomes dos parâmetros do pedido; entra com a ligacao_local;
