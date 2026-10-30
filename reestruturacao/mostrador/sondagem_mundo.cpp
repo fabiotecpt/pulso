@@ -65,6 +65,11 @@ static const int64_t SONDAGEM_CADENCIA_A_SONDAR_MS = 200LL;
 static const int64_t SONDAGEM_CADENCIA_PARADA_MS   = 1000LL;
 static const int64_t SONDAGEM_PASSO_DA_COLHEITA_MS = 10LL;
 
+//  O minuto da revisão diária. Só a hora é parâmetro: o 7 tira-a das
+//  fronteiras dos quartos de hora e das tarifas, que um minuto escolhido à mão
+//  podia apanhar.
+static const uint8_t SONDAGEM_MINUTO_DA_REVISAO = 7;
+
 //  Sem hora fidedigna, a revisão faz-se de 24 em 24 horas, desde o retrato.
 static const int64_t SONDAGEM_REVISAO_SEM_HORA_MS = 24LL * 3600LL * 1000LL;
 
@@ -334,7 +339,8 @@ static uint8_t sondagemVersaoHan(const RetratoDoContador& r) {
 }
 
 //  O calendário publica-se cru, e o ciclo e o número de períodos tiram-se
-//  dele. O que não se lê fica sem valor, e o cru continua lá para se ver.
+//  dele. O que vem lido sem erro mas fora do esperado fica desconhecido, e o
+//  cru continua lá para se ver.
 static void sondagemPublicarRetrato(const RetratoDoContador& r, int64_t agora) {
   EstadoSondagemMundo& d = sondagemTrabalho;
 
@@ -344,17 +350,18 @@ static void sondagemPublicarRetrato(const RetratoDoContador& r, int64_t agora) {
   d.potenciaContratada.definir(r.potencia);
   d.calendarioAtivo.definir(r.calendario);
   d.versaoHan.definir(sondagemVersaoHan(r));
-  d.statusControl.definir(r.status);
+  d.statusControl.definir((uint16_t)(((uint16_t)r.status[0] << 8) | r.status[1]));
   d.apuradoEmMs.definir(agora);
 
   if (r.calendario[0] == 'C' && r.calendario[1] == 'D')      d.ciclo.definir(CICLO_DIARIO);
   else if (r.calendario[0] == 'C' && r.calendario[1] == 'S') d.ciclo.definir(CICLO_SEMANAL);
-  else                                                       d.ciclo.semValor();
+  else                                                       d.ciclo.definir(CICLO_DESCONHECIDO);
 
-  if (r.calendario[2] >= '1' && r.calendario[2] <= '9') {
-    d.numeroDePeriodos.definir((uint8_t)(r.calendario[2] - '0'));
-  } else {
-    d.numeroDePeriodos.semValor();
+  switch (r.calendario[2]) {
+    case '1': d.numeroDePeriodos.definir(PERIODOS_SIMPLES);      break;
+    case '2': d.numeroDePeriodos.definir(PERIODOS_BI_HORARIO);   break;
+    case '3': d.numeroDePeriodos.definir(PERIODOS_TRI_HORARIO);  break;
+    default:  d.numeroDePeriodos.definir(PERIODOS_DESCONHECIDO); break;
   }
 }
 
@@ -544,7 +551,7 @@ static uint16_t sondagemPrimeiroRegistoEmFalta() {
 }
 
 //  >>> AQUI: quando o relogio entrar, a revisão prende-se à horaDaRevisao e
-//      ao minutoDaRevisao, em hora legal: a próxima é a primeira dessas horas
+//      ao SONDAGEM_MINUTO_DA_REVISAO, em hora legal: a próxima é a primeira dessas horas
 //      depois de agora. Sem hora fidedigna continua a ser de 24 em 24 horas,
 //      e assim que a hora aparecer a agenda prende-se à hora certa. <<<
 static void sondagemAgendarRevisao() {

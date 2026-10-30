@@ -8,8 +8,7 @@
 //  forma diferente.
 //
 //  O RETRATO É TUDO OU NADA: enquanto o apurado é falso, os dados do retrato
-//  estão todos sem valor; com ele verdadeiro, têm todos valor, exceto o ciclo
-//  e o número de períodos quando o calendário não se lê. O retrato não muda
+//  estão todos sem valor; com ele verdadeiro, têm todos valor. O retrato não muda
 //  em execução: um mundo diferente reinicia o produto.
 //
 //  NADA DO RETRATO VAI PARA A CONFIGURAÇÃO: o contador é a fonte da verdade, e
@@ -25,10 +24,23 @@ OPCOES_LISTA(NumeroDeFases,
              OPCAO(FASES_MONOFASICO, "monofasico", "Monofásico"),
              OPCAO(FASES_TRIFASICO,  "trifasico",  "Trifásico"))
 
-//  Tirado do calendário ativo: CD é diário, CS é semanal.
+//  Tirado do calendário ativo: CD é diário, CS é semanal. Desconhecido é um
+//  calendário lido sem erro que não começa por nenhum dos dois: o produto só
+//  trabalha com o diário e o semanal, e quem lê o ciclo trata o desconhecido
+//  como inválido.
 OPCOES_LISTA(CicloHorario,
-             OPCAO(CICLO_SEMANAL, "semanal", "Semanal"),
-             OPCAO(CICLO_DIARIO,  "diario",  "Diário"))
+             OPCAO(CICLO_SEMANAL,      "semanal",      "Semanal"),
+             OPCAO(CICLO_DIARIO,       "diario",       "Diário"),
+             OPCAO(CICLO_DESCONHECIDO, "desconhecido", "Desconhecido"))
+
+//  Tirado do algarismo do calendário ativo: "CD3T" são três períodos. O valor
+//  é o número de períodos. Desconhecido é um calendário lido sem erro que ali
+//  não traz 1, 2 nem 3: quem lê trata-o como inválido.
+OPCOES_LISTA(PeriodosDoContador,
+             OPCAO_COM_VALOR(PERIODOS_DESCONHECIDO, 0, "desconhecido", "Desconhecido"),
+             OPCAO_COM_VALOR(PERIODOS_SIMPLES,      1, "simples",      "Simples"),
+             OPCAO_COM_VALOR(PERIODOS_BI_HORARIO,   2, "bi_horario",   "Bi-horário"),
+             OPCAO_COM_VALOR(PERIODOS_TRI_HORARIO,  3, "tri_horario",  "Tri-horário"))
 
 //  O que a tarefa está a fazer.
 //    à espera da Base   a rede diz que a Base não está alcançável; não se
@@ -76,15 +88,14 @@ DADO(Texto, calendarioAtivo, BLOCO_DA_SONDAGEM_MUNDO + 5, 6, SEM_VALOR,
      .rotulo = "Calendário ativo", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato",
      .instante = CAMPO(apuradoEmMs))
 
-//  Sem valor quando o calendário não começa por CD nem por CS.
+//  Desconhecido quando o calendário não começa por CD nem por CS.
 DADO(CicloHorario, ciclo, BLOCO_DA_SONDAGEM_MUNDO + 6, 1, SEM_VALOR,
      .rotulo = "Ciclo horário do contador", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato",
      .instante = CAMPO(apuradoEmMs))
 
-//  O algarismo do calendário: "CD3T" são três períodos. Sem valor quando ali
-//  não há um algarismo de 1 a 9. Serve o dinheiro e os tarifários (simples,
-//  bi ou tri-horário).
-DADO(uint8_t, numeroDePeriodos, BLOCO_DA_SONDAGEM_MUNDO + 7, 1, SEM_VALOR,
+//  Desconhecido quando o calendário não traz 1, 2 nem 3. Serve o dinheiro e os
+//  tarifários.
+DADO(PeriodosDoContador, numeroDePeriodos, BLOCO_DA_SONDAGEM_MUNDO + 7, 1, SEM_VALOR,
      .rotulo = "Número de períodos", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato",
      .instante = CAMPO(apuradoEmMs))
 
@@ -94,9 +105,10 @@ DADO(uint8_t, versaoHan, BLOCO_DA_SONDAGEM_MUNDO + 8, 1, SEM_VALOR,
      .rotulo = "Versão HAN", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato",
      .instante = CAMPO(apuradoEmMs))
 
-//  Os dois octetos crus do status control. Ninguém os lê: guardam-se para se
+//  O registo cru do status control, os dois octetos num só número, o primeiro
+//  como o mais significativo: sai como 0x1323. Ninguém o lê: guarda-se para se
 //  perceber em campo uma leitura estranha, sem lá ir com um portátil.
-DADO(uint8_t, statusControl, BLOCO_DA_SONDAGEM_MUNDO + 9, 2, SEM_VALOR,
+DADO(uint16_t, statusControl, BLOCO_DA_SONDAGEM_MUNDO + 9, 1, SEM_VALOR,
      .rotulo = "Status control (cru)", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato",
      .instante = CAMPO(apuradoEmMs), .hexadecimal = true)
 
@@ -138,37 +150,33 @@ DADO(Texto, mudancas, BLOCO_DA_SONDAGEM_MUNDO + 15, 96, SEM_VALOR,
 //  A revisão diária
 // ============================================================================
 //  Em hora legal. Ao fim do dia e não de madrugada, para uma revisão que falhe
-//  ser notada por alguém. Os 7 minutos tiram-na das fronteiras dos quartos de
-//  hora e das tarifas. Sem hora fidedigna, a revisão faz-se de 24 em 24 horas.
+//  ser notada por alguém. Só a hora se escolhe: o minuto é sempre o
+//  SONDAGEM_MINUTO_DA_REVISAO (sondagem_mundo.cpp), fora das fronteiras dos
+//  quartos de hora e das tarifas. Sem hora fidedigna, a revisão faz-se de 24
+//  em 24 horas.
 
 DADO(uint8_t, horaDaRevisao, BLOCO_DA_SONDAGEM_MUNDO + 16, 1, 20,
      .rotulo = "Hora da revisão do mundo", .restricao = intervalo(0, 23),
      .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "revisao",
-     .ajuda = "Hora legal da revisão diária do retrato do contador.")
-
-DADO(uint8_t, minutoDaRevisao, BLOCO_DA_SONDAGEM_MUNDO + 17, 1, 7,
-     .rotulo = "Minuto da revisão do mundo", .restricao = intervalo(0, 59),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
-     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "revisao",
-     .ajuda = "Fora dos múltiplos de 5, para não cair numa fronteira de quarto de hora.")
+     .ajuda = "Hora legal da revisão diária do retrato do contador; o minuto é sempre o 7.")
 
 // ============================================================================
 //  A tarefa
 // ============================================================================
 //  Os quatro dados que todas as tarefas têm (arquitetura.md).
 
-DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_SONDAGEM_MUNDO + 18, 1, SEM_VALOR,
+DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_SONDAGEM_MUNDO + 17, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "tarefa")
 
-DADO(uint32_t, pilha, BLOCO_DA_SONDAGEM_MUNDO + 19, 1, PILHA_DA_SONDAGEM_MUNDO,
+DADO(uint32_t, pilha, BLOCO_DA_SONDAGEM_MUNDO + 18, 1, PILHA_DA_SONDAGEM_MUNDO,
      .rotulo = "Pilha", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
 
 //  200 ms durante uma passagem, 1 s fora dela.
-DADO(int64_t, cadenciaEmMs, BLOCO_DA_SONDAGEM_MUNDO + 20, 1, SEM_VALOR,
+DADO(int64_t, cadenciaEmMs, BLOCO_DA_SONDAGEM_MUNDO + 19, 1, SEM_VALOR,
      .rotulo = "Cadência", .unidade = "ms", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
 
-DADO(int64_t, atualizadoEmMs, BLOCO_DA_SONDAGEM_MUNDO + 21, 1, SEM_VALOR,
+DADO(int64_t, atualizadoEmMs, BLOCO_DA_SONDAGEM_MUNDO + 20, 1, SEM_VALOR,
      .rotulo = "Estado atualizado", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa",
      .instante = CAMPO(atualizadoEmMs), .mostrarIdade = true)

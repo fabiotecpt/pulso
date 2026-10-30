@@ -158,7 +158,14 @@ void logsFormatarMensagem(const MensagemDeLog& mensagem, char* tempos, size_t ta
     snprintf(repeticoes, sizeof(repeticoes), " (×%u)", (unsigned)mensagem.repeticoes + 1u);
   }
 
-  snprintf(texto, tamanhoDoTexto, "%-7s %4u %s:%ld%s%s%s", logsNomeDoNivel(mensagem.nivel),
-           (unsigned)mensagem.codigo, logsNomeDoCodigo(mensagem.codigo), (long)mensagem.valor,
-           traducao[0] != '\0' ? " — " : "", traducao, repeticoes);
+  //  Com tradução, sai só a tradução: o valor cru repetia o mesmo que ela diz.
+  //  Sem tradutor, ou com a tradução vazia, sai o valor cru.
+  if (traducao[0] != '\0') {
+    snprintf(texto, tamanhoDoTexto, "%-7s %4u %s — %s%s", logsNomeDoNivel(mensagem.nivel),
+             (unsigned)mensagem.codigo, logsNomeDoCodigo(mensagem.codigo), traducao, repeticoes);
+  } else {
+    snprintf(texto, tamanhoDoTexto, "%-7s %4u %s: %ld%s", logsNomeDoNivel(mensagem.nivel),
+             (unsigned)mensagem.codigo, logsNomeDoCodigo(mensagem.codigo), (long)mensagem.valor,
+             repeticoes);
+  }
 }

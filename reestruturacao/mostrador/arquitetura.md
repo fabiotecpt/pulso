@@ -471,7 +471,7 @@ OPCOES_LISTA(CaminhoParaABase,
 | 18.1.4 | `escrita.cpp`, `escritaAplicar` | a escrita de um dado sem ficheiro, entregue à tarefa dona por uma fila no registo |
 | 18.1.5 | `consola.cpp` e `logs.cpp` | a hora ISO dos instantes e a hora legal dos logs, quando o relogio entrar |
 | 18.1.6 | `configuracao.cpp` | o pino do botão, e o ecrã a dizer o que acontece se se largar o botão agora |
-| 18.1.7 | `sondagem_mundo.cpp`, `sondagemAgendarRevisao` | quando o relogio entrar: prender a revisão diária à `horaDaRevisao` e ao `minutoDaRevisao`, em hora legal; até lá, de 24 em 24 horas |
+| 18.1.7 | `sondagem_mundo.cpp`, `sondagemAgendarRevisao` | quando o relogio entrar: prender a revisão diária à `horaDaRevisao`, em hora legal, ao minuto 7; até lá, de 24 em 24 horas |
 
 18.2. Por decidir ou por fazer, sem marcador no código:
 - 18.2.1. o publicador JSON da API, compacto e descritivo, e os nomes dos parâmetros do pedido; entra com a ligacao_local;
