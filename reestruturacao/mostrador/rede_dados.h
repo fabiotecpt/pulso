@@ -278,27 +278,35 @@ DADO(OrigemDoEnderecoDaBase, origemDoEnderecoDaBase, BLOCO_DA_REDE + 30, 1, SEM_
 DADO(CaminhoParaABase, caminhoDaBase, BLOCO_DA_REDE + 31, 1, SEM_VALOR,
      .rotulo = "Caminho até à Base", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "base")
 
+//  Se vale a pena falar com a Base agora: o endereço é conhecido e o rádio do
+//  caminho até ela está no ar (o AP pelo AP, a STA ligada pela STA). É o único
+//  dado da rede que a tarefa base lê, para não saber nada dos caminhos. Sem
+//  endereço, ou com o rádio do caminho em baixo, é falso: uma tentativa
+//  condenada contava como falha da Base, e cinco mandavam redescobri-la.
+DADO(bool, baseAlcancavel, BLOCO_DA_REDE + 32, 1, SEM_VALOR,
+     .rotulo = "Base alcançável", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "base")
+
 //  O sinal com que o AP do Mostrador recebe a Base. Só pelo AP: pela STA o
 //  Mostrador não vê o sinal da Base ao router. Com mais de um cliente no AP e
 //  nenhum casamento pela tabela do DHCP, não se sabe qual é a Base, e fica
 //  sem valor.
-DADO(int32_t, rssiDaBase, BLOCO_DA_REDE + 32, 1, SEM_VALOR,
+DADO(int32_t, rssiDaBase, BLOCO_DA_REDE + 33, 1, SEM_VALOR,
      .rotulo = "Sinal da Base no AP", .unidade = "dBm", .leitura = CANAIS_DE_CONSULTA | ECRA,
      .grupo = "base")
 
 //  Onde vai a procura agora.
-DADO(GrauDaDescoberta, grauDaDescoberta, BLOCO_DA_REDE + 33, 1, SEM_VALOR,
+DADO(GrauDaDescoberta, grauDaDescoberta, BLOCO_DA_REDE + 34, 1, SEM_VALOR,
      .rotulo = "Descoberta da Base", .leitura = CANAIS_DE_CONSULTA, .grupo = "base")
 
 //  O último endereço que o varrimento da sub-rede experimentou. Enquanto a
 //  descoberta está no varrimento, diz onde a procura vai; depois, onde parou.
 //  Sem valor enquanto nunca se varreu.
-DADO(Texto, ultimoEnderecoVarrido, BLOCO_DA_REDE + 34, 15, SEM_VALOR,
+DADO(Texto, ultimoEnderecoVarrido, BLOCO_DA_REDE + 35, 15, SEM_VALOR,
      .rotulo = "Último endereço varrido", .leitura = CANAIS_DE_CONSULTA, .grupo = "base")
 
 //  Quando recomeça a procura, entre duas voltas que acabaram sem achar a
 //  Base. Sem valor quando não há nenhuma marcada.
-DADO(int64_t, proximaDescobertaEmMs, BLOCO_DA_REDE + 35, 1, SEM_VALOR,
+DADO(int64_t, proximaDescobertaEmMs, BLOCO_DA_REDE + 36, 1, SEM_VALOR,
      .rotulo = "Próxima descoberta", .leitura = CANAIS_DE_CONSULTA, .grupo = "base",
      .mostrarFalta = true)
 
@@ -310,20 +318,20 @@ DADO(int64_t, proximaDescobertaEmMs, BLOCO_DA_REDE + 35, 1, SEM_VALOR,
 //  A marca de água: o mínimo que a pilha alguma vez teve livre desde que a
 //  tarefa nasceu. É o número que diz se a tarefa foi mal dimensionada, antes
 //  de rebentar.
-DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_REDE + 36, 1, SEM_VALOR,
+DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_REDE + 37, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "tarefa")
 
-DADO(uint32_t, pilha, BLOCO_DA_REDE + 37, 1, PILHA_DA_REDE,
+DADO(uint32_t, pilha, BLOCO_DA_REDE + 38, 1, PILHA_DA_REDE,
      .rotulo = "Pilha", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
 
 //  A espera da passagem atual: 1 s quando há trabalho, 5 s quando está
 //  estável. É por ela que se lê a idade do estado.
-DADO(int64_t, cadenciaEmMs, BLOCO_DA_REDE + 38, 1, SEM_VALOR,
+DADO(int64_t, cadenciaEmMs, BLOCO_DA_REDE + 39, 1, SEM_VALOR,
      .rotulo = "Cadência", .unidade = "ms", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
 
 //  O instante da última atualização do estado. Mostra-se pela idade: muito
 //  mais do que a cadência, a tarefa encravou.
-DADO(int64_t, atualizadoEmMs, BLOCO_DA_REDE + 39, 1, SEM_VALOR,
+DADO(int64_t, atualizadoEmMs, BLOCO_DA_REDE + 40, 1, SEM_VALOR,
      .rotulo = "Estado atualizado", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa",
      .instante = CAMPO(atualizadoEmMs), .mostrarIdade = true)

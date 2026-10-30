@@ -24,7 +24,9 @@
 // --- 1. os enums -------------------------------------------------------------
 #define OPCAO(nome, texto, rotulo)                  nome
 #define OPCAO_COM_VALOR(nome, valor, texto, rotulo) nome = (valor)
-#define OPCOES_LISTA(tipo, ...)                     enum tipo : uint8_t { __VA_ARGS__ };
+//  int16_t e não uint8_t: há opções com códigos negativos ou acima de 255 (os
+//  códigos HTTP da base). Nos ficheiros vai o texto, e o tamanho não conta.
+#define OPCOES_LISTA(tipo, ...)                     enum tipo : int16_t { __VA_ARGS__ };
 #define DADO(tipo, nome, numero, elementos, inicial, ...)
 #include LISTA_DADOS
 #undef DADO

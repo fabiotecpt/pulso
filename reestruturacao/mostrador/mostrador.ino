@@ -24,6 +24,7 @@
 #include "armazenamento.h"
 #include "reiniciar.h"
 #include "rede.h"
+#include "base.h"
 #include "consola.h"
 
 struct DescritorDeTarefa {
@@ -42,6 +43,7 @@ static const DescritorDeTarefa TAREFAS[] = {
     {"armazenamento", armazenamentoIniciar},
     {"reiniciar",     reiniciarIniciar},
     {"rede",          redeIniciar},
+    {"base",          baseIniciar},
     {"consola",       consolaIniciar}};
 
 static const uint8_t NUMERO_DE_TAREFAS = sizeof(TAREFAS) / sizeof(TAREFAS[0]);

@@ -47,17 +47,32 @@ static const uint32_t PILHA_DA_CONSOLA           = 8192;
 static const uint8_t  PRIORIDADE_DA_CONSOLA      = 1;
 static const uint8_t  NUCLEO_DA_CONSOLA          = 0;
 
+//  A base bloqueia no cliente HTTP, e é para isso que existe: contido nela,
+//  mais ninguém sente.
+static const uint32_t PILHA_DA_BASE              = 6144;
+static const uint8_t  PRIORIDADE_DA_BASE         = 3;
+static const uint8_t  NUCLEO_DA_BASE             = 0;
+
 // ============================================================================
 //  Blocos de números dos dados
 // ============================================================================
-//  Cada tarefa tem um bloco de números; os números de uma tarefa derivam do
-//  seu bloco. Os números são contrato — ficam nos ficheiros e na configuração
-//  dos ecrãs — e não se renumeram nem se reutilizam.
+//  O bloco é a identidade da tarefa: cada tarefa tem o seu, mesmo que ainda
+//  não tenha dados, e os números dos dados e dos logs dela derivam dele.
 //
-//  O codec_mundo terá os blocos 0 a 3; as outras tarefas, a partir do 4000.
+//  O codec_mundo terá os blocos 0 a 3; cada outra tarefa tem um bloco, pela
+//  ordem em que entrou. A lista é a das constantes abaixo.
 static const uint16_t TAMANHO_DO_BLOCO = 1000;
 
-static const uint16_t BLOCO_DA_REDE    = 4000;
+static const uint16_t BLOCO_DA_REDE          = 4000;
+static const uint16_t BLOCO_DA_BASE          = 5000;
+static const uint16_t BLOCO_DA_CONFIGURACAO  = 6000;
+static const uint16_t BLOCO_DO_ARMAZENAMENTO = 7000;
+static const uint16_t BLOCO_DO_REINICIAR     = 8000;
+
+//  O arranque não é uma tarefa nem tem dados. Fica com o último bloco, para os
+//  logs dele ficarem no fim e não parecerem do codec_mundo. Nenhuma tarefa usa
+//  este bloco.
+static const uint16_t BLOCO_DO_ARRANQUE      = 65000;
 
 //  Quantas tarefas o registo das tabelas aceita. Uma a mais é recusada no
 //  arranque e dita na consola.
@@ -97,29 +112,20 @@ static const uint8_t NUMERO_MAXIMO_DE_TAREFAS_REGISTADAS = 24;
 //  tradutor dele e entrega-o à logs no seu Iniciar(). Os comentários dizem o
 //  que cada valor leva — são o contrato que o tradutor cumpre.
 //
-//  OS CÓDIGOS VÃO EM BLOCOS DE VINTE, um por assunto. Os números ficam
-//  gravados nos ficheiros dos logs e não se renumeram.
+//  OS CÓDIGOS VÃO EM BLOCOS DE CEM, um por tarefa, derivados do bloco dos
+//  dados dela: a rede tem o 4000, e os logs dela vão de 400 a 499. Um código
+//  vive no bloco de quem o regista, e não no do assunto (a Base encontrada é
+//  da rede, que é quem a descobre). Os números ficam gravados nos ficheiros
+//  dos logs e, com produto em campo, não se renumeram.
+static const uint16_t LOGS_DA_REDE          = BLOCO_DA_REDE / 10;
+static const uint16_t LOGS_DA_BASE          = BLOCO_DA_BASE / 10;
+static const uint16_t LOGS_DA_CONFIGURACAO  = BLOCO_DA_CONFIGURACAO / 10;
+static const uint16_t LOGS_DO_ARMAZENAMENTO = BLOCO_DO_ARMAZENAMENTO / 10;
+static const uint16_t LOGS_DO_REINICIAR     = BLOCO_DO_REINICIAR / 10;
+static const uint16_t LOGS_DO_ARRANQUE      = BLOCO_DO_ARRANQUE / 10;
 
 enum : uint16_t {
-  // --- 1 a 19: arranque e tarefas -------------------------------------------
-  LOG_ARRANQUE                        = 1,    // valor = razão do reset
-  LOG_TAREFA_CRIADA                   = 2,
-  LOG_TAREFA_NAO_CRIADA               = 3,
-  LOG_TAREFA_NAO_REGISTADA            = 4,    // valor = bloco da tarefa
-
-  // --- 20 a 39: configuração, reposição e formatação ------------------------
-  //  Um valor gravado que a restrição recusa fica com o valor inicial e
-  //  diz-se em todos os arranques, porque não se resolve sozinho.
-  LOG_CONFIGURACAO_DE_FABRICA         = 20,   // não havia ficheiro utilizável
-  LOG_CONFIGURACAO_GRAVADA            = 21,   // valor = dados gravados
-  LOG_CONFIGURACAO_INCOMPLETA         = 22,   // valor = número do primeiro dado recusado
-  LOG_CONFIGURACAO_RECUSADA           = 23,   // valor = 0, a gravação falhou
-  LOG_REPOSICAO_PEDIDA                = 25,   // valor = âmbito
-  LOG_REPOSICAO_EXECUTADA             = 26,   // valor = âmbito
-  LOG_FLASH_FORMATADA                 = 27,   // valor = 0 a pedido, 1 por não montar
-  LOG_FORMATACAO_FALHOU               = 28,
-
-  // --- 40 a 59: rede --------------------------------------------------------
+  // --- a rede ---------------------------------------------------------------
   //  O "sem credenciais" sai uma vez por arranque: as credenciais só mudam
   //  gravando, e isso reinicia.
   //
@@ -132,25 +138,47 @@ enum : uint16_t {
   //
   //  O "trocou de ponto": valor = |RSSI antes| × 1000 + |RSSI depois|; "86059"
   //  é de -86 para -59 dBm.
-  LOG_REDE_LIGADA                     = 40,   // valor = RSSI
-  LOG_REDE_CAIU                       = 41,   // valor = razão do Wi-Fi, ou 0
-  LOG_AP_NO_AR                        = 42,   // valor = canal, ou -1 se não subiu
-  LOG_REDE_SEM_CREDENCIAIS            = 43,
-  LOG_REDE_A_INSISTIR                 = 44,   // valor = minutos sem rede
-  LOG_MDNS_FALHOU                     = 45,
-  LOG_REDE_NAO_LIGOU                  = 46,   // valor = razão do Wi-Fi, ou 0
-  LOG_REDE_TROCOU_DE_PONTO            = 47,   // valor = |RSSI antes| × 1000 + |RSSI depois|
+  LOG_REDE_LIGADA                     = LOGS_DA_REDE + 1,    // valor = RSSI
+  LOG_REDE_CAIU                       = LOGS_DA_REDE + 2,    // valor = razão do Wi-Fi, ou 0
+  LOG_AP_NO_AR                        = LOGS_DA_REDE + 3,    // valor = canal, ou -1 se não subiu
+  LOG_REDE_SEM_CREDENCIAIS            = LOGS_DA_REDE + 4,
+  LOG_REDE_A_INSISTIR                 = LOGS_DA_REDE + 5,    // valor = minutos sem rede
+  LOG_MDNS_FALHOU                     = LOGS_DA_REDE + 6,
+  LOG_REDE_NAO_LIGOU                  = LOGS_DA_REDE + 7,    // valor = razão do Wi-Fi, ou 0
+  LOG_REDE_TROCOU_DE_PONTO            = LOGS_DA_REDE + 8,    // valor = |RSSI antes| × 1000 + |RSSI depois|
+  LOG_BASE_ENCONTRADA                 = LOGS_DA_REDE + 9,    // valor = grau × 1000 + último octeto do IP
+  LOG_BASE_NAO_ENCONTRADA             = LOGS_DA_REDE + 10,   // valor = grau da escada que falhou
 
-  // --- 60 a 79: a Base ------------------------------------------------------
-  LOG_BASE_ENCONTRADA                 = 62,   // valor = grau × 1000 + último octeto do IP
-  LOG_BASE_NAO_ENCONTRADA             = 63,   // valor = grau da escada que falhou
+  // --- a base ---------------------------------------------------------------
+  //  O "sem resposta" sai quando a Base deixa de responder, e o "recuperada"
+  //  quando volta. O primeiro contacto de sempre não é uma recuperação: que a
+  //  Base apareceu, di-lo o "base encontrada", da rede.
+  LOG_BASE_SEM_RESPOSTA               = LOGS_DA_BASE + 1,    // valor = código com que falhou
+  LOG_BASE_RECUPERADA                 = LOGS_DA_BASE + 2,    // valor = código com que voltou
 
-  // --- 240 a 259: os reinícios ----------------------------------------------
-  LOG_REINICIO_PEDIDO                 = 240   // valor = motivo
+  // --- a configuração -------------------------------------------------------
+  //  Um valor gravado que a restrição recusa fica com o valor inicial e
+  //  diz-se em todos os arranques, porque não se resolve sozinho.
+  LOG_CONFIGURACAO_DE_FABRICA         = LOGS_DA_CONFIGURACAO + 1,   // não havia ficheiro utilizável
+  LOG_CONFIGURACAO_GRAVADA            = LOGS_DA_CONFIGURACAO + 2,   // valor = dados gravados
+  LOG_CONFIGURACAO_INCOMPLETA         = LOGS_DA_CONFIGURACAO + 3,   // valor = número do primeiro dado recusado
+  LOG_CONFIGURACAO_RECUSADA           = LOGS_DA_CONFIGURACAO + 4,   // valor = 0, a gravação falhou
+  LOG_REPOSICAO_PEDIDA                = LOGS_DA_CONFIGURACAO + 5,   // valor = âmbito
+  LOG_REPOSICAO_EXECUTADA             = LOGS_DA_CONFIGURACAO + 6,   // valor = âmbito
+
+  // --- o armazenamento ------------------------------------------------------
+  LOG_FLASH_FORMATADA                 = LOGS_DO_ARMAZENAMENTO + 1,  // valor = 0 a pedido, 1 por não montar
+  LOG_FORMATACAO_FALHOU               = LOGS_DO_ARMAZENAMENTO + 2,
+
+  // --- o reiniciar ----------------------------------------------------------
+  LOG_REINICIO_PEDIDO                 = LOGS_DO_REINICIAR + 1,      // valor = motivo
+
+  // --- o arranque e as tarefas ----------------------------------------------
+  LOG_ARRANQUE                        = LOGS_DO_ARRANQUE + 1,       // valor = razão do reset
+  LOG_TAREFA_CRIADA                   = LOGS_DO_ARRANQUE + 2,
+  LOG_TAREFA_NAO_CRIADA               = LOGS_DO_ARRANQUE + 3,       // valor = bloco da tarefa
+  LOG_TAREFA_NAO_REGISTADA            = LOGS_DO_ARRANQUE + 4        // valor = bloco da tarefa
 };
-
-//  Todos os códigos ficam abaixo disto: é o tamanho da tabela dos tradutores.
-static const uint16_t LIMITE_DOS_CODIGOS_DE_LOG = 320;
 
 //  O número é para a máquina, o nome é para quem lê. Ficam juntos para não
 //  haver duas listas a ter de bater certo.
@@ -160,20 +188,6 @@ struct NomeDeCodigoDeLog {
 };
 
 static const NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
-    {LOG_ARRANQUE,                  "arranque"},
-    {LOG_TAREFA_CRIADA,             "tarefa criada"},
-    {LOG_TAREFA_NAO_CRIADA,         "tarefa não criada"},
-    {LOG_TAREFA_NAO_REGISTADA,      "tarefa não registada"},
-
-    {LOG_CONFIGURACAO_DE_FABRICA,   "configuração de fábrica"},
-    {LOG_CONFIGURACAO_GRAVADA,      "configuração gravada"},
-    {LOG_CONFIGURACAO_INCOMPLETA,   "configuração incompleta"},
-    {LOG_CONFIGURACAO_RECUSADA,     "configuração recusada"},
-    {LOG_REPOSICAO_PEDIDA,          "reposição pedida"},
-    {LOG_REPOSICAO_EXECUTADA,       "reposição executada"},
-    {LOG_FLASH_FORMATADA,           "flash formatada"},
-    {LOG_FORMATACAO_FALHOU,         "formatação falhou"},
-
     {LOG_REDE_LIGADA,               "rede ligada"},
     {LOG_REDE_CAIU,                 "rede caiu"},
     {LOG_AP_NO_AR,                  "AP no ar"},
@@ -182,11 +196,28 @@ static const NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_MDNS_FALHOU,               "mDNS falhou"},
     {LOG_REDE_NAO_LIGOU,            "rede não ligou"},
     {LOG_REDE_TROCOU_DE_PONTO,      "rede trocou de ponto"},
-
     {LOG_BASE_ENCONTRADA,           "base encontrada"},
     {LOG_BASE_NAO_ENCONTRADA,       "base não encontrada"},
 
-    {LOG_REINICIO_PEDIDO,           "reinício pedido"}};
+    {LOG_BASE_SEM_RESPOSTA,         "base sem resposta"},
+    {LOG_BASE_RECUPERADA,           "base recuperada"},
+
+    {LOG_CONFIGURACAO_DE_FABRICA,   "configuração de fábrica"},
+    {LOG_CONFIGURACAO_GRAVADA,      "configuração gravada"},
+    {LOG_CONFIGURACAO_INCOMPLETA,   "configuração incompleta"},
+    {LOG_CONFIGURACAO_RECUSADA,     "configuração recusada"},
+    {LOG_REPOSICAO_PEDIDA,          "reposição pedida"},
+    {LOG_REPOSICAO_EXECUTADA,       "reposição executada"},
+
+    {LOG_FLASH_FORMATADA,           "flash formatada"},
+    {LOG_FORMATACAO_FALHOU,         "formatação falhou"},
+
+    {LOG_REINICIO_PEDIDO,           "reinício pedido"},
+
+    {LOG_ARRANQUE,                  "arranque"},
+    {LOG_TAREFA_CRIADA,             "tarefa criada"},
+    {LOG_TAREFA_NAO_CRIADA,         "tarefa não criada"},
+    {LOG_TAREFA_NAO_REGISTADA,      "tarefa não registada"}};
 
 static const uint8_t NUMERO_DE_NOMES_DE_CODIGOS_DE_LOG =
     sizeof(NOMES_DOS_CODIGOS_DE_LOG) / sizeof(NOMES_DOS_CODIGOS_DE_LOG[0]);

@@ -17,7 +17,26 @@
 //  novas.
 static const uint16_t LOGS_TAMANHO_DO_ANEL = 128;
 
-static TradutorDeValorDeLog logsTradutores[LIMITE_DOS_CODIGOS_DE_LOG];
+//  OS TRADUTORES NUMA LISTA CURTA, e não numa tabela indexada pelo código: os
+//  códigos vão até aos milhares, um bloco de cem por tarefa, e quase todos
+//  ficam por usar. Procura-se só ao formatar uma linha, quando alguém pede os
+//  logs. Um a mais é recusado no registo.
+static const uint8_t LOGS_MAXIMO_DE_TRADUTORES = 64;
+
+struct TradutorDeCodigo {
+  uint16_t             codigo;
+  TradutorDeValorDeLog tradutor;
+};
+
+static TradutorDeCodigo logsTradutores[LOGS_MAXIMO_DE_TRADUTORES];
+static uint8_t          logsNumeroDeTradutores = 0;
+
+static TradutorDeValorDeLog logsTradutorDe(uint16_t codigo) {
+  for (uint8_t i = 0; i < logsNumeroDeTradutores; i++) {
+    if (logsTradutores[i].codigo == codigo) return logsTradutores[i].tradutor;
+  }
+  return nullptr;
+}
 
 static MensagemDeLog     logsAnel[LOGS_TAMANHO_DO_ANEL];
 //  Quantas entradas já se escreveram desde o arranque, fundidas contadas como
@@ -48,9 +67,9 @@ void logsIniciar() {
 }
 
 bool logsRegistarTradutor(uint16_t codigo, TradutorDeValorDeLog tradutor) {
-  if (codigo >= LIMITE_DOS_CODIGOS_DE_LOG || tradutor == nullptr) return false;
-  if (logsTradutores[codigo] != nullptr) return false;
-  logsTradutores[codigo] = tradutor;
+  if (tradutor == nullptr || logsNumeroDeTradutores >= LOGS_MAXIMO_DE_TRADUTORES) return false;
+  if (logsTradutorDe(codigo) != nullptr) return false;
+  logsTradutores[logsNumeroDeTradutores++] = {codigo, tradutor};
   return true;
 }
 
@@ -131,16 +150,15 @@ void logsFormatarMensagem(const MensagemDeLog& mensagem, char* tempos, size_t ta
   if (texto == nullptr || tamanhoDoTexto == 0) return;
 
   char traducao[96] = "";
-  if (mensagem.codigo < LIMITE_DOS_CODIGOS_DE_LOG && logsTradutores[mensagem.codigo] != nullptr) {
-    logsTradutores[mensagem.codigo](mensagem.valor, traducao, sizeof(traducao));
-  }
+  const TradutorDeValorDeLog tradutor = logsTradutorDe(mensagem.codigo);
+  if (tradutor != nullptr) tradutor(mensagem.valor, traducao, sizeof(traducao));
 
   char repeticoes[16] = "";
   if (mensagem.repeticoes > 0) {
     snprintf(repeticoes, sizeof(repeticoes), " (×%u)", (unsigned)mensagem.repeticoes + 1u);
   }
 
-  snprintf(texto, tamanhoDoTexto, "%-7s %3u %s: %ld%s%s%s", logsNomeDoNivel(mensagem.nivel),
+  snprintf(texto, tamanhoDoTexto, "%-7s %4u %s:%ld%s%s%s", logsNomeDoNivel(mensagem.nivel),
            (unsigned)mensagem.codigo, logsNomeDoCodigo(mensagem.codigo), (long)mensagem.valor,
            traducao[0] != '\0' ? " — " : "", traducao, repeticoes);
 }

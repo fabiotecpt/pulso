@@ -1200,6 +1200,12 @@ static void redeApurarEstado(EstadoRede& d, int64_t cadenciaEmMs) {
   if (redeCaminhoDaBase(redeEnderecoDaBase, caminho)) d.caminhoDaBase.definir(caminho);
   else                                                d.caminhoDaBase.semValor();
 
+  bool alcancavel = false;
+  if (d.caminhoDaBase.temValor()) {
+    alcancavel = (caminho == BASE_PELO_AP) ? redeApSubiu : (redeSituacao == STA_LIGADA);
+  }
+  d.baseAlcancavel.definir(alcancavel);
+
   int32_t rssiDaBase = 0;
   if (d.caminhoDaBase.temValor() && caminho == BASE_PELO_AP &&
       redeSinalDaBaseNoAp(redeEnderecoDaBase, rssiDaBase)) {

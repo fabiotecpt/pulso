@@ -14,13 +14,13 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 
 ## 2. Situação do projeto
 
-2.1. É o Mostrador do Contador Inteligente: ESP32-S3, Arduino IDE, pacote ESP32 da Espressif 3.3.12, compilado em C++20 (`-std=gnu++2a`). Usa a biblioteca ArduinoJson 7.
+2.1. É o Mostrador do Contador Inteligente: ESP32-S3, Arduino IDE, pacote ESP32 da Espressif 3.3.11, compilado em C++20 (`-std=gnu++2a`). Usa a biblioteca ArduinoJson 7.
 
-2.2. É um projeto novo, começado de raiz. Tem uma tarefa completa, a rede. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
+2.2. É um projeto novo, começado de raiz. Tem duas tarefas completas, a rede e a base. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
 
 2.3. O projeto está em desenvolvimento. Nada está em campo: os números dos dados, os ficheiros e os formatos podem mudar à vontade. Passam a ser contrato quando houver produto em casa de clientes.
 
-2.4. Validado em bancada: o comando `estados rede` na consola.
+2.4. Validado em bancada: os comandos `estados rede`, `estados base` e `logs` na consola.
 
 ## 3. Termos
 
@@ -123,6 +123,7 @@ mostrador/
 ├── consola.h / .cpp       ← a porta série
 ├── configuracao.h / .cpp  ← a persistência dos parâmetros e as reposições
 ├── rede.h / rede.cpp / rede_dados.h
+├── base.h / base.cpp / base_dados.h
 ├── logs.h / logs.cpp                    ← implementação mínima
 ├── armazenamento.h / armazenamento.cpp  ← implementação mínima
 └── reiniciar.h / reiniciar.cpp          ← implementação mínima
@@ -217,7 +218,7 @@ OPCOES_LISTA(CaminhoParaABase,
              OPCAO(BASE_PELO_AP,  "pelo_ap",  "Pela rede do Mostrador (AP)"))
 ```
 
-- 6.5.1. A mesma lista gera o enum, no `gerar_estado.h`, e os textos, no `gerar_tabela.h`, por isso nunca se desencontram. O enum fica no `<tarefa>.h`, à vista de quem o incluir.
+- 6.5.1. A mesma lista gera o enum, no `gerar_estado.h`, e os textos, no `gerar_tabela.h`, por isso nunca se desencontram. O enum fica no `<tarefa>.h`, à vista de quem o incluir. É um `int16_t`, para caberem códigos negativos ou acima de 255 (os códigos HTTP da base).
 - 6.5.2. Cada opção tem o nome do enum, o **texto** (identificador sem acentos, que vai para os ficheiros e o JSON) e o **rótulo** (o que se lê).
 - 6.5.3. `OPCAO_COM_VALOR(nome, valor, texto, rótulo)` dá à opção um valor explícito, para códigos que não são seguidos (por exemplo, as razões do Wi-Fi). Um valor guardado que não está na lista mostra-se pelo número.
 - 6.5.4. Em memória guarda-se o valor; nos ficheiros, o texto, para continuarem válidos se as opções forem reordenadas.
@@ -245,16 +246,22 @@ OPCOES_LISTA(CaminhoParaABase,
 
 ## 7. Números
 
-7.1. Cada tarefa tem um bloco de 1000 números (`TAMANHO_DO_BLOCO`). A constante do bloco está no `vocabulario.h` (por exemplo, `BLOCO_DA_REDE = 4000`), e os números da tarefa derivam dela.
+7.1. Cada tarefa tem um bloco de 1000 números (`TAMANHO_DO_BLOCO`). A constante do bloco está no `vocabulario.h` (por exemplo, `BLOCO_DA_REDE = 4000`), e os números da tarefa derivam dela. **O bloco é a identidade da tarefa**: cada tarefa tem o seu, mesmo que ainda não tenha dados, porque os códigos de log também derivam dele (ponto 7.5).
 
 7.2. Blocos:
 - 7.2.1. o codec_mundo terá os blocos 0 a 3 (0–3999): as grandezas primárias com o número igual ao endereço do registo Modbus, e as derivadas a partir de 2000;
 - 7.2.2. a rede tem o 4000;
-- 7.2.3. as outras tarefas, a partir do 5000, pela ordem em que entrarem.
+- 7.2.3. as outras tarefas, a partir do 5000, pela ordem em que entrarem. A lista é a das constantes no `vocabulario.h`, e não se repete em mais lado nenhum;
+- 7.2.4. o arranque, que não é tarefa nem tem dados, tem o último bloco (`BLOCO_DO_ARRANQUE = 65000`), para os logs dele ficarem no fim e não parecerem do codec_mundo.
 
 7.3. **Onde se escreve o número**: na própria linha, como `BLOCO_DA_REDE + 5`. Só quando outro código precisa de pedir um dado pelo número (por exemplo, o ecrã) é que o número passa a uma constante no `vocabulario.h`, e a linha passa a usar essa constante.
 
 7.4. Em desenvolvimento podem renumerar-se à vontade. Quando houver produto em campo, os números ficam gravados nos ficheiros e na configuração dos ecrãs, e deixam de se renumerar ou reutilizar.
+
+7.5. **Códigos de log**: cada tarefa tem um bloco de cem códigos, derivado do bloco dos dados (`LOGS_DA_REDE = BLOCO_DA_REDE / 10`, de 400 a 499). Tirando os dois últimos algarismos, o código diz de que tarefa é: 409 é da rede (4000), 6501 é do arranque (65000).
+- 7.5.1. Um código vive no bloco de **quem o regista**, e não no do assunto. A Base encontrada é da rede, que é quem a descobre.
+- 7.5.2. Os códigos de uma tarefa escrevem-se `LOGS_DA_<TAREFA> + n`, a começar no 1, e o nome de cada um fica na `NOMES_DOS_CODIGOS_DE_LOG`, ao lado.
+- 7.5.3. Com produto em campo, os códigos ficam gravados nos ficheiros dos logs e deixam de se renumerar.
 
 ## 8. Verificações feitas pelo compilador
 
@@ -302,7 +309,7 @@ OPCOES_LISTA(CaminhoParaABase,
       4009* nomeDaRede                  : Lote10
       4013  rssi                        : -88 dBm
       4017  proximaTentativaEmMs        : daqui a +0000:00:00:40.000
-      4039  atualizadoEmMs              : há +0000:00:00:02.100
+      4040  atualizadoEmMs              : há +0000:00:00:02.100
   ```
 - 10.1.4. Sem valor, sai `—`.
 - 10.1.5. As colunas alinham-se por caracteres e não por bytes, porque há acentos.
@@ -421,7 +428,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 17.1. **Trazer para a conversa**: este documento; `comum.h` e `vocabulario.h`; os `.h` das tarefas que ela lê ou chama; o `mostrador.ino` e o `dados.h`; o `.ino` antigo da tarefa, só como fonte. Se ela substituir uma implementação mínima, trazer também esse `.h`.
 
-17.2. **No `vocabulario.h`**: o bloco (`BLOCO_DA_<TAREFA>`), a pilha, a prioridade e o núcleo, e os códigos de log com os nomes deles.
+17.2. **No `vocabulario.h`**: o bloco (`BLOCO_DA_<TAREFA>`), a pilha, a prioridade e o núcleo, o bloco de logs (`LOGS_DA_<TAREFA>`, ponto 7.5) e os códigos de log com os nomes deles.
 
 17.3. **`<tarefa>_dados.h`**: primeiro a revisão dos dados (ponto 16), decidida na conversa. Depois as `OPCOES_LISTA` e uma linha `DADO` por dado, acabando nos quatro dados comuns (ponto 15). Por cada dado:
 - 17.3.1. o que se faz com ele: o grupo (o assunto), a leitura, a escrita, o ofuscar e o ficheiro;
@@ -456,7 +463,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 | N.º | Onde | O quê |
 |---|---|---|
-| 18.1.1 | `rede.cpp`, `redeRepetirDescobertaSeAImagemEnvelheceu` | quando a base entrar: voltar a procurar a Base com cinco falhas seguidas no estado da base |
+| 18.1.1 | `rede.cpp`, `redeRepetirDescobertaSeAImagemEnvelheceu` | voltar a procurar a Base com cinco `falhasSeguidas` no estado da base; a base já entrou, e o dado existe |
 | 18.1.2 | `rede.cpp`, `redeConfirmarQueEBase` | confirmar a identidade da Base quando ela tiver a rota de identidade |
 | 18.1.3 | `rede.cpp`, a sonda | o código de emparelhamento entre o Mostrador e a sua Base |
 | 18.1.4 | `rede_dados.h`, `passwordDoAp` | a password do AP aleatória, gerada no fabrico, antes de haver produto em clientes |
