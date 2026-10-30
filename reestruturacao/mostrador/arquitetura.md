@@ -1,0 +1,471 @@
+# Mostrador — arquitetura de tarefas, dados e canais
+
+Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É o documento a trazer para cada conversa em que se acrescente uma tarefa.
+
+## 1. Objetivo
+
+1.1. Organizar o firmware em tarefas tendencialmente independentes, cada uma com um objetivo próprio.
+
+1.2. Declarar cada dado uma única vez. A partir dessa declaração gera-se tudo o resto: o campo no estado, a exposição pelos canais, a escrita, a validação e a persistência.
+
+1.3. Poder acrescentar propriedades aos dados sem mexer nas declarações já existentes.
+
+1.4. Minimizar o contexto necessário para trabalhar numa tarefa. Devem bastar a infraestrutura comum, a própria tarefa e os `.h` das tarefas de onde ela lê ou que ela chama.
+
+## 2. Situação do projeto
+
+2.1. É o Mostrador do Contador Inteligente: ESP32-S3, Arduino IDE, pacote ESP32 da Espressif 3.3.12, compilado em C++20 (`-std=gnu++2a`). Usa a biblioteca ArduinoJson 7.
+
+2.2. É um projeto novo, começado de raiz. Tem uma tarefa completa, a rede. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
+
+2.3. O projeto está em desenvolvimento. Nada está em campo: os números dos dados, os ficheiros e os formatos podem mudar à vontade. Passam a ser contrato quando houver produto em casa de clientes.
+
+2.4. Validado em bancada: o comando `estados rede` na consola.
+
+## 3. Termos
+
+3.1. **Tarefa**: tarefa FreeRTOS com um objetivo próprio (por exemplo, a `rede`, que liga ao Wi-Fi). É a **dona** dos seus dados.
+
+3.2. **Dado**: valor que pertence a uma tarefa e pode interessar fora dela: a outras tarefas, a um canal ou a um ficheiro. As variáveis locais e o trabalho interno da tarefa (buffers, contadores de uso próprio) não são dados.
+
+3.3. **Número**: identidade de um dado. É único em todo o projeto. Tudo o que identifica um dado fora do firmware usa o número: a API, os ficheiros e a configuração dos ecrãs.
+
+3.4. **Nome**: identificador técnico de um dado, sem acentos nem espaços. É também o nome do campo em C++. Pode repetir-se entre tarefas, mas não dentro da mesma tarefa.
+
+3.5. **Rótulo**: o nome legível, com acentos e espaços, para a página e o ecrã. Por omissão é igual ao nome.
+
+3.6. **Estado**: estrutura com todos os dados de uma tarefa (por exemplo, `EstadoRede`). Tudo o que a tarefa publica está lá.
+
+3.7. **Lista de dados**: ficheiro `<tarefa>_dados.h`, com uma linha `DADO(...)` por dado e uma `OPCOES_LISTA(...)` por lista de opções. É o **único** sítio onde um dado é declarado.
+
+3.8. **X-macro**: técnica em que o mesmo ficheiro de lista é incluído várias vezes, com a macro `DADO` definida de cada vez de forma diferente. Cada inclusão gera uma coisa: o campo na estrutura, a linha na tabela, a verificação de números.
+
+3.9. **Ficheiros de geração**: `gerar_estado.h` e `gerar_tabela.h`. Contêm as definições das macros para cada inclusão. São escritos uma só vez, para todas as tarefas.
+
+3.10. **Tabela descritiva**: array constante, gerado a partir da lista, com uma linha por dado: número, nome, tipo, posição no estado e propriedades. Fica em flash.
+
+3.11. **Propriedades**: características de um dado, escritas **pelo nome** e só quando diferem do valor por omissão (por exemplo, `.unidade = "dBm"`).
+
+3.12. **Canal**: via por onde um dado pode ser lido ou escrito.
+
+| N.º | Canal | Por onde |
+|---|---|---|
+| 3.12.1 | `SERIE` | a consola |
+| 3.12.2 | `API_LOCAL` | a ligacao_local (rede do cliente ou AP) |
+| 3.12.3 | `API_EXTERNA` | a ligacao_remota (o túnel) |
+| 3.12.4 | `CFG_LOCAL` | a página de configuração, localmente |
+| 3.12.5 | `CFG_REMOTA` | a página de configuração, pelo túnel |
+| 3.12.6 | `ECRA` | o ecrã; só leitura |
+
+3.13. **Parâmetro**: dado que se guarda em ficheiro, ou seja, com a propriedade `.ficheiro`. Não é um grupo nem um tipo à parte.
+
+3.14. **Opção**: dado cujo tipo é um enum, declarado com a sua lista de valores, cada um com um texto técnico e um rótulo.
+
+3.15. **Restrição**: a validação de um valor na escrita e na leitura dos ficheiros (por exemplo, um intervalo numérico ou um comprimento de texto).
+
+3.16. **Fotografia**: cópia completa do estado de uma tarefa, tirada debaixo da tranca dela. Nunca apanha um estado a meio de uma atualização.
+
+3.17. **Leitura parcial**: cópia, debaixo de uma só tranca, de um dado ou de um conjunto de dados de uma tarefa, sem copiar o estado inteiro.
+
+3.18. **Sem valor**: um dado que neste momento não tem valor. Qualquer dado pode estar sem valor, e não se declara nada para isso (ponto 6.6). Zero, um texto vazio ou uma opção são valores, e nunca querem dizer ausência.
+
+3.19. **Instante**: um `agoraEmMs()`, guardado num `int64_t`.
+- 3.19.1. O **instante de um dado** é o instante em que o valor foi obtido. Serve para mostrar a idade ou a hora a que corresponde.
+- 3.19.2. Um dado pode ser ele próprio um instante: de uma coisa que já aconteceu (por exemplo, a última atualização do estado), ou de uma coisa marcada para depois (por exemplo, a próxima tentativa de ligar). Sem nada marcado, fica sem valor.
+
+3.20. **Dado composto**: dado cujo tipo é uma estrutura, declarada ela própria por uma lista de `DADO`. Ainda não existe (ponto 18).
+
+3.21. **Contrato**: o `<tarefa>.h` de uma tarefa. Diz o que as outras podem usar dela: os tipos, as funções e, se a tarefa tiver dados, o estado.
+
+3.22. **Implementação mínima**: um `<tarefa>.cpp` que cumpre o contrato de uma tarefa que ainda não entrou no projeto, só com o necessário para as outras funcionarem. Quando a tarefa entra, substitui-se o `.cpp` e o `.h` fica.
+
+3.23. **Módulos genéricos**: código escrito uma só vez, que trabalha só sobre as tabelas descritivas e não conhece tarefa nenhuma: `registo`, `valores`, `escrita`, a consola e a persistência na configuracao.
+
+## 4. Regras
+
+4.1. Um dado declara-se uma única vez, na lista da tarefa dona.
+
+4.2. Só a tarefa dona escreve nos seus dados. Qualquer outra tarefa pode ler qualquer dado, por fotografia ou por leitura parcial. A única fronteira é **quem escreve**.
+
+4.3. **As propriedades mandam sempre.** Nenhum canal, modo ou comando mostra ou altera um dado fora do que as propriedades `.leitura`, `.escrita` e `.ofuscar` da sua linha permitem.
+
+4.4. Fora do firmware, um dado é sempre identificado pelo número.
+
+4.5. Mudar onde um dado aparece, por onde se altera, se sai ofuscado ou onde se guarda é editar a linha desse dado, e mais nada.
+
+4.6. Uma constante usada em mais de um ficheiro vive nos ficheiros comuns (`vocabulario.h` ou `comum.h`), e tudo o que dela depende deriva dela, incluindo números dentro de textos. Nunca o mesmo valor escrito à mão em dois sítios.
+
+4.7. **Tudo o que uma tarefa publica está no estado e tem linha.** Nada se calcula na hora de mostrar.
+- 4.7.1. Formatar não é calcular. Escrever 2301 como "230.1 V", um enum pelo rótulo ou uma lista de bytes em hexadecimal faz-se ao mostrar, a partir das propriedades da linha.
+- 4.7.2. Calcular um valor novo faz-se na tarefa, e o resultado é um dado do estado.
+- 4.7.3. Cada coisa é o seu dado. Não há um dado que muda de significado conforme outro (por exemplo, o sinal da STA e o sinal da Base no AP são dois dados).
+
+4.8. O que uma tarefa expõe às outras está no `.h` dela. Não se lê o `.cpp` de outra tarefa para saber como a usar.
+
+4.9. Todo o tempo é `int64_t`, obtido do `agoraEmMs()`, com constantes de tempo com o sufixo `LL`. O tempo partilhado fora de um `Estado<T>` lê-se e escreve-se debaixo de um spinlock.
+
+4.10. Os valores numéricos guardam-se como inteiros escalados, não como `float` (por exemplo, décimas de volt).
+
+## 5. Ficheiros
+
+```
+mostrador/
+├── mostrador.ino          ← só arranque: a tabela dos Iniciar()
+├── comum.h                ← infraestrutura partilhada
+├── vocabulario.h          ← nomes e números partilhados
+├── gerar_estado.h         ← gera os enums das opções e a estrutura de estado
+├── gerar_tabela.h         ← gera as listas de opções, a tabela, o estado e o registo
+├── dados.h                ← agregador: inclui todas as listas de dados
+├── verificacao.cpp        ← números repetidos não compilam
+├── registo.h / .cpp       ← o registo das tabelas, a procura, a leitura parcial
+├── valores.h / .cpp       ← validar, ler e escrever em texto e JSON, formatar
+├── escrita.h / .cpp       ← o percurso de uma escrita, igual em todos os canais
+├── consola.h / .cpp       ← a porta série
+├── configuracao.h / .cpp  ← a persistência dos parâmetros e as reposições
+├── rede.h / rede.cpp / rede_dados.h
+├── logs.h / logs.cpp                    ← implementação mínima
+├── armazenamento.h / armazenamento.cpp  ← implementação mínima
+└── reiniciar.h / reiniciar.cpp          ← implementação mínima
+```
+
+5.1. **`mostrador.ino`**: tem uma tabela com o `<tarefa>Iniciar()` de cada tarefa e o `setup()` que a percorre. O `loop()` fica vazio. A ordem da tabela:
+- 5.1.1. os logs primeiro, para as primeiras mensagens terem para onde ir;
+- 5.1.2. a configuracao antes do armazenamento, porque é ela que colhe a marca da reposição, e o armazenamento precisa dela para saber se formata;
+- 5.1.3. o resto é indiferente.
+
+5.2. **`comum.h`**: `agoraEmMs()`, `Estado<T>`, `CaixaDePedidos`, os âmbitos de reposição e a infraestrutura dos dados (o `Dado`, canais, tipos, opções, restrições, propriedades, a linha da tabela, a verificação da tabela e o registo). O que só uma tarefa usa vive no `.h` dessa tarefa.
+
+5.3. **`vocabulario.h`**: folha, sem incluir nada. Só nomes e números: a versão do firmware, as pilhas, prioridades e núcleos, os blocos de números, os códigos de log com os seus nomes, os nomes dos ficheiros e as medidas de apresentação.
+
+5.4. **`gerar_estado.h` e `gerar_tabela.h`**: não levam `#pragma once`, porque são incluídos uma vez por tarefa. Cada um verifica que as macros de que precisa estão definidas, e deixa-as por definir no fim.
+
+5.5. **`dados.h`**: só um `#include` por lista de dados. Usado pelo `verificacao.cpp`.
+
+5.6. **`<tarefa>.h`**: o contrato. Define `LISTA_DADOS` e `ESTADO`, inclui o `gerar_estado.h`, e declara as funções que a tarefa expõe: o `<tarefa>Iniciar()`, a fotografia (`<tarefa>Ler`), a leitura parcial (`<tarefa>Consultar`) e as funções assíncronas que tenha.
+
+5.7. **`<tarefa>.cpp`**: define `LISTA_DADOS`, `ESTADO`, `NOME_DA_TAREFA` e `BLOCO_DA_TAREFA`, inclui o `gerar_tabela.h`, e tem o ciclo da tarefa. Tudo o que é interno leva `static`.
+
+5.8. **`<tarefa>_dados.h`**: a lista. Não leva `#pragma once`.
+
+5.9. Notas sobre o Arduino IDE:
+- 5.9.1. Só o `mostrador.ino` é `.ino`. As tarefas são `.cpp`, compiladas separadamente: o `static` é mesmo privado, e a ordem dos ficheiros não importa.
+- 5.9.2. Num `.cpp` não há protótipos automáticos: tudo o que outra tarefa chama tem de estar declarado no `.h` dela.
+- 5.9.3. Os `.cpp` da pasta do sketch são compilados. A única subpasta que o IDE compila é `src/`.
+- 5.9.4. Todos os ficheiros começam por incluir o `comum.h`, direta ou indiretamente: é ele que define o `ARDUINOJSON_USE_LONG_LONG` antes de a biblioteca entrar.
+
+## 6. A linha `DADO`
+
+6.1. **Colunas fixas**, sempre presentes e por esta ordem:
+
+| N.º | Coluna | Significado |
+|---|---|---|
+| 6.1.1 | tipo | `bool`; um inteiro com ou sem sinal, de 8 a 64 bits (o tempo é sempre `int64_t`); `Texto`; ou um enum de `OPCOES_LISTA` |
+| 6.1.2 | nome | nome técnico e nome do campo em C++ |
+| 6.1.3 | número | `BLOCO_DA_<TAREFA> + n` (ponto 7) |
+| 6.1.4 | elementos | `1` = um valor; `N` = lista de N valores; num `Texto`, o tamanho máximo em bytes |
+| 6.1.5 | valor inicial | valor no arranque, que é também o valor de fábrica. Numa lista aplica-se a todos os elementos; numa opção escreve-se o nome do enum. `SEM_VALOR` faz o dado arrancar sem valor; um dado guardado em ficheiro tem sempre valor inicial |
+
+6.2. **Propriedades por nome**, opcionais. Escrevem-se **pela ordem desta tabela** (é uma regra da linguagem) e só quando diferem do valor por omissão:
+
+| N.º | Propriedade | Por omissão | Significado |
+|---|---|---|---|
+| 6.2.1 | `.rotulo` | o nome | nome legível, com acentos |
+| 6.2.2 | `.unidade` | `""` | texto escrito depois do valor (`"dBm"`, `"kWh"`) |
+| 6.2.3 | `.decimais` | `0` | casas decimais de um inteiro escalado |
+| 6.2.4 | `.restricao` | sem restrição | validação na escrita (ponto 6.4) |
+| 6.2.5 | `.leitura` | `0` | canais onde o dado aparece, combinados com `\|` |
+| 6.2.6 | `.escrita` | `0` | canais por onde o dado pode ser alterado (`ECRA` não se aplica) |
+| 6.2.7 | `.ficheiro` | `FICHEIRO_NENHUM` | ficheiro onde o dado se guarda; hoje há só `FICHEIRO_CONFIGURACAO` |
+| 6.2.8 | `.grupo` | `""` | o assunto do dado: a secção na consola e na página |
+| 6.2.9 | `.instante` | sem instante | `CAMPO(nome)` de um dado `int64_t` da mesma tarefa com o instante em que o valor foi obtido; só quando o valor tem um instante próprio, diferente da atualização do estado (ponto 15.2) |
+| 6.2.10 | `.mostrarIdade` | `false` | escreve a idade a partir do instante ("há +0000:00:00:06.879"). Se o `.instante` apontar para o próprio dado, sai só a idade, sem o número cru |
+| 6.2.11 | `.mostrarHoraIso` | `false` | escreve a hora ISO a partir do instante (ainda por fazer, ponto 18) |
+| 6.2.12 | `.derivado` | `false` | valor inicial vazio quer dizer "a dona calcula-o no arranque" |
+| 6.2.13 | `.ambito` | `REPOR_CONFIGURACAO` | o âmbito de reposição mais estreito que repõe este dado (ponto 12.6) |
+| 6.2.14 | `.ajuda` | `""` | texto de ajuda na página |
+| 6.2.15 | `.hexadecimal` | `false` | mostra um inteiro em hexadecimal; numa lista, os elementos saem separados por `:` (um BSSID) |
+| 6.2.16 | `.ofuscar` | `0` | canais onde o dado aparece ofuscado; tem de estar contido na `.leitura` (ponto 10.3) |
+| 6.2.17 | `.mostrarFalta` | `false` | o valor é o instante de uma coisa marcada para depois; escreve quanto falta ("daqui a +0000:00:00:40.000"), calculado na hora em que se lê; com o prazo já passado, sai com sinal menos; sem valor, sai `—` |
+
+6.3. **Exemplo**, com várias propriedades:
+
+```cpp
+DADO(Texto, passwordDaRede, BLOCO_DA_REDE + 10, 64, "",
+     .rotulo = "Palavra-passe da rede Wi-Fi de casa", .restricao = comprimento(0, 64),
+     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "sta", .ambito = REPOR_REDE,
+     .ofuscar = CANAIS_DE_CONFIGURACAO)
+```
+
+6.4. **Restrições**: escrevem-se pelas funções do `comum.h` e somam-se com `+`:
+
+| N.º | Função | Valida |
+|---|---|---|
+| 6.4.1 | `intervalo(min, max)` | um inteiro, ou cada elemento de uma lista |
+| 6.4.2 | `comprimento(min, max)` | o comprimento de um texto, em bytes |
+| 6.4.3 | `comprimentoOuVazio(min, max)` | o mesmo, aceitando também o texto vazio |
+| 6.4.4 | `caracteres("...")` | os caracteres permitidos num texto |
+| 6.4.5 | `ip()` e `ipOuVazio()` | um endereço IPv4 |
+
+Exemplo de soma: `comprimentoOuVazio(12, 12) + caracteres("0123456789")`. As opções não precisam de restrição: o valor tem de estar na lista, sempre.
+
+6.5. **Opções**: declaram-se na lista da tarefa, antes dos dados que as usam:
+
+```cpp
+OPCOES_LISTA(CaminhoParaABase,
+             OPCAO(BASE_PELA_STA, "pela_sta", "Pela rede de casa (STA)"),
+             OPCAO(BASE_PELO_AP,  "pelo_ap",  "Pela rede do Mostrador (AP)"))
+```
+
+- 6.5.1. A mesma lista gera o enum, no `gerar_estado.h`, e os textos, no `gerar_tabela.h`, por isso nunca se desencontram. O enum fica no `<tarefa>.h`, à vista de quem o incluir.
+- 6.5.2. Cada opção tem o nome do enum, o **texto** (identificador sem acentos, que vai para os ficheiros e o JSON) e o **rótulo** (o que se lê).
+- 6.5.3. `OPCAO_COM_VALOR(nome, valor, texto, rótulo)` dá à opção um valor explícito, para códigos que não são seguidos (por exemplo, as razões do Wi-Fi). Um valor guardado que não está na lista mostra-se pelo número.
+- 6.5.4. Em memória guarda-se o valor; nos ficheiros, o texto, para continuarem válidos se as opções forem reordenadas.
+- 6.5.5. Uma lista pode servir vários dados.
+- 6.5.6. Não há opções "por saber": enquanto não se sabe, o dado fica sem valor.
+
+6.6. **Sem valor**: cada campo do estado é um `Dado`, que guarda o valor e se o tem. A lista não declara nada para isso, e não há booleanos de ausência.
+- 6.6.1. Na tarefa dona:
+  ```cpp
+  d.rssi.definir(WiFi.RSSI());        // com valor
+  d.rssi.semValor();                  // sem valor
+  d.bssid.definir(WiFi.BSSID());      // uma lista, a partir de um ponteiro
+  d.ipDaSta.definir("192.168.1.2");   // um texto, cortado ao tamanho
+  ```
+- 6.6.2. Em quem lê: `if (r.rssi.temValor()) ... r.rssi.valor ...`. O campo `valor` só tem significado com `temValor()`; sem valor, os bytes ficam a zero.
+- 6.6.3. Sem valor, a consola mostra `—` e a API mostrará `null`.
+- 6.6.4. Vários dados podem apontar para o mesmo `.instante`.
+- 6.6.5. Um booleano que junte numa linha o estado de outros dados pode existir, se disser alguma coisa por si (por exemplo, `temPontoBom`, que diz se há ponto bom, e cujo BSSID e sinal ficam sem valor quando não há).
+
+6.7. **Acrescentar uma propriedade**: acrescenta-se um campo **no fim** da estrutura `Propriedades`, no `comum.h`, sempre com valor por omissão. As linhas existentes ficam com esse valor.
+
+6.8. **Acrescentar uma restrição**: acrescenta-se um campo com valor por omissão à estrutura `Restricao`, uma função de construção, o ramo na soma e a verificação em `recusaDoTexto` ou `recusaDoInteiro`, todos no `comum.h`, e a mensagem em `valores.cpp`.
+
+6.9. **Acrescentar um canal**: mais um bit no `comum.h`. Começa sem nenhum dado.
+
+## 7. Números
+
+7.1. Cada tarefa tem um bloco de 1000 números (`TAMANHO_DO_BLOCO`). A constante do bloco está no `vocabulario.h` (por exemplo, `BLOCO_DA_REDE = 4000`), e os números da tarefa derivam dela.
+
+7.2. Blocos:
+- 7.2.1. o codec_mundo terá os blocos 0 a 3 (0–3999): as grandezas primárias com o número igual ao endereço do registo Modbus, e as derivadas a partir de 2000;
+- 7.2.2. a rede tem o 4000;
+- 7.2.3. as outras tarefas, a partir do 5000, pela ordem em que entrarem.
+
+7.3. **Onde se escreve o número**: na própria linha, como `BLOCO_DA_REDE + 5`. Só quando outro código precisa de pedir um dado pelo número (por exemplo, o ecrã) é que o número passa a uma constante no `vocabulario.h`, e a linha passa a usar essa constante.
+
+7.4. Em desenvolvimento podem renumerar-se à vontade. Quando houver produto em campo, os números ficam gravados nos ficheiros e na configuração dos ecrãs, e deixam de se renumerar ou reutilizar.
+
+## 8. Verificações feitas pelo compilador
+
+8.1. **Número repetido em qualquer tarefa**: o `verificacao.cpp` inclui o `dados.h` e gera um `switch` com um `case` por número. Um número repetido dá `duplicate case value`, e o erro aponta para a linha da lista.
+
+8.2. **Nome repetido dentro da mesma tarefa**: campo repetido na estrutura.
+
+8.3. **Propriedade fora de ordem ou com nome errado**, e **`CAMPO()` com um nome que não existe**.
+
+8.4. **Linha incoerente**: o `gerar_tabela.h` verifica a tabela inteira. O erro é `DadosDaTarefa<N>`, com N = linha × 100 + motivo (a linha conta-se a partir do zero, pela ordem da lista). Por exemplo, `DadosDaTarefa<105>` é a linha 1, motivo 5. Os motivos:
+
+| Motivo | Significado |
+|---|---|
+| 1 | o número está fora do bloco da tarefa |
+| 2 | o `.instante` não aponta para um dado `int64_t` simples da mesma tarefa |
+| 3 | um enum sem `OPCOES_LISTA`, ou uma opção com mais de um elemento |
+| 4 | o valor inicial é recusado pela restrição, ou não está nas opções |
+| 5 | o valor inicial não é do tipo do dado |
+| 6 | `ECRA` na escrita |
+| 7 | dado que se escreve ou se guarda, maior do que `TAMANHO_MAXIMO_DO_VALOR` (128 B) |
+| 8 | restrição que não serve ao tipo |
+| 9 | rótulo vazio (sem rótulo escreve-se omitindo a propriedade) |
+| 10 | `.hexadecimal` ou `.decimais` fora de um inteiro |
+| 11 | `.ofuscar` num canal que não está na `.leitura` |
+| 12 | `.mostrarFalta` num dado que não é `int64_t` simples |
+| 13 | um dado guardado em ficheiro com `SEM_VALOR` como valor inicial |
+
+## 9. Leitura
+
+9.1. **Por fotografia**: `<tarefa>Ler(estado)` copia o estado inteiro. É o que a consola usa, para todas as linhas virem da mesma publicação. Para estados grandes, a cópia vai para a PSRAM e não para a pilha.
+
+9.2. **Por leitura parcial**: `<tarefa>Consultar(função, contexto)` chama a função com o estado debaixo da tranca. A função copia o que precisa, e mais nada.
+
+9.3. **Por número**: `registoLerDado(número, leitura)` encontra a tarefa dona pelo bloco e devolve o valor, se o tem, e o instante, todos da mesma publicação.
+
+9.4. **Entre tarefas, para fazer contas**: uma tarefa inclui o `<dona>.h` e lê os campos pelo nome, por fotografia ou leitura parcial. Não precisa da tabela.
+
+## 10. Canais
+
+10.1. **Consola** (`SERIE`):
+- 10.1.1. `estados` mostra todas as tarefas registadas; `estados rede` (ou `estados tarefa=rede`) mostra uma.
+- 10.1.2. Cada tarefa sai agrupada pelo `.grupo`, pela ordem em que cada grupo aparece na lista. Só saem os dados com `SERIE` na `.leitura`.
+- 10.1.3. Cada linha tem o número, o nome, o valor e, quando a linha o pede, a idade. Um `*` a seguir ao número marca os dados com `.ficheiro`:
+  ```
+      4009* nomeDaRede                  : Lote10
+      4013  rssi                        : -88 dBm
+      4017  proximaTentativaEmMs        : daqui a +0000:00:00:40.000
+      4039  atualizadoEmMs              : há +0000:00:00:02.100
+  ```
+- 10.1.4. Sem valor, sai `—`.
+- 10.1.5. As colunas alinham-se por caracteres e não por bytes, porque há acentos.
+
+10.2. **Formatação** (`valorFormatar`): booleano em `sim`/`não`; inteiro com as casas e a unidade; lista separada por `, `, ou por `:` em hexadecimal; opção como `Rótulo (valor)`; texto tal como está.
+
+10.3. **Ofuscação** (`valorFormatarNoCanal`): num canal que está no `.ofuscar`, um dado com valor sai como `********`, sempre com oito asteriscos, para não se saber o tamanho. Um texto vazio sai vazio, para se ver que não está definido. Um dado pode estar na `.leitura` de um canal sem estar no `.ofuscar` desse canal: aí sai explícito.
+
+10.4. **API** (`API_LOCAL`, `API_EXTERNA`): entra com a ligacao_local. Terá um formato compacto, `{"4013": -59, "4008": true}`, e um descritivo, com o número, o rótulo, o valor, a unidade e as restantes propriedades de cada dado. Sai o que tiver o canal na `.leitura`, com a mesma ofuscação. O valor em JSON é o do `valorParaJson` (a opção pelo texto).
+
+10.5. **Página de configuração** (`CFG_LOCAL`, `CFG_REMOTA`): gerada a partir das tabelas, com os dados agrupados pelo `.grupo`. Um campo é editável se o mesmo canal estiver na `.escrita`. As restrições verificam-se na página, para dar logo o aviso, e outra vez no ESP32, que é a verificação que conta.
+
+10.6. **Ecrã** (`ECRA`): os ecrãs de cada mundo são definidos no código. O ecrã lê os estados por leitura parcial ou por número, formata pelas propriedades da linha, e só mostra dados com `ECRA` na `.leitura`.
+
+## 11. Percurso de uma escrita
+
+11.1. Uma escrita chega sempre como um **lote** de pares dado → valor, no máximo 8 de cada vez, seja qual for o canal (`escrita.h`).
+
+11.2. Para cada par:
+- 11.2.1. procura-se o dado, pelo número (`4009`) ou pela tarefa e pelo nome (`rede` e `nomeDaRede`). O nome só é único dentro da tarefa, por isso com o nome a tarefa é obrigatória;
+- 11.2.2. confere-se que o canal de origem está na `.escrita`;
+- 11.2.3. lê-se o valor e valida-se contra o tipo e a `.restricao`.
+
+11.3. **Se qualquer par falhar, o lote inteiro é rejeitado**, e a resposta diz qual foi o dado e porquê. Nada é aplicado.
+
+11.4. **Dados com `.ficheiro`**: gravam-se todos no ficheiro, ou nenhum, e o produto reinicia passado o prazo de cortesia (1,5 s), para quem pediu ter tempo de responder. No arranque seguinte, cada dona recebe os valores gravados.
+
+11.5. **Dados sem `.ficheiro`**: o valor seria entregue à tarefa dona, que o aplicaria debaixo da sua tranca. Ainda não existe (ponto 18).
+
+11.6. Na consola: `configurar rede nomeDaRede="A Minha Casa" passwordDaRede=xyz`, ou `configurar 4009=Casa`. Um valor com espaços vai entre aspas. Um número aceita as casas decimais da linha (`23.5` num dado com 1 casa é 235).
+
+## 12. Persistência e configuração
+
+12.1. **A configuracao é a persistência dos parâmetros.** Não tem parâmetros seus: cada parâmetro é um dado da tarefa dona. É ela quem lê e grava o `configuracao.json` e quem executa as reposições.
+
+12.2. **O armazenamento é o dono da flash**: monta o LittleFS, formata, e lê e grava os ficheiros. A configuracao usa as funções de ficheiro dele.
+
+12.3. **No ficheiro, a chave é o número**: `{"4009": "Lote10", "4026": "pela_sta"}`. Mudar o nome ou o rótulo de um dado não estraga o que está gravado.
+
+12.4. **O ficheiro guarda só o que foi gravado.** Os valores de fábrica são o valor inicial de cada linha, em código. Um dado que nunca se gravou não está no ficheiro. Uma chave que nenhuma tabela conhece fica como está.
+
+12.5. **No arranque**:
+- 12.5.1. a configuracao espera pela montagem da flash (no máximo 5 s), executa a reposição marcada e lê o ficheiro para memória;
+- 12.5.2. cada dona, **na sua própria tarefa**, chama `configuracaoCarregar(REGISTO_DA_TAREFA, &estadoDeTrabalho)`. A função espera que o ficheiro esteja lido e escreve no estado de trabalho os valores gravados dos dados da tarefa. Quem escreve é a dona; a configuracao só empresta o código;
+- 12.5.3. um valor gravado que a restrição recuse fica com o valor inicial, e diz-se no log em todos os arranques;
+- 12.5.4. depois disso a dona completa os derivados (por exemplo, o nome do AP a partir do MAC) e começa a trabalhar. Uma dona não usa parâmetros antes de os ter carregado.
+
+12.6. **Reposição**: a marca vive em memória RTC, que sobrevive a um reinício por software. A reposição executa-se no arranque seguinte.
+
+| Âmbito | O que repõe |
+|---|---|
+| `REPOR_REDE` | as chaves dos dados com `.ambito = REPOR_REDE` saem do ficheiro quando a dona os vem carregar |
+| `REPOR_CONFIGURACAO` | o ficheiro apaga-se |
+| `REPOR_TUDO` | a flash é formatada pelo armazenamento, antes de montar |
+
+12.7. A reposição pede-se pela consola (`repor ambito=rede|configuracao|total`) ou pelo botão (3 s, 10 s e 20 s premido, com confirmação para o total). O pino do botão ainda não está definido (ponto 18).
+
+## 13. Contratos com implementação mínima
+
+13.1. **logs** (`logs.h`): `registarLog`, `logsRegistarTradutor`, `logsPercorrer` e `logsFormatarMensagem`. Hoje as entradas guardam-se num anel de 128 em RAM, com as repetições seguidas fundidas, e só se veem pelo comando `logs`. Falta: os ficheiros, as sessões e a hora legal.
+
+13.2. **armazenamento** (`armazenamento.h`): `armazenamentoMontagem`, ler, gravar (atómico, por temporário e troca) e apagar ficheiros. Hoje monta no `setup()`, e formata quando a reposição o pede ou quando a flash não monta (primeiro arranque). Falta: os ficheiros de dados, a fila de gravação e as quarentenas.
+
+13.3. **reiniciar** (`reiniciar.h`): `pedirReinicio(motivo)` e `reiniciarNomeDoMotivo`. Hoje regista o pedido e reinicia passado o prazo de cortesia. Falta: a marca na RTC, a vida do arranque anterior e a saúde do produto.
+
+13.4. A consola e a configuracao ainda não têm dados próprios (por exemplo, a flash montada, ou os comandos atendidos). Ganham-nos quando se trabalhar nelas como tarefas.
+
+## 14. A consola
+
+14.1. Comandos: `ajuda`, `estados`, `configurar`, `repor`, `reiniciar autorizado=1`, `logs` e `versao`.
+
+14.2. `logs` mostra do mais recente para trás: `logs quantos=50`, `logs desde=100 quantos=200`, `logs nivel=aviso`. No máximo 300 por pedido.
+
+14.3. Os comandos `configurar` e `repor` só existem com `FIRMWARE_EM_DESENVOLVIMENTO`. A escrita de cada dado continua a depender de `SERIE` estar na `.escrita` dele.
+
+## 15. Os dados comuns a todas as tarefas
+
+15.1. Todas as tarefas têm, no fim da sua lista e no grupo `tarefa`, os mesmos quatro dados, com os mesmos nomes. Assim, `estados <tarefa>` diz sempre se a tarefa está viva e bem dimensionada.
+
+| N.º | Nome | Tipo | Valor | Mostra-se |
+|---|---|---|---|---|
+| 15.1.1 | `pilhaMinimaLivre` | `uint32_t` | a marca de água da pilha, `pilhaMinimaLivreDestaTarefa()`, em cada publicação | em bytes |
+| 15.1.2 | `pilha` | `uint32_t` | a pilha total, a constante `PILHA_DA_<TAREFA>` do vocabulário, como valor inicial | em bytes, para comparar com a livre |
+| 15.1.3 | `cadenciaEmMs` | `int64_t` | a espera da passagem atual; numa tarefa que dorme à espera de um evento, a espera máxima | em ms |
+| 15.1.4 | `atualizadoEmMs` | `int64_t` | o `agoraEmMs()` da última atualização do estado, com `.instante` a apontar para ele próprio | pela idade |
+
+15.2. Um dado só tem `.instante` quando o valor tem um instante próprio, diferente da atualização do estado. Os valores que a tarefa lê de novo em cada passagem têm todos a idade da atualização, e essa já se vê no `atualizadoEmMs`: repeti-la em cada linha não diz nada. O caso típico é o do codec_mundo, em que cada leitura do contador tem o instante em que a Base a fez, que pode ser bem mais antigo do que a atualização.
+
+15.3. A idade lê-se pela cadência: uma idade muito maior do que a cadência diz que a tarefa encravou.
+
+15.4. Uma tarefa que publica quando alguma coisa muda, e não em todas as passagens, publica também quando a cadência muda.
+
+## 16. Revisão dos dados de uma tarefa nova
+
+16.1. Os dados de uma tarefa do projeto antigo **não passam tal como estão**. Antes de escrever a lista, cada campo do estado antigo e cada campo que a função de mostrar antiga escrevia passa por estas perguntas:
+
+| N.º | Pergunta | Se a resposta for sim |
+|---|---|---|
+| 16.1.1 | Repete outro dado, ou deduz-se dele sem conta nenhuma? | sai, a não ser que diga alguma coisa por si (ponto 6.6.5) |
+| 16.1.2 | Só existe para mostrar (um texto já formatado, uma duração já escrita)? | sai; formata-se pelas propriedades |
+| 16.1.3 | Muda de significado conforme outro dado? | parte-se em dois, um por significado |
+| 16.1.4 | Usa o zero, um texto vazio, um "por saber" ou outro valor especial para dizer "sem valor", ou um booleano à parte para o dizer? | passa a ficar sem valor (ponto 6.6), e o booleano sai |
+| 16.1.5 | É um "segundos até" calculado ao publicar? | passa a instante, com `.mostrarFalta` |
+| 16.1.6 | É um instante mostrado como número cru? | mostra-se pela idade |
+| 16.1.7 | É uma constante do código? | só fica se servir para comparar com um dado (como a `pilha`) |
+| 16.1.8 | O nome não se percebe sem ler o código? | muda de nome (por exemplo, "referência" passou a "ponto bom") |
+| 16.1.9 | Ninguém o usa, e não serve para perceber o que a tarefa está a fazer nem para nenhum propósito previsto? | sai |
+
+16.2. A ausência tem uma regra só: sem valor é sem valor (ponto 6.6). Não se usa o zero, o texto vazio nem uma opção "por saber" para a dizer, nem um booleano à parte.
+
+16.3. O que fica de cada campo decide-se na conversa, campo a campo, **antes** de gerar a lista. O que serve um propósito futuro fica, com o propósito escrito no comentário da linha.
+
+16.4. Os dados que se guardam em ficheiro também se reveem: o assunto (o `.grupo`), a restrição, o âmbito da reposição e a ajuda.
+
+## 17. Integrar uma tarefa nova
+
+17.1. **Trazer para a conversa**: este documento; `comum.h` e `vocabulario.h`; os `.h` das tarefas que ela lê ou chama; o `mostrador.ino` e o `dados.h`; o `.ino` antigo da tarefa, só como fonte. Se ela substituir uma implementação mínima, trazer também esse `.h`.
+
+17.2. **No `vocabulario.h`**: o bloco (`BLOCO_DA_<TAREFA>`), a pilha, a prioridade e o núcleo, e os códigos de log com os nomes deles.
+
+17.3. **`<tarefa>_dados.h`**: primeiro a revisão dos dados (ponto 16), decidida na conversa. Depois as `OPCOES_LISTA` e uma linha `DADO` por dado, acabando nos quatro dados comuns (ponto 15). Por cada dado:
+- 17.3.1. o que se faz com ele: o grupo (o assunto), a leitura, a escrita, o ofuscar e o ficheiro;
+- 17.3.2. o valor inicial, ou `SEM_VALOR` se arranca sem valor; quando fica sem valor, di-lo a tarefa no código (ponto 6.6);
+- 17.3.3. se o valor tem um instante próprio: `.instante` e `.mostrarIdade` (ponto 15.2); se é uma coisa marcada para depois: um instante com `.mostrarFalta`;
+- 17.3.4. se é parâmetro: `.ficheiro`, `.restricao`, `.ambito` e `.ajuda`.
+
+17.4. **`<tarefa>.h`**: o contrato (ponto 5.6). Os enums e estruturas que as outras tarefas usam vêm para aqui.
+
+17.5. **`<tarefa>.cpp`**:
+- 17.5.1. inclui o `gerar_tabela.h` (ponto 5.7), e com ele ficam o `estadoDaTarefa` e o `REGISTO_DA_TAREFA`;
+- 17.5.2. no `<tarefa>Iniciar()`: `estadoDaTarefa.iniciar()`, `REGISTO_DA_TAREFA.aplicarIniciais(&trabalho)`, `registoRegistar(REGISTO_DA_TAREFA)`, os tradutores dos logs, e por fim a criação da tarefa;
+- 17.5.3. na tarefa: `configuracaoCarregar(...)` se tiver parâmetros, os derivados, e o ciclo, que atualiza o estado de trabalho — incluindo os quatro dados comuns — e publica com `estadoDaTarefa.publicar`.
+
+17.6. **`dados.h`**: mais um `#include` da lista nova.
+
+17.7. **`mostrador.ino`**: mais uma linha na tabela, com o `<tarefa>Iniciar`, e o `#include` do `.h`.
+
+17.8. **Se a tarefa substituir uma implementação mínima** (logs, armazenamento, reiniciar): o `.h` mantém o que já declara, e acrescenta o que for preciso. O `.cpp` mínimo é substituído.
+
+17.9. **Validar**:
+- 17.9.1. a compilação;
+- 17.9.2. `estados <tarefa>` na consola;
+- 17.9.3. gravar e reler um parâmetro, com o reinício;
+- 17.9.4. a reposição que se aplique;
+- 17.9.5. os dados ofuscados;
+- 17.9.6. `logs`.
+
+## 18. Pendências
+
+18.1. Marcadas no código com `>>> AQUI`:
+
+| N.º | Onde | O quê |
+|---|---|---|
+| 18.1.1 | `rede.cpp`, `redeRepetirDescobertaSeAImagemEnvelheceu` | quando a base entrar: voltar a procurar a Base com cinco falhas seguidas no estado da base |
+| 18.1.2 | `rede.cpp`, `redeConfirmarQueEBase` | confirmar a identidade da Base quando ela tiver a rota de identidade |
+| 18.1.3 | `rede.cpp`, a sonda | o código de emparelhamento entre o Mostrador e a sua Base |
+| 18.1.4 | `rede_dados.h`, `passwordDoAp` | a password do AP aleatória, gerada no fabrico, antes de haver produto em clientes |
+| 18.1.5 | `escrita.cpp`, `escritaAplicar` | a escrita de um dado sem ficheiro, entregue à tarefa dona por uma fila no registo |
+| 18.1.6 | `consola.cpp` e `logs.cpp` | a hora ISO dos instantes e a hora legal dos logs, quando o relogio entrar |
+| 18.1.7 | `configuracao.cpp` | o pino do botão, e o ecrã a dizer o que acontece se se largar o botão agora |
+
+18.2. Por decidir ou por fazer, sem marcador no código:
+- 18.2.1. o publicador JSON da API, compacto e descritivo, e os nomes dos parâmetros do pedido; entra com a ligacao_local;
+- 18.2.2. os dados compostos, e como se numeram os campos de uma estrutura usada mais do que uma vez (por exemplo, o balde de hoje e o do mês); decide-se quando se migrar a agregacao_energia;
+- 18.2.3. a configuração dos ecrãs ativos e da sua ordem, como lista de números guardada em ficheiro; trata-se quando se migrar o ecrã;
+- 18.2.4. as rotas binárias (descarregar, ler, ficheiro), que servem bytes de ficheiros e não dados: não passam pelas tabelas, e entram com a ligacao_local.

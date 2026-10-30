@@ -1,0 +1,118 @@
+// ============================================================================
+//  escrita.cpp — O percurso de uma escrita
+// ============================================================================
+
+#include "escrita.h"
+#include "registo.h"
+#include "valores.h"
+#include "configuracao.h"
+#include "reiniciar.h"
+
+#include <string.h>
+#include <stdlib.h>
+
+void escritaComecar(LoteDeEscrita& lote) { lote.numero = 0; }
+
+static bool escritaSoAlgarismos(const char* texto) {
+  if (texto == nullptr || texto[0] == '\0') return false;
+  for (size_t i = 0; texto[i] != '\0'; i++) {
+    if (texto[i] < '0' || texto[i] > '9') return false;
+  }
+  return true;
+}
+
+bool escritaAcrescentar(LoteDeEscrita& lote, uint8_t canal, const char* tarefa,
+                        const char* chave, const char* texto, char* erro, size_t tamanhoDoErro) {
+  // --- 1. o dado ---
+  const RegistoDeTarefa* dona  = nullptr;
+  const LinhaDado*       linha = nullptr;
+
+  if (escritaSoAlgarismos(chave)) {
+    const unsigned long numero = strtoul(chave, nullptr, 10);
+    if (numero <= 0xFFFF) {
+      dona = registoPorNumero((uint16_t)numero);
+      if (dona != nullptr) linha = registoLinhaPorNumero(*dona, (uint16_t)numero);
+    }
+    if (linha != nullptr && tarefa != nullptr && strcmp(tarefa, dona->nome) != 0) {
+      snprintf(erro, tamanhoDoErro, "%s não é da tarefa %s, é da %s", chave, tarefa, dona->nome);
+      return false;
+    }
+  } else {
+    if (tarefa == nullptr) {
+      snprintf(erro, tamanhoDoErro, "%s: pelo nome, diga a tarefa (ou use o número)", chave);
+      return false;
+    }
+    dona = registoPorNome(tarefa);
+    if (dona == nullptr) {
+      snprintf(erro, tamanhoDoErro, "tarefa desconhecida: %s", tarefa);
+      return false;
+    }
+    linha = registoLinhaPorNome(*dona, chave);
+  }
+
+  if (linha == nullptr) {
+    snprintf(erro, tamanhoDoErro, "dado desconhecido: %s", chave);
+    return false;
+  }
+
+  // --- 2. o canal ---
+  //  A propriedade de escrita manda sempre: nenhum canal altera um dado fora
+  //  do que ela permite.
+  if ((linha->p.escrita & canal) == 0) {
+    snprintf(erro, tamanhoDoErro, "%s não se pode alterar por aqui", linha->nome);
+    return false;
+  }
+
+  // --- 3. o valor ---
+  ItemDeEscrita* item = nullptr;
+  for (uint8_t i = 0; i < lote.numero; i++) {
+    if (lote.itens[i].linha == linha) item = &lote.itens[i];
+  }
+  if (item == nullptr) {
+    if (lote.numero >= NUMERO_MAXIMO_DE_ITENS_POR_LOTE) {
+      snprintf(erro, tamanhoDoErro, "no máximo %u dados de cada vez",
+               (unsigned)NUMERO_MAXIMO_DE_ITENS_POR_LOTE);
+      return false;
+    }
+    item = &lote.itens[lote.numero];
+  }
+
+  uint8_t valor[TAMANHO_MAXIMO_DO_VALOR];
+  memset(valor, 0, sizeof(valor));
+  if (!valorDeTexto(*linha, texto, valor, erro, tamanhoDoErro)) return false;
+
+  item->tarefa = dona;
+  item->linha  = linha;
+  memcpy(item->valor, valor, sizeof(valor));
+  if (item == &lote.itens[lote.numero]) lote.numero++;
+  return true;
+}
+
+bool escritaAplicar(const LoteDeEscrita& lote, char* erro, size_t tamanhoDoErro) {
+  if (lote.numero == 0) {
+    snprintf(erro, tamanhoDoErro, "nada para gravar");
+    return false;
+  }
+
+  ValorAGravar aGravar[NUMERO_MAXIMO_DE_ITENS_POR_LOTE];
+  for (uint8_t i = 0; i < lote.numero; i++) {
+    const LinhaDado& linha = *lote.itens[i].linha;
+    //  >>> AQUI: a escrita de um dado sem ficheiro vai direta à tarefa dona, que
+    //      a aplica debaixo da sua tranca. Nenhum dado de hoje é assim; entra
+    //      com a primeira tarefa que precisar, como uma fila no registo. <<<
+    if (linha.p.ficheiro != FICHEIRO_CONFIGURACAO) {
+      snprintf(erro, tamanhoDoErro, "%s não se guarda, e a escrita direta ainda não existe",
+               linha.nome);
+      return false;
+    }
+    aGravar[i].linha = &linha;
+    aGravar[i].valor = lote.itens[i].valor;
+  }
+
+  if (!configuracaoGravar(aGravar, lote.numero, erro, tamanhoDoErro)) return false;
+
+  //  Devolve de imediato: o reinício acontece passado o prazo de cortesia, e
+  //  quem pediu tem tempo de responder.
+  pedirReinicio(REINICIO_POR_CONFIGURACAO);
+  return true;
+}

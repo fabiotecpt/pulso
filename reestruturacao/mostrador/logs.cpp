@@ -1,0 +1,146 @@
+// ============================================================================
+//  logs.cpp — Os logs, na forma mínima que cumpre o contrato
+//
+//  Hoje as entradas guardam-se num anel em RAM, com as repetições seguidas
+//  fundidas, e só se veem quando alguém as pede. Não vão para a flash, e por
+//  isso perdem-se num reinício. Quando a tarefa logs entrar no projeto — os
+//  ficheiros numerados, as sessões, a hora legal — é este ficheiro que é
+//  substituído. O logs.h fica.
+// ============================================================================
+
+#include "logs.h"
+#include "valores.h"
+
+#include <string.h>
+
+//  Quantas entradas o anel guarda. As mais antigas saem para dar lugar às
+//  novas.
+static const uint16_t LOGS_TAMANHO_DO_ANEL = 128;
+
+static TradutorDeValorDeLog logsTradutores[LIMITE_DOS_CODIGOS_DE_LOG];
+
+static MensagemDeLog     logsAnel[LOGS_TAMANHO_DO_ANEL];
+//  Quantas entradas já se escreveram desde o arranque, fundidas contadas como
+//  uma. A mais recente está em (escritas - 1) % tamanho.
+static uint32_t          logsEscritas = 0;
+static SemaphoreHandle_t logsTranca   = nullptr;
+
+static const char* logsNomeDoNivel(NivelDeLog nivel) {
+  switch (nivel) {
+    case LOG_DETALHE: return "detalhe";
+    case LOG_NOTA:    return "nota";
+    case LOG_AVISO:   return "aviso";
+    case LOG_FALHA:   return "falha";
+    case LOG_EVENTO:  return "evento";
+  }
+  return "?";
+}
+
+static const char* logsNomeDoCodigo(uint16_t codigo) {
+  for (uint8_t i = 0; i < NUMERO_DE_NOMES_DE_CODIGOS_DE_LOG; i++) {
+    if (NOMES_DOS_CODIGOS_DE_LOG[i].codigo == codigo) return NOMES_DOS_CODIGOS_DE_LOG[i].nome;
+  }
+  return "";
+}
+
+void logsIniciar() {
+  if (logsTranca == nullptr) logsTranca = xSemaphoreCreateMutex();
+}
+
+bool logsRegistarTradutor(uint16_t codigo, TradutorDeValorDeLog tradutor) {
+  if (codigo >= LIMITE_DOS_CODIGOS_DE_LOG || tradutor == nullptr) return false;
+  if (logsTradutores[codigo] != nullptr) return false;
+  logsTradutores[codigo] = tradutor;
+  return true;
+}
+
+void registarLog(NivelDeLog nivel, uint16_t codigo, int32_t valor) {
+  if (logsTranca == nullptr) return;
+  xSemaphoreTake(logsTranca, portMAX_DELAY);
+
+  const int64_t agora = agoraEmMs();
+
+  //  A mesma entrada outra vez, logo a seguir, funde-se: a linha diz quantas
+  //  vezes foi, e quando foi a última.
+  if (logsEscritas > 0) {
+    MensagemDeLog& ultima = logsAnel[(logsEscritas - 1) % LOGS_TAMANHO_DO_ANEL];
+    if (ultima.codigo == codigo && ultima.valor == valor && ultima.nivel == nivel &&
+        ultima.repeticoes < 0xFFFF) {
+      ultima.repeticoes++;
+      ultima.millisDoEvento = agora;
+      xSemaphoreGive(logsTranca);
+      return;
+    }
+  }
+
+  MensagemDeLog& nova = logsAnel[logsEscritas % LOGS_TAMANHO_DO_ANEL];
+  nova.millisDoEvento = agora;
+  nova.utcDoEvento    = 0;
+  nova.valor          = valor;
+  nova.sessao         = 0;
+  nova.codigo         = codigo;
+  nova.repeticoes     = 0;
+  nova.nivel          = nivel;
+  logsEscritas++;
+
+  xSemaphoreGive(logsTranca);
+}
+
+void logsPercorrer(uint16_t desde, uint16_t quantos, bool /*soAtual*/, VisitanteDeLog visitante,
+                   void* contexto) {
+  //  O anel só tem o arranque atual, portanto o soAtual não muda nada.
+  if (logsTranca == nullptr || visitante == nullptr) return;
+
+  //  A posição de cada entrada conta-se pelo número dela desde o arranque, e
+  //  não pela casa no anel: uma entrada nova a meio do percurso não baralha
+  //  as que faltam, e uma que entretanto foi escrita por cima acaba o
+  //  percurso em vez de sair trocada.
+  xSemaphoreTake(logsTranca, portMAX_DELAY);
+  const uint32_t escritasNoInicio = logsEscritas;
+  xSemaphoreGive(logsTranca);
+
+  for (uint32_t k = desde; k < (uint32_t)desde + quantos; k++) {
+    if (k >= escritasNoInicio || k >= LOGS_TAMANHO_DO_ANEL) return;
+    const uint32_t numero = escritasNoInicio - 1 - k;
+
+    MensagemDeLog copia;
+    bool          valida = false;
+    xSemaphoreTake(logsTranca, portMAX_DELAY);
+    if (logsEscritas - numero <= LOGS_TAMANHO_DO_ANEL) {
+      copia  = logsAnel[numero % LOGS_TAMANHO_DO_ANEL];
+      valida = true;
+    }
+    xSemaphoreGive(logsTranca);
+
+    //  O visitante corre fora da tranca: pode demorar, e quem regista não
+    //  pode ficar à espera dele.
+    if (!valida || !visitante(contexto, copia)) return;
+  }
+}
+
+void logsFormatarMensagem(const MensagemDeLog& mensagem, char* tempos, size_t tamanhoDosTempos,
+                          char* texto, size_t tamanhoDoTexto) {
+  //  >>> AQUI: a hora legal do evento entra à frente da duração quando a
+  //      tarefa relogio entrar no projeto. <<<
+  if (tempos != nullptr && tamanhoDosTempos > 0) {
+    char duracao[LARGURA_DA_DURACAO];
+    formatarDuracao(mensagem.millisDoEvento, duracao, sizeof(duracao));
+    snprintf(tempos, tamanhoDosTempos, "[%s]", duracao);
+  }
+
+  if (texto == nullptr || tamanhoDoTexto == 0) return;
+
+  char traducao[96] = "";
+  if (mensagem.codigo < LIMITE_DOS_CODIGOS_DE_LOG && logsTradutores[mensagem.codigo] != nullptr) {
+    logsTradutores[mensagem.codigo](mensagem.valor, traducao, sizeof(traducao));
+  }
+
+  char repeticoes[16] = "";
+  if (mensagem.repeticoes > 0) {
+    snprintf(repeticoes, sizeof(repeticoes), " (×%u)", (unsigned)mensagem.repeticoes + 1u);
+  }
+
+  snprintf(texto, tamanhoDoTexto, "%-7s %3u %s: %ld%s%s%s", logsNomeDoNivel(mensagem.nivel),
+           (unsigned)mensagem.codigo, logsNomeDoCodigo(mensagem.codigo), (long)mensagem.valor,
+           traducao[0] != '\0' ? " — " : "", traducao, repeticoes);
+}

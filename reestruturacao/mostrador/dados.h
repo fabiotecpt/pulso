@@ -1,0 +1,13 @@
+// ============================================================================
+//  dados.h — Todas as listas de dados, num sítio só
+//
+//  Só um #include por lista. Serve o verificacao.cpp, e é por aqui que se vêem
+//  todas as listas do projeto.
+//
+//  NÃO LEVA #pragma once: quem o inclui define antes a macro DADO e a macro
+//  OPCOES_LISTA, como para qualquer lista.
+//
+//  Uma tarefa nova acrescenta aqui a sua lista.
+// ============================================================================
+
+#include "rede_dados.h"
