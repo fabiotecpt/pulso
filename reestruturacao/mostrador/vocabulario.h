@@ -62,6 +62,11 @@ static const uint32_t PILHA_DO_CODEC_MUNDO         = 8192;
 static const uint8_t  PRIORIDADE_DO_CODEC_MUNDO    = 3;
 static const uint8_t  NUCLEO_DO_CODEC_MUNDO        = 1;
 
+//  Só contas de calendário e uma leitura parcial por segundo.
+static const uint32_t PILHA_DO_RELOGIO             = 4096;
+static const uint8_t  PRIORIDADE_DO_RELOGIO        = 2;
+static const uint8_t  NUCLEO_DO_RELOGIO            = 1;
+
 // ============================================================================
 //  Blocos de números dos dados
 // ============================================================================
@@ -70,13 +75,14 @@ static const uint8_t  NUCLEO_DO_CODEC_MUNDO        = 1;
 //
 //  O codec_mundo tem os blocos 0 a 2: as primárias no 0, com o número igual ao
 //  registo do contador; as derivadas no 1; os dados da tarefa no 2. Cada outra
-//  tarefa tem um bloco, pela ordem em que entrou: o 3000 fica para a próxima,
-//  e depois dele seguem-se os do 10000 para cima. A lista é a das constantes
-//  abaixo.
+//  tarefa tem um bloco, pela ordem em que entrou: depois do 9000 seguem-se os
+//  do 10000 para cima. A lista é a das constantes abaixo.
 static const uint16_t TAMANHO_DO_BLOCO = 1000;
 
 static const uint16_t BLOCO_DO_CODEC_MUNDO   = 0;
 static const uint8_t  BLOCOS_DO_CODEC_MUNDO  = 3;
+
+static const uint16_t BLOCO_DO_RELOGIO       = 3000;
 
 static const uint16_t BLOCO_DA_REDE          = 4000;
 static const uint16_t BLOCO_DA_BASE          = 5000;
@@ -197,6 +203,7 @@ enum : uint16_t {
 //  da rede, que é quem a descobre). Os números ficam gravados nos ficheiros
 //  dos logs e, com produto em campo, não se renumeram.
 static const uint16_t LOGS_DO_CODEC_MUNDO   = BLOCO_DO_CODEC_MUNDO / 10;
+static const uint16_t LOGS_DO_RELOGIO       = BLOCO_DO_RELOGIO / 10;
 static const uint16_t LOGS_DA_REDE          = BLOCO_DA_REDE / 10;
 static const uint16_t LOGS_DA_BASE          = BLOCO_DA_BASE / 10;
 static const uint16_t LOGS_DA_CONFIGURACAO  = BLOCO_DA_CONFIGURACAO / 10;
@@ -224,6 +231,20 @@ enum : uint16_t {
   LOG_LISTA_DA_BASE_CHEIA             = LOGS_DO_CODEC_MUNDO + 9,
   LOG_LISTA_DA_BASE_RECUSADA          = LOGS_DO_CODEC_MUNDO + 10,   // valor = código da falha
   LOG_DADOS_DA_BASE_RECUSADOS         = LOGS_DO_CODEC_MUNDO + 11,   // valor = código da falha, ou 200 = aceites de novo
+
+  // --- o relogio ------------------------------------------------------------
+  //  Saem só nas transições. O "corrigida" é uma correção acima da banda
+  //  morta; o "saltou" é acima do salto que reinicia, e vem sempre com o
+  //  pedido de reinício. O "hora legal mudou" é EVENTO: o contador mudou de
+  //  horário, e isso grava-se logo.
+  LOG_HORA_ESTABELECIDA               = LOGS_DO_RELOGIO + 1,   // valor = UTC, lido sem sinal
+  LOG_HORA_CORRIGIDA                  = LOGS_DO_RELOGIO + 2,   // valor = diferença em ms, com sinal
+  LOG_HORA_SALTOU                     = LOGS_DO_RELOGIO + 3,   // valor = salto em ms, com sinal
+  LOG_HORA_CONFIRMADA                 = LOGS_DO_RELOGIO + 4,   // valor = segundos sem confirmação
+  LOG_HORA_SEM_CONFIRMACAO            = LOGS_DO_RELOGIO + 5,
+  LOG_LEITURA_DO_RELOGIO_RECUSADA     = LOGS_DO_RELOGIO + 6,   // valor = motivo × 100000 + cru
+  LOG_VERAO_DIVERGE_DA_REGRA          = LOGS_DO_RELOGIO + 7,   // valor = bit de verão do contador
+  LOG_HORA_LEGAL_MUDOU                = LOGS_DO_RELOGIO + 8,   // valor = desvio novo em minutos
 
   // --- a rede ---------------------------------------------------------------
   //  O "sem credenciais" sai uma vez por arranque: as credenciais só mudam
@@ -315,6 +336,15 @@ static const NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_LISTA_DA_BASE_RECUSADA,    "lista da Base recusada"},
     {LOG_DADOS_DA_BASE_RECUSADOS,   "dados da Base recusados"},
 
+    {LOG_HORA_ESTABELECIDA,         "hora estabelecida"},
+    {LOG_HORA_CORRIGIDA,            "hora corrigida"},
+    {LOG_HORA_SALTOU,               "hora saltou"},
+    {LOG_HORA_CONFIRMADA,           "hora confirmada"},
+    {LOG_HORA_SEM_CONFIRMACAO,      "hora sem confirmação"},
+    {LOG_LEITURA_DO_RELOGIO_RECUSADA, "leitura do relógio recusada"},
+    {LOG_VERAO_DIVERGE_DA_REGRA,    "verão diverge da regra"},
+    {LOG_HORA_LEGAL_MUDOU,          "hora legal mudou"},
+
     {LOG_REDE_LIGADA,               "rede ligada"},
     {LOG_REDE_CAIU,                 "rede caiu"},
     {LOG_AP_NO_AR,                  "AP no ar"},
@@ -367,12 +397,20 @@ static const uint8_t NUMERO_DE_NOMES_DE_CODIGOS_DE_LOG =
 //  passarem a cinco dígitos ao fim de 27 anos ligado.
 static const uint8_t LARGURA_DA_DURACAO = 24;
 
+//  A LARGURA DE UMA HORA LEGAL EM ISO, com o desvio: "2026-10-25T01:30:00+00:00".
+//  É a forma da relogioFormatarIsoLegal, e é por ela que se alinham as colunas
+//  onde uma hora aparece. A UTC, com o "Z", é mais curta.
+static const uint8_t LARGURA_DA_HORA_LEGAL = 25;
+
+//  O buffer de uma hora ISO, com o terminador e folga.
+static const uint8_t TAMANHO_DA_HORA_ISO = 32;
+
 //  OS BUFFERS DE UMA LINHA DE LOG, que quem a pede entrega à
 //  logsFormatarMensagem. A logs escreve neles e quem pede guarda-os; a medida é
 //  uma só, e por isso vive aqui e não em nenhum dos dois.
-//    tempos   "[" + a duração + "]", mais o terminador.
+//    tempos   "[" + a hora legal + "] [" + a duração + "]", mais o terminador.
 //    texto    o nível, o nome, o valor cru, o valor traduzido e as repetições.
-static const uint8_t TAMANHO_DOS_TEMPOS_DO_LOG = LARGURA_DA_DURACAO + 2;
+static const uint8_t TAMANHO_DOS_TEMPOS_DO_LOG = 1 + LARGURA_DA_HORA_LEGAL + 3 + LARGURA_DA_DURACAO + 1;
 static const uint8_t TAMANHO_DO_TEXTO_DO_LOG   = 192;
 
 //  A largura da coluna do nome de um dado na consola. Um nome mais comprido

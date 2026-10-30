@@ -179,7 +179,7 @@ DADO(int32_t, rssi, BLOCO_DA_REDE + 13, 1, SEM_VALOR,
 //  o mesmo nome, e é o BSSID que diz qual delas é.
 DADO(uint8_t, bssid, BLOCO_DA_REDE + 14, 6, SEM_VALOR,
      .rotulo = "BSSID da STA", .leitura = CANAIS_DE_CONSULTA, .grupo = "sta",
-     .hexadecimal = true)
+     .hexadecimal = HEXADECIMAL_SEPARADO)
 
 DADO(uint32_t, tentativasFalhadasSeguidas, BLOCO_DA_REDE + 15, 1, SEM_VALOR,
      .rotulo = "Falhas seguidas", .leitura = CANAIS_DE_CONSULTA, .grupo = "sta")
@@ -210,7 +210,7 @@ DADO(bool, temPontoBom, BLOCO_DA_REDE + 18, 1, SEM_VALOR,
 
 DADO(uint8_t, bssidDoPontoBom, BLOCO_DA_REDE + 19, 6, SEM_VALOR,
      .rotulo = "BSSID do ponto bom", .leitura = CANAIS_DE_CONSULTA, .grupo = "sondagem",
-     .hexadecimal = true)
+     .hexadecimal = HEXADECIMAL_SEPARADO)
 
 DADO(int32_t, rssiDoPontoBom, BLOCO_DA_REDE + 20, 1, SEM_VALOR,
      .rotulo = "Sinal do ponto bom", .unidade = "dBm", .leitura = CANAIS_DE_CONSULTA,

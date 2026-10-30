@@ -715,6 +715,19 @@ enum QuandoMostrar : uint8_t {
   MOSTRAR_SO_SE_EXISTIR = 1
 };
 
+//  Como um inteiro se mostra em hexadecimal. As letras saem sempre em
+//  maiúsculas.
+//    NAO        em decimal, com as casas e a unidade;
+//    SEPARADO   os elementos de uma lista separados por ":" — um BSSID,
+//               AA:BB:CC:DD:EE:FF; só em listas;
+//    JUNTO      "0x" e os elementos colados, do primeiro ao último: um registo
+//               cru, 0x1323, ou os doze bytes do relógio do contador.
+enum FormaHexadecimal : uint8_t {
+  HEXADECIMAL_NAO      = 0,
+  HEXADECIMAL_SEPARADO = 1,
+  HEXADECIMAL_JUNTO    = 2
+};
+
 struct Propriedades {
   //  Nome legível, com acentos. nullptr = o nome.
   const char*       rotulo         = nullptr;
@@ -758,9 +771,8 @@ struct Propriedades {
   //  Texto de ajuda na página.
   const char*       ajuda          = "";
 
-  //  Mostra o inteiro em hexadecimal. Numa lista, os elementos saem
-  //  separados por ":" — é como se escreve um BSSID.
-  bool              hexadecimal    = false;
+  //  Mostra o inteiro em hexadecimal (ver FormaHexadecimal).
+  FormaHexadecimal  hexadecimal    = HEXADECIMAL_NAO;
 
   //  Canais onde o dado aparece OFUSCADO: diz-se se tem valor, e não qual é.
   //  Tem de estar contido na leitura — ofuscar onde o dado nem aparece não
@@ -838,6 +850,7 @@ inline const char* rotuloDaLinha(const LinhaDado& linha) {
 //    12  mostrarFalta num dado que não é int64_t simples
 //    13  um dado guardado em ficheiro sem valor inicial: é o valor de fábrica
 //    14  .instanteProprio e .instante na mesma linha: o instante é um ou outro
+//    15  HEXADECIMAL_SEPARADO num dado de um só elemento: não há o que separar
 static constexpr int32_t TABELA_COERENTE = -1;
 
 constexpr bool instanteSimples(const LinhaDado& l) {
@@ -895,10 +908,13 @@ constexpr int32_t primeiraLinhaDoente(const LinhaDado* tabela, uint16_t numero,
       return e + 7;
     }
     if (l.p.rotulo != nullptr && l.p.rotulo[0] == '\0') return e + 9;
-    if ((l.p.hexadecimal || l.p.decimais != 0) && l.tipo != TIPO_INTEIRO) return e + 10;
+    if ((l.p.hexadecimal != HEXADECIMAL_NAO || l.p.decimais != 0) && l.tipo != TIPO_INTEIRO) {
+      return e + 10;
+    }
     if ((l.p.ofuscar & ~l.p.leitura) != 0) return e + 11;
     if (l.p.mostrarFalta && !instanteSimples(l)) return e + 12;
     if (l.p.ficheiro != FICHEIRO_NENHUM && !l.inicialComValor) return e + 13;
+    if (l.p.hexadecimal == HEXADECIMAL_SEPARADO && l.elementos == 1) return e + 15;
   }
   return TABELA_COERENTE;
 }

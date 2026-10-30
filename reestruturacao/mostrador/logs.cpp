@@ -3,13 +3,15 @@
 //
 //  Hoje as entradas guardam-se num anel em RAM, com as repetições seguidas
 //  fundidas, e só se veem quando alguém as pede. Não vão para a flash, e por
-//  isso perdem-se num reinício. Quando a tarefa logs entrar no projeto — os
-//  ficheiros numerados, as sessões, a hora legal — é este ficheiro que é
-//  substituído. O logs.h fica.
+//  isso perdem-se num reinício. Cada entrada leva o UTC do evento, se já havia
+//  hora, e mostra-se em hora legal. Quando a tarefa logs entrar no projeto —
+//  os ficheiros numerados, as sessões — é este ficheiro que é substituído. O
+//  logs.h fica.
 // ============================================================================
 
 #include "logs.h"
 #include "valores.h"
+#include "relogio.h"
 
 #include <string.h>
 
@@ -75,9 +77,15 @@ bool logsRegistarTradutor(uint16_t codigo, TradutorDeValorDeLog tradutor) {
 
 void registarLog(NivelDeLog nivel, uint16_t codigo, int32_t valor) {
   if (logsTranca == nullptr) return;
-  xSemaphoreTake(logsTranca, portMAX_DELAY);
 
+  //  O UTC carimba-se agora, fora da tranca: a relogio tem a sua. Sem hora
+  //  fica a zero PARA SEMPRE — quando a hora chegar não se volta atrás, porque
+  //  não havia hora.
   const int64_t agora = agoraEmMs();
+  int64_t       utc   = 0;
+  if (!relogioUtcDe(agora, utc) || utc <= 0) utc = 0;
+
+  xSemaphoreTake(logsTranca, portMAX_DELAY);
 
   //  A mesma entrada outra vez, logo a seguir, funde-se: a linha diz quantas
   //  vezes foi, e quando foi a última.
@@ -87,6 +95,7 @@ void registarLog(NivelDeLog nivel, uint16_t codigo, int32_t valor) {
         ultima.repeticoes < 0xFFFF) {
       ultima.repeticoes++;
       ultima.millisDoEvento = agora;
+      ultima.utcDoEvento    = utc;
       xSemaphoreGive(logsTranca);
       return;
     }
@@ -94,7 +103,7 @@ void registarLog(NivelDeLog nivel, uint16_t codigo, int32_t valor) {
 
   MensagemDeLog& nova = logsAnel[logsEscritas % LOGS_TAMANHO_DO_ANEL];
   nova.millisDoEvento = agora;
-  nova.utcDoEvento    = 0;
+  nova.utcDoEvento    = utc;
   nova.valor          = valor;
   nova.sessao         = 0;
   nova.codigo         = codigo;
@@ -139,12 +148,19 @@ void logsPercorrer(uint16_t desde, uint16_t quantos, bool /*soAtual*/, Visitante
 
 void logsFormatarMensagem(const MensagemDeLog& mensagem, char* tempos, size_t tamanhoDosTempos,
                           char* texto, size_t tamanhoDoTexto) {
-  //  >>> AQUI: a hora legal do evento entra à frente da duração quando a
-  //      tarefa relogio entrar no projeto. <<<
+  //  A hora legal do evento, com o desvio; sem região, a UTC com o "Z", e sem
+  //  hora, em branco. Completa-se com espaços até LARGURA_DA_HORA_LEGAL, para
+  //  as colunas ficarem alinhadas. Não leva milissegundos: o UTC é em segundos,
+  //  e os milissegundos verdadeiros estão na duração.
   if (tempos != nullptr && tamanhoDosTempos > 0) {
+    char hora[TAMANHO_DA_HORA_ISO] = "";
+    if (mensagem.utcDoEvento != 0 &&
+        !relogioFormatarIsoLegal(mensagem.utcDoEvento, hora, sizeof(hora))) {
+      relogioFormatarIsoUtc(mensagem.utcDoEvento, hora, sizeof(hora));
+    }
     char duracao[LARGURA_DA_DURACAO];
     formatarDuracao(mensagem.millisDoEvento, duracao, sizeof(duracao));
-    snprintf(tempos, tamanhoDosTempos, "[%s]", duracao);
+    snprintf(tempos, tamanhoDosTempos, "[%-*s] [%s]", (int)LARGURA_DA_HORA_LEGAL, hora, duracao);
   }
 
   if (texto == nullptr || tamanhoDoTexto == 0) return;

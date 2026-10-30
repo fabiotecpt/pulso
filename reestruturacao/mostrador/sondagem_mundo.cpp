@@ -44,6 +44,7 @@
 #include "configuracao.h"
 #include "reiniciar.h"
 #include "logs.h"
+#include "relogio.h"
 
 #define LISTA_DADOS     "sondagem_mundo_dados.h"
 #define ESTADO          EstadoSondagemMundo
@@ -152,8 +153,10 @@ static int64_t sondagemEsperaAtual       = SONDAGEM_ESPERA_INICIAL_MS;
 static bool    sondagemJaAvisouQueFalhou = false;
 static bool    sondagemBaseEstavaAlcancavel = false;
 
-//  Zero = sem revisão marcada.
-static int64_t sondagemProximaRevisao = 0;
+//  Zero = sem revisão marcada. Presa à hora quando foi marcada pela hora
+//  legal; solta, quando foi de 24 em 24 horas por não haver hora.
+static int64_t sondagemProximaRevisao     = 0;
+static bool    sondagemRevisaoPresaAHora  = false;
 
 static bool    sondagemReinicioPedido            = false;
 static int64_t sondagemProximoPedidoDeReinicioEm = 0;
@@ -550,12 +553,48 @@ static uint16_t sondagemPrimeiroRegistoEmFalta() {
   return 0;
 }
 
-//  >>> AQUI: quando o relogio entrar, a revisão prende-se à horaDaRevisao e
-//      ao SONDAGEM_MINUTO_DA_REVISAO, em hora legal: a próxima é a primeira dessas horas
-//      depois de agora. Sem hora fidedigna continua a ser de 24 em 24 horas,
-//      e assim que a hora aparecer a agenda prende-se à hora certa. <<<
+//  O UTC da próxima revisão: a primeira horaDaRevisao:SONDAGEM_MINUTO_DA_REVISAO
+//  em hora legal depois do utc dado. Os desvios das três regiões são horas
+//  inteiras, e por isso o minuto legal é o minuto UTC: basta ir ao próximo
+//  minuto certo e andar de hora em hora até a hora legal bater. Numa mudança
+//  de hora o dia tem 23 ou 25 horas, e 26 passos chegam sempre.
+static bool sondagemUtcDaProximaRevisao(int64_t utc, int64_t& alvo) {
+  const int64_t minutoAlvo = (int64_t)SONDAGEM_MINUTO_DA_REVISAO * 60LL;
+  int64_t       candidato  = utc + 1;
+  int64_t       dentro     = candidato % 3600LL;
+  if (dentro < 0) dentro += 3600LL;
+  candidato += ((minutoAlvo - dentro) % 3600LL + 3600LL) % 3600LL;
+
+  for (uint8_t passo = 0; passo < 26; passo++, candidato += 3600LL) {
+    HoraLegal legal = {};
+    if (!relogioParaHoraLegal(candidato, legal)) return false;
+    if (legal.hora == sondagemTrabalho.horaDaRevisao.valor) {
+      alvo = candidato;
+      return true;
+    }
+  }
+  return false;
+}
+
+//  A próxima revisão. Com hora, à horaDaRevisao em hora legal, ao minuto
+//  SONDAGEM_MINUTO_DA_REVISAO; sem hora fidedigna, daqui a 24 horas, e assim
+//  que a hora aparecer a agenda prende-se à hora certa (no ciclo da tarefa).
 static void sondagemAgendarRevisao() {
-  sondagemProximaRevisao = agoraEmMs() + SONDAGEM_REVISAO_SEM_HORA_MS;
+  const int64_t agora = agoraEmMs();
+  int64_t       utc   = 0;
+  int64_t       alvo  = 0;
+  if (relogioUtcDe(agora, utc) && sondagemUtcDaProximaRevisao(utc, alvo)) {
+    sondagemProximaRevisao    = agora + (alvo - utc) * 1000LL;
+    sondagemRevisaoPresaAHora = true;
+    return;
+  }
+  sondagemProximaRevisao    = agora + SONDAGEM_REVISAO_SEM_HORA_MS;
+  sondagemRevisaoPresaAHora = false;
+}
+
+static bool sondagemHaHora() {
+  int64_t utc = 0;
+  return relogioAgora(utc);
 }
 
 static void sondagemPedirReinicio() {
@@ -657,6 +696,10 @@ static void sondagemTarefa(void* /*parametro*/) {
       }
     } else {
       d.situacao.definir(MUNDO_APURADO);
+      //  Marcada sem hora, e a hora chegou: prende-se à hora certa.
+      if (sondagemProximaRevisao != 0 && !sondagemRevisaoPresaAHora && sondagemHaHora()) {
+        sondagemAgendarRevisao();
+      }
       if (sondagemProximaRevisao != 0 && agoraEmMs() >= sondagemProximaRevisao) {
         sondagemAbrirPassagem(true);
       }

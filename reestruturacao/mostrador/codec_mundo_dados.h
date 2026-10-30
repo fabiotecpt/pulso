@@ -74,7 +74,7 @@ OPCOES_LISTA(CanalDosDados,
 //  valida a trama e não julga os campos; parti-los e julgá-los é do relogio.
 DADO(uint8_t, relogio, REGISTO_RELOGIO, 12, SEM_VALOR,
      .rotulo = "Relógio do contador (cru)", .leitura = CANAIS_DE_CONSULTA, .grupo = "relogio",
-     .mostrarIdade = true, .hexadecimal = true, .instanteProprio = true)
+     .mostrarIdade = true, .hexadecimal = HEXADECIMAL_JUNTO, .instanteProprio = true)
 
 //  O primeiro byte do registo; o segundo vem a zero.
 DADO(PeriodoDoContador, periodoDoContador, REGISTO_PERIODO_DO_CONTADOR, 1, SEM_VALOR,
@@ -198,23 +198,23 @@ DADO(uint32_t, potenciaExportada, REGISTO_POTENCIA_ATIVA_EXPORTADA, 1, SEM_VALOR
 
 DADO(uint16_t, fatorDePotencia, REGISTO_FATOR_DE_POTENCIA, 1, SEM_VALOR,
      .rotulo = "Fator de potência", .decimais = 3, .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "fator de potencia e frequencia", .mostrarIdade = true, .instanteProprio = true)
+     .grupo = "fator de potencia", .mostrarIdade = true, .instanteProprio = true)
 
 DADO(uint16_t, fatorDePotenciaL1, REGISTO_FATOR_DE_POTENCIA_L1, 1, SEM_VALOR,
      .rotulo = "Fator de potência (L1)", .decimais = 3, .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "fator de potencia e frequencia", .mostrarIdade = true, .instanteProprio = true)
+     .grupo = "fator de potencia", .mostrarIdade = true, .instanteProprio = true)
 
 DADO(uint16_t, fatorDePotenciaL2, REGISTO_FATOR_DE_POTENCIA_L2, 1, SEM_VALOR,
      .rotulo = "Fator de potência (L2)", .decimais = 3, .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "fator de potencia e frequencia", .mostrarIdade = true, .instanteProprio = true)
+     .grupo = "fator de potencia", .mostrarIdade = true, .instanteProprio = true)
 
 DADO(uint16_t, fatorDePotenciaL3, REGISTO_FATOR_DE_POTENCIA_L3, 1, SEM_VALOR,
      .rotulo = "Fator de potência (L3)", .decimais = 3, .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "fator de potencia e frequencia", .mostrarIdade = true, .instanteProprio = true)
+     .grupo = "fator de potencia", .mostrarIdade = true, .instanteProprio = true)
 
 DADO(uint16_t, frequencia, REGISTO_FREQUENCIA, 1, SEM_VALOR,
      .rotulo = "Frequência", .unidade = "Hz", .decimais = 1, .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "fator de potencia e frequencia", .mostrarIdade = true, .instanteProprio = true)
+     .grupo = "frequencia", .mostrarIdade = true, .instanteProprio = true)
 
 // --- potência aparente, em VA: as parcelas das junções; só na V1 ------------
 

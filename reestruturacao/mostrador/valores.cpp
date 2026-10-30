@@ -292,7 +292,7 @@ static bool valoresLerDecimal(const char* texto, uint8_t casas, int64_t& valor) 
 
 static bool valoresLerElemento(const LinhaDado& linha, const char* texto, int64_t& valor) {
   if (linha.tipo == TIPO_BOOLEANO) return valoresLerBooleano(texto, valor);
-  if (linha.p.hexadecimal) return valoresLerHexadecimal(texto, valor);
+  if (linha.p.hexadecimal != HEXADECIMAL_NAO) return valoresLerHexadecimal(texto, valor);
   return valoresLerDecimal(texto, linha.p.decimais, valor);
 }
 
@@ -414,15 +414,16 @@ void valorFormatar(const LinhaDado& linha, const void* campo, char* destino, siz
 
         if (linha.tipo == TIPO_BOOLEANO) {
           snprintf(texto, sizeof(texto), "%s", valor ? "sim" : "não");
-        } else if (linha.p.hexadecimal) {
-          //  Em lista, os bytes como num BSSID; sozinho, com "0x".
+        } else if (linha.p.hexadecimal != HEXADECIMAL_NAO) {
+          //  Separado, os elementos como num BSSID; junto, com "0x" à frente
+          //  do primeiro e os outros colados.
           const int digitos = (int)linha.tamanhoDoElemento * 2;
           const unsigned long long semSinal =
               (linha.tamanhoDoElemento >= 8)
                   ? (unsigned long long)valor
                   : ((unsigned long long)valor & ((1ULL << (linha.tamanhoDoElemento * 8)) - 1ULL));
-          snprintf(texto, sizeof(texto), (linha.elementos > 1) ? "%0*llx" : "0x%0*llX", digitos,
-                   semSinal);
+          const bool comPrefixo = (linha.p.hexadecimal == HEXADECIMAL_JUNTO) && e == 0;
+          snprintf(texto, sizeof(texto), comPrefixo ? "0x%0*llX" : "%0*llX", digitos, semSinal);
         } else {
           //  Numa lista, a unidade sai uma vez no fim.
           formatarValorEscalado(valor, linha.p.decimais,
@@ -430,9 +431,9 @@ void valorFormatar(const LinhaDado& linha, const void* campo, char* destino, siz
                                 sizeof(texto));
         }
 
-        if (e > 0) {
+        if (e > 0 && linha.p.hexadecimal != HEXADECIMAL_JUNTO) {
           ocupacao = valoresAcrescentar(destino, tamanho, ocupacao,
-                                        linha.p.hexadecimal ? ":" : ", ");
+                                        (linha.p.hexadecimal == HEXADECIMAL_SEPARADO) ? ":" : ", ");
         }
         ocupacao = valoresAcrescentar(destino, tamanho, ocupacao, texto);
       }

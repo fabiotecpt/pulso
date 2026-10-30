@@ -16,11 +16,11 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 
 2.1. É o Mostrador do Contador Inteligente: ESP32-S3, Arduino IDE, pacote ESP32 da Espressif 3.3.11, compilado em C++20 (`-std=gnu++2a`). Usa a biblioteca ArduinoJson 7.
 
-2.2. É um projeto novo, começado de raiz. Tem quatro tarefas completas, a rede, a base, a sondagem_mundo e o codec_mundo. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
+2.2. É um projeto novo, começado de raiz. Tem cinco tarefas completas, a rede, a base, a sondagem_mundo, o codec_mundo e a relogio. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
 
 2.3. O projeto está em desenvolvimento. Nada está em campo: os números dos dados, os ficheiros e os formatos podem mudar à vontade. Passam a ser contrato quando houver produto em casa de clientes.
 
-2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo`, `estados codec_mundo` e `logs` na consola.
+2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo`, `estados codec_mundo`, `estados relogio` (com `tempo=idade|instante|iso`) e `logs` na consola, e a gravação da `regiao`, com o reinício.
 
 ## 3. Termos
 
@@ -76,7 +76,7 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 - 3.19.3. A **idade** é `agora − instante`, calculada na hora em que se mostra ("há x tempo"). Não se guarda.
 - 3.19.4. O instante de um dado vive noutro dado `int64_t` da mesma tarefa (`.instante`), quando vários dados o partilham, ou dentro do próprio dado (`.instanteProprio`), quando cada valor tem o seu.
 
-3.20. **Dado composto**: dado cujo tipo é uma estrutura, declarada ela própria por uma lista de `DADO`. Ainda não existe (ponto 18).
+3.20. **Dado composto**: dado cujo tipo é uma estrutura, declarada ela própria por uma lista de `DADO`. Ainda não existe (ponto 19).
 
 3.21. **Contrato**: o `<tarefa>.h` de uma tarefa. Diz o que as outras podem usar dela: os tipos, as funções e, se a tarefa tiver dados, o estado.
 
@@ -129,6 +129,7 @@ mostrador/
 ├── base.h / base.cpp / base_dados.h
 ├── sondagem_mundo.h / sondagem_mundo.cpp / sondagem_mundo_dados.h
 ├── codec_mundo.h / codec_mundo.cpp / codec_mundo_dados.h
+├── relogio.h / relogio.cpp / relogio_dados.h   ← a hora, e todas as conversões de horas
 ├── modbus.h               ← as tramas Modbus do contador, validadas
 ├── logs.h / logs.cpp                    ← implementação mínima
 ├── armazenamento.h / armazenamento.cpp  ← implementação mínima
@@ -186,11 +187,11 @@ mostrador/
 | 6.2.8 | `.grupo` | `""` | o assunto do dado: a secção na consola e na página |
 | 6.2.9 | `.instante` | sem instante | `CAMPO(nome)` de um dado `int64_t` da mesma tarefa com o instante em que o valor foi obtido; só quando o valor tem um instante próprio, diferente da atualização do estado (ponto 15.2) |
 | 6.2.10 | `.mostrarIdade` | `false` | escreve a idade a partir do instante ("há +0000:00:00:06.879"). Se o `.instante` apontar para o próprio dado, sai só a idade, sem o número cru |
-| 6.2.11 | `.mostrarHoraIso` | `false` | escreve a hora ISO a partir do instante (ainda por fazer, ponto 18) |
+| 6.2.11 | `.mostrarHoraIso` | `false` | escreve a hora ISO a partir do instante: a hora legal com o desvio (`2026-10-30T19:03:35+00:00`), sem milissegundos; sem hora, `—`. Com a `.mostrarIdade` saem as duas, a idade primeiro |
 | 6.2.12 | `.derivado` | `false` | valor inicial vazio quer dizer "a dona calcula-o no arranque" |
 | 6.2.13 | `.ambito` | `REPOR_CONFIGURACAO` | o âmbito de reposição mais estreito que repõe este dado (ponto 12.6) |
 | 6.2.14 | `.ajuda` | `""` | texto de ajuda na página |
-| 6.2.15 | `.hexadecimal` | `false` | mostra um inteiro em hexadecimal; numa lista, os elementos saem separados por `:` (um BSSID) |
+| 6.2.15 | `.hexadecimal` | `HEXADECIMAL_NAO` | mostra um inteiro em hexadecimal, em maiúsculas: `HEXADECIMAL_SEPARADO`, os elementos de uma lista separados por `:` (um BSSID, `64:66:24:56:E2:C9`); `HEXADECIMAL_JUNTO`, `0x` e os elementos colados (`0x1332`, ou os doze bytes do relógio do contador) |
 | 6.2.16 | `.ofuscar` | `0` | canais onde o dado aparece ofuscado; tem de estar contido na `.leitura` (ponto 10.3) |
 | 6.2.17 | `.mostrarFalta` | `false` | o valor é o instante de uma coisa marcada para depois; escreve quanto falta ("daqui a +0000:00:00:40.000"), calculado na hora em que se lê; com o prazo já passado, sai com sinal menos; sem valor, sai `—` |
 | 6.2.18 | `.instanteProprio` | `false` | o instante do valor vive dentro do próprio `Dado`, no campo `instante`, e escreve-se com o valor: `d.tensaoL1.definir(2301, instante)`. Para dados em que cada valor tem o seu instante (as leituras do contador). Exclui o `.instante` |
@@ -261,7 +262,7 @@ OPCOES_LISTA(CaminhoParaABase,
 7.2. Blocos:
 - 7.2.1. o codec_mundo tem os blocos 0 a 2 (0–2999): as grandezas primárias no 0, com o número igual ao endereço do registo Modbus; as derivadas no 1, a partir de 1001; os dados da tarefa no 2, a partir de 2001. Uma tarefa com mais de um bloco define `BLOCOS_DA_TAREFA` antes do `gerar_tabela.h`;
 - 7.2.2. a rede tem o 4000;
-- 7.2.3. as outras tarefas, pela ordem em que entrarem: as que já entraram têm o 5000 a 9000; a próxima fica com o 3000, e as seguintes com o 10000 para cima. A lista é a das constantes no `vocabulario.h`, e não se repete em mais lado nenhum;
+- 7.2.3. as outras tarefas, pela ordem em que entrarem: as que já entraram têm o 3000 (a relogio) e o 5000 a 9000; as seguintes ficam com o 10000 para cima. A lista é a das constantes no `vocabulario.h`, e não se repete em mais lado nenhum;
 - 7.2.4. o arranque, que não é tarefa nem tem dados, tem o último bloco (`BLOCO_DO_ARRANQUE = 65000`), para os logs dele ficarem no fim e não parecerem do codec_mundo.
 
 7.3. **Onde se escreve o número**: na própria linha, como `BLOCO_DA_REDE + 5`. Só quando outro código precisa de pedir um dado pelo número (por exemplo, o ecrã) é que o número passa a uma constante no `vocabulario.h`, e a linha passa a usar essa constante.
@@ -299,6 +300,7 @@ OPCOES_LISTA(CaminhoParaABase,
 | 12 | `.mostrarFalta` num dado que não é `int64_t` simples |
 | 13 | um dado guardado em ficheiro com `SEM_VALOR` como valor inicial |
 | 14 | `.instanteProprio` e `.instante` na mesma linha |
+| 15 | `HEXADECIMAL_SEPARADO` num dado de um só elemento |
 
 8.5. **O catálogo de tramas do codec_mundo** confere-se também em compilação: o nome `MX_nn`, o hexadecimal, o CRC, os limites do contrato e os campos de cada trama, e as listas dos mundos. O erro é `CatalogoDoCodec<N>` ou `ListaDoCodec<N>`, com os motivos escritos no `codec_mundo.cpp`.
 
@@ -317,7 +319,7 @@ OPCOES_LISTA(CaminhoParaABase,
 10.1. **Consola** (`SERIE`):
 - 10.1.1. `estados` mostra todas as tarefas registadas; `estados rede` (ou `estados tarefa=rede`) mostra uma.
 - 10.1.2. Cada tarefa sai agrupada pelo `.grupo`, pela ordem em que cada grupo aparece na lista. Só saem os dados com `SERIE` na `.leitura`.
-- 10.1.3. Cada linha tem o número, o nome, o valor e, quando a linha o pede, a idade. Um `*` a seguir ao número marca os dados com `.ficheiro`:
+- 10.1.3. Cada linha tem o número, o nome, o valor e, quando a linha o pede, o tempo: a idade, a hora ISO, ou as duas. Um `*` a seguir ao número marca os dados com `.ficheiro`:
   ```
       4009* nomeDaRede                  : Lote10
       4013  rssi                        : -88 dBm
@@ -326,6 +328,7 @@ OPCOES_LISTA(CaminhoParaABase,
   ```
 - 10.1.4. Sem valor, sai `—`.
 - 10.1.5. As colunas alinham-se por caracteres e não por bytes, porque há acentos.
+- 10.1.6. `estados ... tempo=idade|instante|iso` escreve o tempo de todas as linhas que mostram um (`.mostrarIdade`, `.mostrarHoraIso`, `.mostrarFalta`) na mesma forma: a idade (ou quanto falta), o instante cru na forma da coluna dos logs (para os cruzar), ou a hora ISO. Sem a opção, manda a tabela. As linhas com `.instante` que não pedem tempo continuam sem ele (15.2).
 
 10.2. **Formatação** (`valorFormatar`): booleano em `sim`/`não`; inteiro com as casas e a unidade; lista separada por `, `, ou por `:` em hexadecimal; opção como `Rótulo (valor)`; texto tal como está.
 
@@ -350,7 +353,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 11.4. **Dados com `.ficheiro`**: gravam-se todos no ficheiro, ou nenhum, e o produto reinicia passado o prazo de cortesia (1,5 s), para quem pediu ter tempo de responder. No arranque seguinte, cada dona recebe os valores gravados.
 
-11.5. **Dados sem `.ficheiro`**: o valor seria entregue à tarefa dona, que o aplicaria debaixo da sua tranca. Ainda não existe (ponto 18).
+11.5. **Dados sem `.ficheiro`**: o valor seria entregue à tarefa dona, que o aplicaria debaixo da sua tranca. Ainda não existe (ponto 19).
 
 11.6. Na consola: `configurar rede nomeDaRede="A Minha Casa" passwordDaRede=xyz`, ou `configurar 4009=Casa`. Um valor com espaços vai entre aspas. Um número aceita as casas decimais da linha (`23.5` num dado com 1 casa é 235).
 
@@ -378,11 +381,11 @@ OPCOES_LISTA(CaminhoParaABase,
 | `REPOR_CONFIGURACAO` | o ficheiro apaga-se |
 | `REPOR_TUDO` | a flash é formatada pelo armazenamento, antes de montar |
 
-12.7. A reposição pede-se pela consola (`repor ambito=rede|configuracao|total`) ou pelo botão (3 s, 10 s e 20 s premido, com confirmação para o total). O pino do botão ainda não está definido (ponto 18).
+12.7. A reposição pede-se pela consola (`repor ambito=rede|configuracao|total`) ou pelo botão (3 s, 10 s e 20 s premido, com confirmação para o total). O pino do botão ainda não está definido (ponto 19).
 
 ## 13. Contratos com implementação mínima
 
-13.1. **logs** (`logs.h`): `registarLog`, `logsRegistarTradutor`, `logsPercorrer` e `logsFormatarMensagem`. Hoje as entradas guardam-se num anel de 128 em RAM, com as repetições seguidas fundidas, e só se veem pelo comando `logs`. Falta: os ficheiros, as sessões e a hora legal.
+13.1. **logs** (`logs.h`): `registarLog`, `logsRegistarTradutor`, `logsPercorrer` e `logsFormatarMensagem`. Hoje as entradas guardam-se num anel de 128 em RAM, com as repetições seguidas fundidas, e só se veem pelo comando `logs`. Cada entrada leva o UTC do evento, carimbado ao registar; sem hora fica sem ele para sempre, porque não havia hora. A linha sai `[hora legal] [duração]`, com a primeira coluna em branco sem hora. Falta: os ficheiros e as sessões.
 
 13.2. **armazenamento** (`armazenamento.h`): `armazenamentoMontagem`, ler, gravar (atómico, por temporário e troca) e apagar ficheiros. Hoje monta no `setup()`, e formata quando a reposição o pede ou quando a flash não monta (primeiro arranque). Falta: os ficheiros de dados, a fila de gravação e as quarentenas.
 
@@ -392,7 +395,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 ## 14. A consola
 
-14.1. Comandos: `ajuda`, `estados`, `configurar`, `repor`, `reiniciar autorizado=1`, `logs` e `versao`.
+14.1. Comandos: `ajuda`, `estados` (com `tempo=`, 10.1.6), `configurar`, `repor`, `reiniciar autorizado=1`, `logs` e `versao`.
 
 14.2. `logs` mostra do mais recente para trás: `logs quantos=50`, `logs desde=100 quantos=200`, `logs nivel=aviso`. No máximo 300 por pedido.
 
@@ -470,28 +473,32 @@ OPCOES_LISTA(CaminhoParaABase,
 - 17.9.5. os dados ofuscados;
 - 17.9.6. `logs`.
 
-## 18. Pendências
+## 18. A hora
 
-18.1. Marcadas no código com `>>> AQUI`:
+18.1. **A relogio é a dona da hora e de todas as conversões de horas** (`relogio.h`): `relogioUtcDe`, `relogioAgora`, `relogioParaHoraLegal`, `relogioFormatarIsoUtc`, `relogioFormatarIsoLegal` e `relogioFormatarInstanteIso`. Devolvem falso sem hora. Mais ninguém converte horas.
+
+18.2. **Uma fonte só**: o dado `relogio` do codec_mundo (número 1), os doze bytes crus. A relogio parte-os e julga-os; o motivo da última recusa fica no `motivoDaRecusa`.
+
+18.3. **O acerto**: a hora é o par `utcDoAcerto` (segundos) e `acertadoEmMs` (o instante desse segundo). Muda quando a hora se estabelece e quando se corrige (acima da banda morta de 5 s); acima de 60 s o produto reinicia. Entre acertos, a hora anda pelo cristal.
+
+18.4. **A região** (`regiao`, 3006) é um parâmetro da relogio, porque é ela que faz o fuso. A erse, quando entrar, lê-a do `relogio.h`.
+
+## 19. Pendências
+
+19.1. Marcadas no código com `>>> AQUI`:
 
 | N.º | Onde | O quê |
 |---|---|---|
-| 18.1.1 | `rede.cpp`, `redeConfirmarQueEBase` | confirmar a identidade da Base quando ela tiver a rota de identidade |
-| 18.1.2 | `rede.cpp`, a sonda | o código de emparelhamento entre o Mostrador e a sua Base |
-| 18.1.3 | `rede_dados.h`, `passwordDoAp` | a password do AP aleatória, gerada no fabrico, antes de haver produto em clientes |
-| 18.1.4 | `escrita.cpp`, `escritaAplicar` | a escrita de um dado sem ficheiro, entregue à tarefa dona por uma fila no registo |
-| 18.1.5 | `consola.cpp` e `logs.cpp` | a hora ISO dos instantes e a hora legal dos logs, quando o relogio entrar |
-| 18.1.6 | `configuracao.cpp` | o pino do botão, e o ecrã a dizer o que acontece se se largar o botão agora |
-| 18.1.7 | `sondagem_mundo.cpp`, `sondagemAgendarRevisao` | quando o relogio entrar: prender a revisão diária à `horaDaRevisao`, em hora legal, ao minuto 7; até lá, de 24 em 24 horas |
+| 19.1.1 | `rede.cpp`, `redeConfirmarQueEBase` | confirmar a identidade da Base quando ela tiver a rota de identidade |
+| 19.1.2 | `rede.cpp`, a sonda | o código de emparelhamento entre o Mostrador e a sua Base |
+| 19.1.3 | `rede_dados.h`, `passwordDoAp` | a password do AP aleatória, gerada no fabrico, antes de haver produto em clientes |
+| 19.1.4 | `escrita.cpp`, `escritaAplicar` | a escrita de um dado sem ficheiro, entregue à tarefa dona por uma fila no registo |
+| 19.1.6 | `configuracao.cpp` | o pino do botão, e o ecrã a dizer o que acontece se se largar o botão agora |
 
-18.2. Por decidir ou por fazer, sem marcador no código:
-- 18.2.1. o publicador JSON da API, compacto e descritivo, e os nomes dos parâmetros do pedido; entra com a ligacao_local. Um dado com instante leva sempre o instante cru, e a hora ISO quando o relogio tiver hora fidedigna; um dado que não existe no mundo distingue-se de um sem valor;
-- 18.2.2. os dados compostos, e como se numeram os campos de uma estrutura usada mais do que uma vez (por exemplo, o balde de hoje e o do mês); decide-se quando se migrar a agregacao_energia;
-- 18.2.3. a configuração dos ecrãs ativos e da sua ordem, como lista de números guardada em ficheiro; trata-se quando se migrar o ecrã;
-- 18.2.4. as rotas binárias (descarregar, ler, ficheiro), que servem bytes de ficheiros e não dados: não passam pelas tabelas, e entram com a ligacao_local;
-- 18.2.5. esconder as grandezas que não existem no mundo: hoje todas as linhas do codec_mundo estão em `MOSTRAR_SEMPRE`; quando tudo estiver a funcionar, as que dependem do mundo passam a `MOSTRAR_SO_SE_EXISTIR`;
-- 18.2.6. o relogio, quando entrar, parte e julga os doze bytes crus do dado `relogio` do codec_mundo (número 1);
-- 18.2.7. os mundos trifásicos do codec_mundo estão por validar em hardware: as tramas e o CRC estão conferidos, mas nenhuma resposta foi vista;
-- 18.2.8. **na passagem da relogio**: a propriedade `.hexadecimal` passa de sim/não a três valores, `HEXADECIMAL_NAO` (por omissão), `HEXADECIMAL_SEPARADO` (bytes separados por `:`, os dois BSSID da rede) e `HEXADECIMAL_JUNTO` (`0x` e os bytes colados: o `relogio` do codec_mundo, que passa a caber na coluna do valor, e o `statusControl` da sondagem_mundo). Mexe nas três linhas, no `valores.cpp`, no motivo 10 e no 6.2.15;
-- 18.2.9. **na passagem da relogio**: no codec_mundo, o grupo "fator de potencia e frequencia" separa-se em "fator de potencia" e "frequencia";
-- 18.2.10. **na passagem da relogio**, com o 18.1.5: o comando `estados` ganha a opção `tempo=idade|instante|iso`, que escreve o tempo das linhas com instante pela idade (o de hoje), pelo instante no formato dos logs (para os cruzar), ou pela hora ISO. Sem a opção, manda a tabela (`.mostrarIdade`, `.mostrarHoraIso`).
+19.2. Por decidir ou por fazer, sem marcador no código:
+- 19.2.1. o publicador JSON da API, compacto e descritivo, e os nomes dos parâmetros do pedido; entra com a ligacao_local. Um dado com instante leva sempre o instante cru, e a hora ISO quando houver hora (`relogioFormatarInstanteIso`); um dado que não existe no mundo distingue-se de um sem valor;
+- 19.2.2. os dados compostos, e como se numeram os campos de uma estrutura usada mais do que uma vez (por exemplo, o balde de hoje e o do mês); decide-se quando se migrar a agregacao_energia;
+- 19.2.3. a configuração dos ecrãs ativos e da sua ordem, como lista de números guardada em ficheiro; trata-se quando se migrar o ecrã;
+- 19.2.4. as rotas binárias (descarregar, ler, ficheiro), que servem bytes de ficheiros e não dados: não passam pelas tabelas, e entram com a ligacao_local;
+- 19.2.5. esconder as grandezas que não existem no mundo: hoje todas as linhas do codec_mundo estão em `MOSTRAR_SEMPRE`; quando tudo estiver a funcionar, as que dependem do mundo passam a `MOSTRAR_SO_SE_EXISTIR`;
+- 19.2.7. os mundos trifásicos do codec_mundo estão por validar em hardware: as tramas e o CRC estão conferidos, mas nenhuma resposta foi vista;

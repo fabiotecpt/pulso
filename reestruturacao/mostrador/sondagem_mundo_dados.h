@@ -110,10 +110,10 @@ DADO(uint8_t, versaoHan, BLOCO_DA_SONDAGEM_MUNDO + 8, 1, SEM_VALOR,
 //  perceber em campo uma leitura estranha, sem lá ir com um portátil.
 DADO(uint16_t, statusControl, BLOCO_DA_SONDAGEM_MUNDO + 9, 1, SEM_VALOR,
      .rotulo = "Status control (cru)", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato",
-     .instante = CAMPO(apuradoEmMs), .hexadecimal = true)
+     .instante = CAMPO(apuradoEmMs), .hexadecimal = HEXADECIMAL_JUNTO)
 
 //  Quando se tirou o retrato publicado. É o instante de todos os dados do
-//  retrato; a hora ISO sai dele quando o relogio entrar.
+//  retrato, e a hora ISO dele é a hora do retrato.
 DADO(int64_t, apuradoEmMs, BLOCO_DA_SONDAGEM_MUNDO + 10, 1, SEM_VALOR,
      .rotulo = "Apurado", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato",
      .instante = CAMPO(apuradoEmMs), .mostrarIdade = true, .mostrarHoraIso = true)
@@ -136,10 +136,11 @@ DADO(int64_t, proximaTentativaEmMs, BLOCO_DA_SONDAGEM_MUNDO + 13, 1, SEM_VALOR,
      .rotulo = "Próxima tentativa", .leitura = CANAIS_DE_CONSULTA, .grupo = "sondagem",
      .mostrarFalta = true)
 
-//  Quando abre a revisão diária. Sem valor sem retrato publicado.
+//  Quando abre a revisão diária, e a que horas. Sem valor sem retrato
+//  publicado.
 DADO(int64_t, proximaRevisaoEmMs, BLOCO_DA_SONDAGEM_MUNDO + 14, 1, SEM_VALOR,
      .rotulo = "Próxima revisão", .leitura = CANAIS_DE_CONSULTA, .grupo = "sondagem",
-     .mostrarFalta = true)
+     .mostrarHoraIso = true, .mostrarFalta = true)
 
 //  Os nomes dos dados do retrato que a revisão achou diferentes, separados
 //  por vírgulas. Sem valor enquanto o mundo não mudou.

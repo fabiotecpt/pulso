@@ -16,7 +16,8 @@
 //      4013  rssi                       : -55 dBm                    há +0000:00:00:00.184
 //      4017  proximaTentativaEmMs       : daqui a +0000:00:00:40.000
 //    o número e o nome — os dois servem para o alterar —, o valor como se lê,
-//    e a idade quando a linha a pede. O "*" a seguir ao número marca os dados
+//    e o tempo quando a linha o pede: a idade, a hora ISO, ou as duas. Com
+//    tempo=idade|instante|iso, todas as linhas com tempo saem nessa forma. O "*" a seguir ao número marca os dados
 //    que se guardam em ficheiro. Sem valor, sai "—": não se confunde com zero.
 //
 //  EM PRODUÇÃO os comandos marcados só de desenvolvimento não existem.
@@ -29,6 +30,7 @@
 #include "configuracao.h"
 #include "reiniciar.h"
 #include "logs.h"
+#include "relogio.h"
 
 #include <esp_heap_caps.h>
 #include <string.h>
@@ -58,7 +60,42 @@ static void consolaEscreverAlinhado(const char* texto, size_t largura) {
   for (size_t n = carateresDoTexto(texto); n < largura; n++) Serial.write(' ');
 }
 
-static void consolaMostrarDado(const LinhaDado& linha, const uint8_t* estado) {
+//  Como se escrevem os tempos das linhas que mostram um: pela tabela (as
+//  propriedades de cada linha), ou todas da mesma forma, a pedido.
+enum FormaDoTempo : uint8_t {
+  TEMPO_PELA_TABELA   = 0,
+  TEMPO_PELA_IDADE    = 1,   // "há …", ou "daqui a …" numa coisa marcada para depois
+  TEMPO_PELO_INSTANTE = 2,   // o instante cru, na forma da coluna dos logs, para os cruzar
+  TEMPO_PELA_HORA_ISO = 3    // a hora legal, ou UTC se a legal não se souber
+};
+
+//  O tempo de um instante numa forma. A idade de uma coisa marcada para
+//  depois é quanto falta.
+static void consolaEscreverTempo(FormaDoTempo forma, int64_t instante, bool marcado) {
+  char texto[(LARGURA_DA_DURACAO > TAMANHO_DA_HORA_ISO) ? LARGURA_DA_DURACAO : TAMANHO_DA_HORA_ISO];
+  switch (forma) {
+    case TEMPO_PELA_HORA_ISO:
+      if (relogioFormatarInstanteIso(instante, texto, sizeof(texto))) Serial.print(texto);
+      else                                                            Serial.print(CONSOLA_AUSENTE);
+      return;
+    case TEMPO_PELO_INSTANTE:
+      formatarDuracao(instante, texto, sizeof(texto));
+      Serial.print(texto);
+      return;
+    default:
+      if (marcado) {
+        formatarDuracao(instante - agoraEmMs(), texto, sizeof(texto));
+        Serial.print(F("daqui a "));
+      } else {
+        formatarDuracao(agoraEmMs() - instante, texto, sizeof(texto));
+        Serial.print(F("há "));
+      }
+      Serial.print(texto);
+      return;
+  }
+}
+
+static void consolaMostrarDado(const LinhaDado& linha, const uint8_t* estado, FormaDoTempo forma) {
   char numero[8];
   snprintf(numero, sizeof(numero), "%u%s", (unsigned)linha.numero,
            (linha.p.ficheiro != FICHEIRO_NENHUM) ? "*" : "");
@@ -68,53 +105,55 @@ static void consolaMostrarDado(const LinhaDado& linha, const uint8_t* estado) {
   if (temValor) valorFormatarNoCanal(linha, estado + linha.posicao, SERIE, valor, sizeof(valor));
   else          snprintf(valor, sizeof(valor), "%s", CONSOLA_AUSENTE);
 
-  const int64_t instante = temValor ? registoInstante(linha, estado) : 0;
-
   Serial.print(F("    "));
   consolaEscreverAlinhado(numero, CONSOLA_LARGURA_DO_NUMERO);
   consolaEscreverAlinhado(linha.nome, LARGURA_DO_NOME);
   Serial.print(F(": "));
 
-  //  Um instante marcado para depois: quanto falta.
-  if (linha.p.mostrarFalta) {
-    int64_t marcado = 0;
-    memcpy(&marcado, estado + linha.posicao, sizeof(marcado));
-    if (!temValor) {
-      Serial.println(CONSOLA_AUSENTE);
-      return;
-    }
-    char falta[LARGURA_DA_DURACAO];
-    formatarDuracao(marcado - agoraEmMs(), falta, sizeof(falta));
-    Serial.print(F("daqui a "));
-    Serial.println(falta);
+  //  Só as linhas que pedem um tempo o mostram, em qualquer forma: as outras
+  //  têm a idade da atualização do estado, e repeti-la não diz nada.
+  const bool marcado  = linha.p.mostrarFalta;
+  const bool comTempo = marcado || linha.p.mostrarIdade || linha.p.mostrarHoraIso;
+  if (!comTempo) {
+    Serial.println(valor);
     return;
   }
 
-  //  Um dado que é ele próprio um instante: só a idade.
-  if (linha.p.mostrarIdade && linha.p.instante == (int16_t)linha.posicao) {
-    if (instante == 0) {
-      Serial.println(CONSOLA_AUSENTE);
+  //  O instante: numa coisa marcada para depois é o próprio valor.
+  int64_t instante = 0;
+  if (marcado) {
+    if (temValor) memcpy(&instante, estado + linha.posicao, sizeof(instante));
+  } else if (temValor) {
+    instante = registoInstante(linha, estado);
+  }
+  const bool temInstante = temValor && (marcado || instante != 0);
+
+  //  Um dado que é ele próprio um instante mostra só o tempo, sem o número
+  //  cru; os outros, o valor alinhado e o tempo à frente.
+  const bool eUmInstante = marcado || linha.p.instante == (int16_t)linha.posicao;
+  if (!eUmInstante) {
+    if (!temInstante) {
+      Serial.println(valor);
       return;
     }
-    char idade[LARGURA_DA_DURACAO];
-    formatarDuracao(agoraEmMs() - instante, idade, sizeof(idade));
-    Serial.print(F("há "));
-    Serial.println(idade);
-    return;
-  }
-
-  if (linha.p.mostrarIdade && instante != 0) {
-    char idade[LARGURA_DA_DURACAO];
-    formatarDuracao(agoraEmMs() - instante, idade, sizeof(idade));
     consolaEscreverAlinhado(valor, LARGURA_DO_VALOR);
-    Serial.print(F(" há "));
-    Serial.println(idade);
+    Serial.print(' ');
+  } else if (!temInstante) {
+    Serial.println(CONSOLA_AUSENTE);
     return;
   }
-  //  >>> AQUI: a hora ISO de um instante (mostrarHoraIso) escreve-se quando a
-  //      tarefa relogio entrar no projeto: é ela que converte um agoraEmMs()
-  //      em UTC. Nenhum dado de hoje a pede. <<<
-  Serial.println(valor);
+
+  if (forma != TEMPO_PELA_TABELA) {
+    consolaEscreverTempo(forma, instante, marcado);
+  } else {
+    //  Pela tabela: a idade (ou quanto falta) e a hora ISO, as que a linha
+    //  pedir, por esta ordem.
+    const bool idade = marcado || linha.p.mostrarIdade;
+    if (idade) consolaEscreverTempo(TEMPO_PELA_IDADE, instante, marcado);
+    if (idade && linha.p.mostrarHoraIso) Serial.print(F("  "));
+    if (linha.p.mostrarHoraIso) consolaEscreverTempo(TEMPO_PELA_HORA_ISO, instante, marcado);
+  }
+  Serial.println();
 }
 
 //  Uma linha aparece com SERIE na leitura, e, se pedir só quando existir,
@@ -127,7 +166,7 @@ static bool consolaMostra(const LinhaDado& linha, const uint8_t* estado) {
 
 //  Uma tarefa inteira, de uma fotografia só: todos os valores vêm da mesma
 //  publicação. A fotografia vai para a PSRAM, para não pesar na pilha.
-static void consolaMostrarTarefa(const RegistoDeTarefa& tarefa) {
+static void consolaMostrarTarefa(const RegistoDeTarefa& tarefa, FormaDoTempo forma) {
   uint8_t* fotografia = static_cast<uint8_t*>(
       heap_caps_malloc(tarefa.tamanhoDoEstado, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   if (fotografia == nullptr) {
@@ -165,7 +204,7 @@ static void consolaMostrarTarefa(const RegistoDeTarefa& tarefa) {
       const LinhaDado& linha = tarefa.tabela[i];
       if (!consolaMostra(linha, fotografia)) continue;
       if (strcmp(linha.p.grupo, grupos[g]) != 0) continue;
-      consolaMostrarDado(linha, fotografia);
+      consolaMostrarDado(linha, fotografia, forma);
     }
   }
   Serial.println();
@@ -263,20 +302,33 @@ static void consolaComandoAjuda(char**, uint8_t);
 
 //  estados                 todas as tarefas
 //  estados tarefa=rede     só essa (ou: estados rede)
+//  estados ... tempo=iso   os tempos todos na mesma forma: idade, instante ou iso
 static void consolaComandoEstados(char** argumentos, uint8_t quantos) {
   const char* pedida = consolaParametro(argumentos, quantos, "tarefa");
   if (pedida == nullptr && quantos > 0 && strchr(argumentos[0], '=') == nullptr) {
     pedida = argumentos[0];
   }
 
+  FormaDoTempo forma = TEMPO_PELA_TABELA;
+  const char*  tempo = consolaParametro(argumentos, quantos, "tempo");
+  if (tempo != nullptr) {
+    if      (strcmp(tempo, "idade")    == 0) forma = TEMPO_PELA_IDADE;
+    else if (strcmp(tempo, "instante") == 0) forma = TEMPO_PELO_INSTANTE;
+    else if (strcmp(tempo, "iso")      == 0) forma = TEMPO_PELA_HORA_ISO;
+    else {
+      consolaErro("tempo: idade|instante|iso");
+      return;
+    }
+  }
+
   if (pedida == nullptr) {
-    for (uint8_t i = 0; i < registoQuantas(); i++) consolaMostrarTarefa(*registoPorIndice(i));
+    for (uint8_t i = 0; i < registoQuantas(); i++) consolaMostrarTarefa(*registoPorIndice(i), forma);
     return;
   }
 
   const RegistoDeTarefa* tarefa = registoPorNome(pedida);
   if (tarefa != nullptr) {
-    consolaMostrarTarefa(*tarefa);
+    consolaMostrarTarefa(*tarefa, forma);
     return;
   }
 
@@ -443,7 +495,7 @@ static void consolaComandoVersao(char**, uint8_t) {
 
 static const ComandoDaConsola CONSOLA_COMANDOS[] = {
     {"ajuda",      consolaComandoAjuda,      false, "esta lista"},
-    {"estados",    consolaComandoEstados,    false, "os dados de cada tarefa (estados rede, ou estados tarefa=rede)"},
+    {"estados",    consolaComandoEstados,    false, "os dados de cada tarefa (estados rede, ou estados tarefa=rede); tempo=idade|instante|iso"},
     {"configurar", consolaComandoConfigurar, true,  "altera dados: configurar rede nome=valor ..., ou número=valor"},
     {"repor",      consolaComandoRepor,      true,  "repõe: repor ambito=rede|configuracao|total"},
     {"logs",       consolaComandoLogs,       false, "registo de eventos, do mais recente para trás: desde=N quantos=N (até " CONSOLA_EM_TEXTO(CONSOLA_LOGS_MAXIMO_POR_PEDIDO) ") nivel=detalhe|nota|aviso|falha|evento"},
