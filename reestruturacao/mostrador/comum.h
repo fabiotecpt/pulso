@@ -947,3 +947,8 @@ struct RegistoDeTarefa {
   //  Escreve os valores iniciais num estado de trabalho da tarefa.
   void (*aplicarIniciais)(void* estado);
 };
+
+// ============================================================================
+//  As listas de opções partilhadas entre tarefas
+// ============================================================================
+#include "opcoes_partilhadas.h"

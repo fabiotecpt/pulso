@@ -27,12 +27,8 @@
 //  As opções
 // ============================================================================
 
-//  O registo do período tarifário em curso, como o contador o diz. Um valor
-//  fora da lista mostra-se pelo número.
-OPCOES_LISTA(PeriodoDoContador,
-             OPCAO_COM_VALOR(PERIODO_VAZIO, 1, "vazio", "Vazio"),
-             OPCAO_COM_VALOR(PERIODO_PONTA, 2, "ponta", "Ponta"),
-             OPCAO_COM_VALOR(PERIODO_CHEIA, 3, "cheia", "Cheia"))
+//  O período tarifário em curso usa a PeriodoHorario, partilhada com a erse
+//  (opcoes_partilhadas.h). Um valor fora da lista mostra-se pelo número.
 
 //  Onde está a lista de tramas na Base.
 //    à espera do mundo  a sondagem_mundo ainda não apurou o contador
@@ -77,7 +73,7 @@ DADO(uint8_t, relogioDoContadorCru, REGISTO_RELOGIO, 12, SEM_VALOR,
      .hexadecimal = HEXADECIMAL_JUNTO, .nascimento = true)
 
 //  O primeiro byte do registo; o segundo vem a zero.
-DADO(PeriodoDoContador, periodoDoContador, REGISTO_PERIODO_DO_CONTADOR, 1, SEM_VALOR,
+DADO(PeriodoHorario, periodoDoContador, REGISTO_PERIODO_DO_CONTADOR, 1, SEM_VALOR,
      .rotulo = "Período do contador", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "energia",
      .nascimento = true)
 

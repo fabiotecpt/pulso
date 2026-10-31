@@ -28,6 +28,7 @@
 #include "sondagem_mundo.h"
 #include "codec_mundo.h"
 #include "relogio.h"
+#include "erse.h"
 #include "consola.h"
 
 struct DescritorDeTarefa {
@@ -50,6 +51,7 @@ static const DescritorDeTarefa TAREFAS[] = {
     {"sondagem_mundo", sondagemMundoIniciar},
     {"codec_mundo",    codecMundoIniciar},
     {"relogio",        relogioIniciar},
+    {"erse",           erseIniciar},
     {"consola",        consolaIniciar}};
 
 static const uint8_t NUMERO_DE_TAREFAS = sizeof(TAREFAS) / sizeof(TAREFAS[0]);

@@ -67,6 +67,12 @@ static const uint32_t PILHA_DO_RELOGIO             = 4096;
 static const uint8_t  PRIORIDADE_DO_RELOGIO        = 2;
 static const uint8_t  NUCLEO_DO_RELOGIO            = 1;
 
+//  A validação e a extração analisam o JSON da tabela; os documentos vão para
+//  o monte, e a tabela da flash para a PSRAM.
+static const uint32_t PILHA_DA_ERSE                = 6144;
+static const uint8_t  PRIORIDADE_DA_ERSE           = 1;
+static const uint8_t  NUCLEO_DA_ERSE               = 1;
+
 // ============================================================================
 //  Blocos de números dos dados
 // ============================================================================
@@ -90,6 +96,7 @@ static const uint16_t BLOCO_DA_CONFIGURACAO  = 6000;
 static const uint16_t BLOCO_DO_ARMAZENAMENTO = 7000;
 static const uint16_t BLOCO_DO_REINICIAR     = 8000;
 static const uint16_t BLOCO_DA_SONDAGEM_MUNDO = 9000;
+static const uint16_t BLOCO_DA_ERSE          = 10000;
 
 //  O arranque não é uma tarefa nem tem dados. Fica com o último bloco, para os
 //  logs dele ficarem no fim e não parecerem do codec_mundo. Nenhuma tarefa usa
@@ -99,6 +106,10 @@ static const uint16_t BLOCO_DO_ARRANQUE      = 65000;
 //  Quantas tarefas o registo das tabelas aceita. Uma a mais é recusada no
 //  arranque e dita na consola.
 static const uint8_t NUMERO_MAXIMO_DE_TAREFAS_REGISTADAS = 24;
+
+//  Os dados que outro código pede pelo número. A linha da dona usa a constante.
+static const uint16_t NUMERO_DA_REGIAO        = BLOCO_DO_RELOGIO + 6;          // a erse, para o rótulo nos logs
+static const uint16_t NUMERO_DO_CICLO_HORARIO = BLOCO_DA_SONDAGEM_MUNDO + 6;   // a erse, para o rótulo nos logs
 
 // ============================================================================
 //  A Base (contrato Base<->Mostrador)
@@ -184,6 +195,10 @@ enum : uint16_t {
 //  ficheiro de fábrica: repor é apagar o que o utilizador gravou.
 #define FICHEIRO_DE_CONFIGURACAO  "/configuracao.json"
 
+//  Uma tabela da ERSE mais recente do que a do código. O nome é fixo: a versão
+//  vem dentro, no "v", e uma tabela nova substitui a anterior.
+#define FICHEIRO_DA_TABELA_ERSE   "/tabela_erse.json"
+
 //  A gravação atómica escreve primeiro aqui, e troca no fim.
 #define SUFIXO_DO_TEMPORARIO      ".tmp"
 
@@ -210,6 +225,7 @@ static const uint16_t LOGS_DA_CONFIGURACAO  = BLOCO_DA_CONFIGURACAO / 10;
 static const uint16_t LOGS_DO_ARMAZENAMENTO = BLOCO_DO_ARMAZENAMENTO / 10;
 static const uint16_t LOGS_DO_REINICIAR     = BLOCO_DO_REINICIAR / 10;
 static const uint16_t LOGS_DA_SONDAGEM_MUNDO = BLOCO_DA_SONDAGEM_MUNDO / 10;
+static const uint16_t LOGS_DA_ERSE          = BLOCO_DA_ERSE / 10;
 static const uint16_t LOGS_DO_ARRANQUE      = BLOCO_DO_ARRANQUE / 10;
 
 enum : uint16_t {
@@ -309,6 +325,33 @@ enum : uint16_t {
   LOG_SONDA_MAL_FORMADA               = LOGS_DA_SONDAGEM_MUNDO + 7,   // valor = registo × 1000 + resultado
   LOG_SONDA_EXCECAO_MODBUS            = LOGS_DA_SONDAGEM_MUNDO + 8,   // valor = registo × 1000 + código
 
+  // --- a erse ---------------------------------------------------------------
+  //  A comparação com o contador só sai nas transições, e só com leituras bem
+  //  dentro do quarto de hora. Valor = período da ERSE × 1000 + período do
+  //  contador, pelos números da PeriodoHorario: "3001" é a ERSE a dizer cheia e
+  //  o contador vazio.
+  //
+  //  A validação da tabela corre uma vez por arranque, sobre todas as regiões.
+  //  Um ramo é região × 100 + ciclo × 10 + opção, pelos números da Regiao, do
+  //  CicloHorario e da OpcaoTarifaria; o bi a divergir leva o ramo sem a opção
+  //  × 1000 + o quarto, e o quarto 96 diz que as épocas seguem regras
+  //  diferentes.
+  //
+  //  A versão de uma tabela não cabe num int32_t: os logs da tabela da flash
+  //  levam só a data dela, AAAAMMDD.
+  LOG_CONTADOR_DIVERGE_DA_ERSE        = LOGS_DA_ERSE + 1,    // valor = ERSE × 1000 + contador
+  LOG_CONTADOR_VOLTA_A_BATER          = LOGS_DA_ERSE + 2,    // valor = ERSE × 1000 + contador
+  LOG_SITUACAO_DA_ERSE_MUDOU          = LOGS_DA_ERSE + 3,    // valor = situação nova
+  LOG_TABELA_ERSE_VALIDADA            = LOGS_DA_ERSE + 4,    // valor = origem
+  LOG_TABELA_ERSE_CABECALHO_INVALIDO  = LOGS_DA_ERSE + 5,    // valor = origem
+  LOG_TABELA_ERSE_RAMO_EM_FALTA       = LOGS_DA_ERSE + 6,    // valor = ramo com a opção
+  LOG_TABELA_ERSE_FOLHA_INVALIDA      = LOGS_DA_ERSE + 7,    // valor = ramo com a opção
+  LOG_TABELA_ERSE_BI_DIVERGE_DO_TRI   = LOGS_DA_ERSE + 8,    // valor = ramo sem a opção × 1000 + quarto
+  LOG_TABELA_ERSE_DA_FLASH_EM_USO     = LOGS_DA_ERSE + 9,    // valor = AAAAMMDD da versão
+  LOG_TABELA_ERSE_DA_FLASH_IGNORADA   = LOGS_DA_ERSE + 10,   // valor = AAAAMMDD da versão
+  LOG_TABELA_ERSE_DA_FLASH_RECUSADA   = LOGS_DA_ERSE + 11,   // valor = resultado da validação
+  LOG_TABELA_ERSE_SEM_FLASH           = LOGS_DA_ERSE + 12,   // valor = montagem da flash
+
   // --- o arranque e as tarefas ----------------------------------------------
   LOG_ARRANQUE                        = LOGS_DO_ARRANQUE + 1,       // valor = razão do reset
   LOG_TAREFA_CRIADA                   = LOGS_DO_ARRANQUE + 2,
@@ -379,6 +422,19 @@ static const NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_SONDA_COMPRIMENTO_ERRADO,  "sonda com comprimento errado"},
     {LOG_SONDA_MAL_FORMADA,         "sonda mal formada"},
     {LOG_SONDA_EXCECAO_MODBUS,      "sonda com exceção Modbus"},
+
+    {LOG_CONTADOR_DIVERGE_DA_ERSE,  "contador diverge da ERSE"},
+    {LOG_CONTADOR_VOLTA_A_BATER,    "contador volta a bater com a ERSE"},
+    {LOG_SITUACAO_DA_ERSE_MUDOU,    "situação da ERSE mudou"},
+    {LOG_TABELA_ERSE_VALIDADA,      "tabela ERSE validada"},
+    {LOG_TABELA_ERSE_CABECALHO_INVALIDO, "tabela ERSE com cabeçalho inválido"},
+    {LOG_TABELA_ERSE_RAMO_EM_FALTA, "tabela ERSE com ramo em falta"},
+    {LOG_TABELA_ERSE_FOLHA_INVALIDA, "tabela ERSE com folha inválida"},
+    {LOG_TABELA_ERSE_BI_DIVERGE_DO_TRI, "tabela ERSE: bi diverge do tri"},
+    {LOG_TABELA_ERSE_DA_FLASH_EM_USO, "tabela ERSE da flash em uso"},
+    {LOG_TABELA_ERSE_DA_FLASH_IGNORADA, "tabela ERSE da flash ignorada"},
+    {LOG_TABELA_ERSE_DA_FLASH_RECUSADA, "tabela ERSE da flash recusada"},
+    {LOG_TABELA_ERSE_SEM_FLASH,     "tabela ERSE sem flash"},
 
     {LOG_ARRANQUE,                  "arranque"},
     {LOG_TAREFA_CRIADA,             "tarefa criada"},

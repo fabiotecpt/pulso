@@ -86,11 +86,12 @@ DADO(Texto, calendarioAtivo, BLOCO_DA_SONDAGEM_MUNDO + 5, 6, SEM_VALOR,
      .rotulo = "Calendário ativo", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato")
 
 //  Desconhecido quando o calendário não começa por CD nem por CS.
-DADO(CicloHorario, cicloHorario, BLOCO_DA_SONDAGEM_MUNDO + 6, 1, SEM_VALOR,
+DADO(CicloHorario, cicloHorario, NUMERO_DO_CICLO_HORARIO, 1, SEM_VALOR,
      .rotulo = "Ciclo horário do contador", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato")
 
-//  Desconhecido quando o calendário não traz 1, 2 nem 3. Serve o dinheiro e os
-//  tarifários.
+//  Indica em quantos períodos (simples, bi ou tri-horário) o contador
+//  discrimina a energia consumida. Desconhecido quando o calendário não traz
+//  1, 2 nem 3.
 DADO(PeriodosDoContador, numeroDePeriodos, BLOCO_DA_SONDAGEM_MUNDO + 7, 1, SEM_VALOR,
      .rotulo = "Número de períodos", .leitura = CANAIS_DE_CONSULTA, .grupo = "retrato")
 

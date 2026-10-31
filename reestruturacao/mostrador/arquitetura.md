@@ -16,11 +16,11 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 
 2.1. É o Mostrador do Contador Inteligente: ESP32-S3, Arduino IDE, pacote ESP32 da Espressif 3.3.11, compilado em C++20 (`-std=gnu++2a`). Usa a biblioteca ArduinoJson 7.
 
-2.2. É um projeto novo, começado de raiz. Tem cinco tarefas completas, a rede, a base, a sondagem_mundo, o codec_mundo e a relogio. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
+2.2. É um projeto novo, começado de raiz. Tem seis tarefas completas, a rede, a base, a sondagem_mundo, o codec_mundo, a relogio e a erse. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
 
 2.3. O projeto está em desenvolvimento. Nada está em campo: os números dos dados, os ficheiros e os formatos podem mudar à vontade. Passam a ser contrato quando houver produto em casa de clientes.
 
-2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo`, `estados codec_mundo`, `estados relogio` (com `tempo=idade|instante|iso` nos nascimentos) e `logs` na consola, e a gravação da `regiao`, com o reinício.
+2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo`, `estados codec_mundo`, `estados relogio` (com `tempo=idade|instante|iso` nos nascimentos), `estados erse` e `logs` na consola, e a gravação da `regiao`, com o reinício.
 
 ## 3. Termos
 
@@ -130,6 +130,9 @@ mostrador/
 ├── sondagem_mundo.h / sondagem_mundo.cpp / sondagem_mundo_dados.h
 ├── codec_mundo.h / codec_mundo.cpp / codec_mundo_dados.h
 ├── relogio.h / relogio.cpp / relogio_dados.h   ← a hora, e todas as conversões de horas
+├── erse.h / erse.cpp / erse_dados.h            ← os períodos horários da ERSE
+├── tabela_erse.h          ← a tabela da ERSE do código, em JSON
+├── opcoes_partilhadas.h   ← as listas de opções que servem mais de uma tarefa
 ├── modbus.h               ← as tramas Modbus do contador, validadas
 ├── logs.h / logs.cpp                    ← implementação mínima
 ├── armazenamento.h / armazenamento.cpp  ← implementação mínima
@@ -232,6 +235,7 @@ OPCOES_LISTA(CaminhoParaABase,
 - 6.5.4. Em memória guarda-se o valor; nos ficheiros, o texto, para continuarem válidos se as opções forem reordenadas.
 - 6.5.5. Uma lista pode servir vários dados.
 - 6.5.6. Não há opções "por saber": enquanto não se sabe, o dado fica sem valor.
+- 6.5.7. **Listas partilhadas**: uma `OPCOES_LISTA` é privada da tarefa (o `gerar_tabela.h` escreve-a `static`). Quando uma segunda tarefa precisa de um **dado** do mesmo tipo, a lista passa para o `opcoes_partilhadas.h`, incluído no fim do `comum.h`, com `OPCOES_PARTILHADAS(tipo, LISTA)` e os valores sempre explícitos. Gera-se aí uma vez o enum, a lista e a ligação `OpcoesDe`. Hoje só a `PeriodoHorario` (o 11 do codec_mundo e os períodos da erse). Para usar só os valores de um enum nas contas, basta incluir o `.h` da dona; os textos e rótulos de uma lista privada pedem-se ao registo pela linha de um dado que a use (`registoLinhaPorNumero(...)->opcoes`).
 
 6.6. **As peças de um dado**: cada campo do estado é um `Dado`, com:
 - 6.6.1. `valor`, o valor;
@@ -263,10 +267,10 @@ OPCOES_LISTA(CaminhoParaABase,
 7.2. Blocos:
 - 7.2.1. o codec_mundo tem os blocos 0 a 2 (0–2999): as grandezas primárias no 0, com o número igual ao endereço do registo Modbus; as derivadas no 1, a partir de 1001; os dados da tarefa no 2, a partir de 2001. Uma tarefa com mais de um bloco define `BLOCOS_DA_TAREFA` antes do `gerar_tabela.h`;
 - 7.2.2. a rede tem o 4000;
-- 7.2.3. as outras tarefas, pela ordem em que entrarem: as que já entraram têm o 3000 (a relogio) e o 5000 a 9000; as seguintes ficam com o 10000 para cima. A lista é a das constantes no `vocabulario.h`, e não se repete em mais lado nenhum;
+- 7.2.3. as outras tarefas, pela ordem em que entrarem: as que já entraram têm o 3000 (a relogio), o 5000 a 9000 e o 10000 (a erse); as seguintes ficam com o 11000 para cima. A lista é a das constantes no `vocabulario.h`, e não se repete em mais lado nenhum;
 - 7.2.4. o arranque, que não é tarefa nem tem dados, tem o último bloco (`BLOCO_DO_ARRANQUE = 65000`), para os logs dele ficarem no fim e não parecerem do codec_mundo.
 
-7.3. **Onde se escreve o número**: na própria linha, como `BLOCO_DA_REDE + 5`. Só quando outro código precisa de pedir um dado pelo número (por exemplo, o ecrã) é que o número passa a uma constante no `vocabulario.h`, e a linha passa a usar essa constante.
+7.3. **Onde se escreve o número**: na própria linha, como `BLOCO_DA_REDE + 5`. Só quando outro código precisa de pedir um dado pelo número (por exemplo, o ecrã) é que o número passa a uma constante no `vocabulario.h`, e a linha passa a usar essa constante. Hoje: `NUMERO_DA_REGIAO` (3006) e `NUMERO_DO_CICLO_HORARIO` (9006), que a erse pede para os textos e os rótulos das opções.
 
 7.4. Em desenvolvimento podem renumerar-se à vontade. Quando houver produto em campo, os números ficam gravados nos ficheiros e na configuração dos ecrãs, e deixam de se renumerar ou reutilizar.
 
@@ -486,7 +490,12 @@ OPCOES_LISTA(CaminhoParaABase,
 
 18.4. **A hora de agora** obtém-se pela `relogioAgora`, e a hora legal dela pela `relogioParaHoraLegal`. A relogio publica-a também, uma vez por segundo, no `horaDaPublicacaoEmUtc` (3021), para se ver no estado; as outras tarefas não a leem daqui.
 
-18.5. **A região** (`regiao`, 3006) é um parâmetro da relogio, porque é ela que faz o fuso. A erse, quando entrar, lê-a do `relogio.h`.
+18.5. **A região** (`regiao`, 3006) é um parâmetro da relogio, porque é ela que faz o fuso. A erse lê-a do `relogio.h`.
+
+18.6. **A erse** (`erse.h`) diz em que período horário cai um instante: no ciclo diário (10002), no semanal (10003) e o da opção tarifária do cliente (10004), no ciclo do contador (9006). A `erseClassificarPeriodo(utc, ...)` classifica qualquer instante, na tarefa de quem chama; o estado é a classificação do agora.
+- 18.6.1. A **opção tarifária** (10006) é um parâmetro da erse. O contador conta sempre em tri-horário; a opção só muda o período aplicável (o bi deriva-se do tri, conferido no arranque).
+- 18.6.2. **A tabela** é JSON. A do código está no `tabela_erse.h`; na flash pode haver uma em `FICHEIRO_DA_TABELA_ERSE`, que se usa no arranque se for válida e mais recente (o `"v"`). O `origemDaTabela` (10007), o `versaoDaTabela` (10008) e o `validacaoDaTabela` (10009) dizem qual está em uso e como se validou; cada desfecho vai para o log. A `erseTabelaEmUso` e a `erseTabelaDoCodigo` dão o texto.
+- 18.6.3. **A comparação com o contador**: o período da ERSE no ciclo do contador, para o instante de cada leitura do 11, a pelo menos 60 s das fronteiras do quarto. Só as transições vão ao log.
 
 ## 19. Pendências
 
@@ -507,3 +516,4 @@ OPCOES_LISTA(CaminhoParaABase,
 - 19.2.4. as rotas binárias (descarregar, ler, ficheiro), que servem bytes de ficheiros e não dados: não passam pelas tabelas, e entram com a ligacao_local;
 - 19.2.5. esconder as grandezas que não existem no mundo: hoje todas as linhas do codec_mundo estão em `MOSTRAR_SEMPRE`; quando tudo estiver a funcionar, as que dependem do mundo passam a `MOSTRAR_SO_SE_EXISTIR`;
 - 19.2.7. os mundos trifásicos do codec_mundo estão por validar em hardware: as tramas e o CRC estão conferidos, mas nenhuma resposta foi vista;
+- 19.2.8. a tabela da ERSE como documento: a ligacao_local serve-a em JSON (ver num site, descarregar), pela `erseTabelaEmUso`, e no futuro aceita uma tabela nova, que se grava em `FICHEIRO_DA_TABELA_ERSE` e entra no arranque seguinte se for mais recente do que a do código.

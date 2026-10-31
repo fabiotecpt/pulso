@@ -95,10 +95,11 @@ DADO(int64_t, horaDaPublicacaoEmUtc, BLOCO_DO_RELOGIO + 21, 1, SEM_VALOR,
 // ============================================================================
 //  A região — parâmetro
 // ============================================================================
-//  É da relogio porque é ela que faz o fuso. A erse, quando entrar, lê-a
-//  daqui. Mudá-la grava e reinicia, como qualquer parâmetro.
+//  É da relogio porque é ela que faz o fuso. A erse lê-a daqui, e pede-a
+//  também pelo número (NUMERO_DA_REGIAO), para o rótulo nos logs. Mudá-la grava
+//  e reinicia, como qualquer parâmetro.
 
-DADO(Regiao, regiao, BLOCO_DO_RELOGIO + 6, 1, REGIAO_CONTINENTE,
+DADO(Regiao, regiao, NUMERO_DA_REGIAO, 1, REGIAO_CONTINENTE,
      .rotulo = "Região", .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "regiao",
      .ajuda = "Dá o fuso: continente e Madeira em UTC+0 no inverno, Açores em UTC−1. "
