@@ -44,6 +44,6 @@
   OPCAO(PERIODO_PONTA,         2,  "ponta",         "Ponta")                \
   OPCAO(PERIODO_CHEIA,         3,  "cheia",         "Cheia")                \
   OPCAO(PERIODO_FORA_DE_VAZIO, 10, "fora_de_vazio", "Fora de vazio")        \
-  OPCAO(PERIODO_UNICO,         11, "unico",         "Único")
+  OPCAO(PERIODO_SIMPLES,       11, "simples",       "Simples")
 
 OPCOES_PARTILHADAS(PeriodoHorario, LISTA_PERIODO_HORARIO)

@@ -702,7 +702,7 @@ static PeriodoHorario ersePeriodoDaOpcao(OpcaoTarifaria opcao, PeriodoHorario do
   switch (opcao) {
     case OPCAO_TRI_HORARIA: return doTri;
     case OPCAO_BI_HORARIA:  return (doTri == PERIODO_VAZIO) ? PERIODO_VAZIO : PERIODO_FORA_DE_VAZIO;
-    default:                return PERIODO_UNICO;
+    default:                return PERIODO_SIMPLES;
   }
 }
 
@@ -855,8 +855,8 @@ static void erseCompararComContador() {
   erseJaComparou         = true;
   erseLeituraComparadaEm = leitura.nascimento;
   d.ultimaLeituraComparadaEmMs.definir(leitura.nascimento);
-  d.periodoDoContadorComparado.definir(leitura.periodo);
-  d.periodoDaErseComparado.definir(daErse);
+  d.periodoDoContador.definir(leitura.periodo);
+  d.periodoDaErse.definir(daErse);
   d.contadorDivergeDaErse.definir(diverge);
 }
 

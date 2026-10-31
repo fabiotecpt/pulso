@@ -6,7 +6,7 @@
 //
 //  Um valor anda em três formas:
 //    no estado    os bytes do campo, tal como a estrutura os tem;
-//    em texto     o que a consola escreve e lê ("Casa", "sim", "-59");
+//    em texto     o que a consola escreve e lê ("Casa", "Sim", "-59");
 //    em JSON      o que os ficheiros guardam e a API servirá.
 //
 //  FORMATAR NÃO É CALCULAR: a forma escrita de um valor sai só da linha

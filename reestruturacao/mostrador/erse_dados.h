@@ -12,7 +12,7 @@
 //                        histórico serve qualquer opção nos dois ciclos.
 //    da opção tarifária  o que se aplica ao cliente: a opção dele, no ciclo do
 //                        contador (9006). No tri é o próprio período; no bi é
-//                        vazio ou fora de vazio; no simples é único.
+//                        vazio ou fora de vazio; no simples é simples.
 //
 //  Os três saem juntos ou não sai nenhum: sem a situação pronta, ficam sem
 //  valor, e a situação diz o que falta.
@@ -140,10 +140,10 @@ DADO(int64_t, ultimaLeituraComparadaEmMs, BLOCO_DA_ERSE + 10, 1, SEM_VALOR,
      .rotulo = "Última leitura comparada", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "comparacao", .tempo = TEMPO_IDADE)
 
-DADO(PeriodoHorario, periodoDoContadorComparado, BLOCO_DA_ERSE + 11, 1, SEM_VALOR,
+DADO(PeriodoHorario, periodoDoContador, BLOCO_DA_ERSE + 11, 1, SEM_VALOR,
      .rotulo = "Período do contador", .leitura = CANAIS_DE_CONSULTA, .grupo = "comparacao")
 
-DADO(PeriodoHorario, periodoDaErseComparado, BLOCO_DA_ERSE + 12, 1, SEM_VALOR,
+DADO(PeriodoHorario, periodoDaErse, BLOCO_DA_ERSE + 12, 1, SEM_VALOR,
      .rotulo = "Período da ERSE", .leitura = CANAIS_DE_CONSULTA, .grupo = "comparacao")
 
 DADO(bool, contadorDivergeDaErse, BLOCO_DA_ERSE + 13, 1, SEM_VALOR,

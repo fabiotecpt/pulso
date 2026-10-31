@@ -337,7 +337,7 @@ OPCOES_LISTA(CaminhoParaABase,
 - 10.1.5. As colunas alinham-se por caracteres e não por bytes, porque há acentos.
 - 10.1.6. `estados ... tempo=idade|instante|iso` muda a forma **dos nascimentos, e só deles**: a idade (a de omissão), o instante cru na forma da coluna dos logs (para os cruzar), ou a hora ISO. Os valores de tempo saem sempre pela forma da linha.
 
-10.2. **Formatação** (`valorFormatar`): booleano em `sim`/`não`; inteiro com as casas e a unidade, ou, num dado de tempo, pelo `.tempo` (`formatarTempo`); lista separada por `, `, ou em hexadecimal; opção como `Rótulo (valor)`; texto tal como está.
+10.2. **Formatação** (`valorFormatar`): booleano em `Sim`/`Não`; inteiro com as casas e a unidade, ou, num dado de tempo, pelo `.tempo` (`formatarTempo`); lista separada por `, `, ou em hexadecimal; opção como `Rótulo (valor)`; texto tal como está.
 
 10.3. **Ofuscação** (`valorFormatarNoCanal`): num canal que está no `.ofuscar`, um dado com valor sai como `********`, sempre com oito asteriscos, para não se saber o tamanho. Um texto vazio sai vazio, para se ver que não está definido. Um dado pode estar na `.leitura` de um canal sem estar no `.ofuscar` desse canal: aí sai explícito.
 
