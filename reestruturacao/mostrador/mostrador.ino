@@ -30,6 +30,7 @@
 #include "relogio.h"
 #include "erse.h"
 #include "consola.h"
+#include "registo.h"
 
 struct DescritorDeTarefa {
   const char* nome;
@@ -56,10 +57,48 @@ static const DescritorDeTarefa TAREFAS[] = {
 
 static const uint8_t NUMERO_DE_TAREFAS = sizeof(TAREFAS) / sizeof(TAREFAS[0]);
 
+// ---------------------------------------------------------------------------
+//  Tradutores dos logs do arranque
+// ---------------------------------------------------------------------------
+//  São puros: só o valor e as tabelas em flash.
+
+//  A razão do reset, nos números do ESP-IDF (esp_reset_reason_t).
+static void arranqueTraduzirRazao(int32_t valor, char* destino, size_t tamanho) {
+  const char* razao = nullptr;
+  switch ((esp_reset_reason_t)valor) {
+    case ESP_RST_POWERON:   razao = "ligado à corrente"; break;
+    case ESP_RST_EXT:       razao = "pino de reset"; break;
+    case ESP_RST_SW:        razao = "reinício por software"; break;
+    case ESP_RST_PANIC:     razao = "exceção ou pânico"; break;
+    case ESP_RST_INT_WDT:   razao = "watchdog das interrupções"; break;
+    case ESP_RST_TASK_WDT:  razao = "watchdog das tarefas"; break;
+    case ESP_RST_WDT:       razao = "outro watchdog"; break;
+    case ESP_RST_DEEPSLEEP: razao = "saída do sono profundo"; break;
+    case ESP_RST_BROWNOUT:  razao = "tensão baixa (brownout)"; break;
+    case ESP_RST_SDIO:      razao = "reset pelo SDIO"; break;
+    case ESP_RST_USB:       razao = "reset pelo USB"; break;
+    case ESP_RST_JTAG:      razao = "reset pelo JTAG"; break;
+    default:                break;
+  }
+  if (razao != nullptr) snprintf(destino, tamanho, "%s (%ld)", razao, (long)valor);
+  else                  snprintf(destino, tamanho, "razão desconhecida (%ld)", (long)valor);
+}
+
+//  O bloco da tarefa: o nome dela, se estiver no registo das tabelas.
+static void arranqueTraduzirTarefa(int32_t valor, char* destino, size_t tamanho) {
+  const RegistoDeTarefa* tarefa = (valor >= 0 && valor <= 0xFFFF) ? registoPorNumero((uint16_t)valor)
+                                                                   : nullptr;
+  if (tarefa != nullptr) snprintf(destino, tamanho, "%s (bloco %ld)", tarefa->nome, (long)valor);
+  else                   snprintf(destino, tamanho, "bloco %ld", (long)valor);
+}
+
 void setup() {
   Serial.begin(115200);
 
   for (uint8_t i = 0; i < NUMERO_DE_TAREFAS; i++) TAREFAS[i].iniciar();
+  logsRegistarTradutor(LOG_ARRANQUE,             arranqueTraduzirRazao);
+  logsRegistarTradutor(LOG_TAREFA_NAO_CRIADA,    arranqueTraduzirTarefa);
+  logsRegistarTradutor(LOG_TAREFA_NAO_REGISTADA, arranqueTraduzirTarefa);
 
   registarLog(LOG_NOTA, LOG_ARRANQUE, (int32_t)esp_reset_reason());
 }

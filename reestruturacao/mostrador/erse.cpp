@@ -741,10 +741,11 @@ static bool erseClassificar(bool temUtc, int64_t utc, ClassificacaoDoPeriodo& r)
                             diario) &&
         ersePeriodoDoQuarto(erseFolhas[CICLO_SEMANAL], true, erseTriPorMeses[CICLO_SEMANAL], hora,
                             semanal)) {
-      const PeriodoHorario doContador = (erseCiclo == CICLO_SEMANAL) ? semanal : diario;
+      const PeriodoHorario emVigor = (erseCiclo == CICLO_SEMANAL) ? semanal : diario;
       r.periodoNoCicloDiario    = diario;
       r.periodoNoCicloSemanal   = semanal;
-      r.periodoDaOpcaoTarifaria = ersePeriodoDaOpcao(erseOpcao, doContador);
+      r.periodoNoCicloEmVigor   = emVigor;
+      r.periodoNaOpcaoTarifaria = ersePeriodoDaOpcao(erseOpcao, emVigor);
       r.situacao                = ERSE_PRONTA;
     } else {
       //  As folhas foram validadas: uma letra fora daqui só sai de uma hora
@@ -837,10 +838,7 @@ static void erseCompararComContador() {
   ClassificacaoDoPeriodo classificacao;
   if (!erseClassificarPeriodo(utc, classificacao)) return;
 
-  //  O ciclo lê-se sem tranca: é esta tarefa que o escreve. Com a situação
-  //  pronta, é diário ou semanal.
-  const PeriodoHorario daErse = (erseCiclo == CICLO_SEMANAL) ? classificacao.periodoNoCicloSemanal
-                                                             : classificacao.periodoNoCicloDiario;
+  const PeriodoHorario daErse = classificacao.periodoNoCicloEmVigor;
   const bool    diverge = (leitura.periodo != daErse);
   const int32_t paraLog = (int32_t)daErse * ERSE_FATOR_DO_PERIODO_DA_ERSE + (int32_t)leitura.periodo;
 
@@ -914,12 +912,14 @@ static int64_t ersePassagem() {
   if (pronta) {
     d.periodoNoCicloDiario.definir(agora.periodoNoCicloDiario);
     d.periodoNoCicloSemanal.definir(agora.periodoNoCicloSemanal);
-    d.periodoDaOpcaoTarifaria.definir(agora.periodoDaOpcaoTarifaria);
+    d.periodoNoCicloEmVigor.definir(agora.periodoNoCicloEmVigor);
+    d.periodoNaOpcaoTarifaria.definir(agora.periodoNaOpcaoTarifaria);
     d.inicioDoQuartoEmUtc.definir(agora.inicioDoQuartoEmUtc);
   } else {
     d.periodoNoCicloDiario.semValor();
     d.periodoNoCicloSemanal.semValor();
-    d.periodoDaOpcaoTarifaria.semValor();
+    d.periodoNoCicloEmVigor.semValor();
+    d.periodoNaOpcaoTarifaria.semValor();
     d.inicioDoQuartoEmUtc.semValor();
   }
 

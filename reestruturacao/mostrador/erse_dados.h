@@ -4,17 +4,18 @@
 //  A lista das linhas DADO da erse (ver o arquitetura.md). Não leva
 //  #pragma once: é incluída uma vez por cada geração.
 //
-//  OS TRÊS PERÍODOS DO AGORA:
+//  OS PERÍODOS DO AGORA:
 //    no ciclo diário     vazio, cheia ou ponta, pela folha tri-horária da
 //    no ciclo semanal    região em cada um dos dois ciclos. Não dependem da
 //                        opção do cliente nem do ciclo do contador: saem
 //                        sempre os dois. É por eles que se acumula, e o
 //                        histórico serve qualquer opção nos dois ciclos.
-//    da opção tarifária  o que se aplica ao cliente: a opção dele, no ciclo do
+//    no ciclo em vigor   o do ciclo do contador (9006): um dos dois de cima.
+//    na opção tarifária  o que se aplica ao cliente: a opção dele, no ciclo do
 //                        contador (9006). No tri é o próprio período; no bi é
 //                        vazio ou fora de vazio; no simples é simples.
 //
-//  Os três saem juntos ou não sai nenhum: sem a situação pronta, ficam sem
+//  Saem todos juntos ou não sai nenhum: sem a situação pronta, ficam sem
 //  valor, e a situação diz o que falta.
 // ============================================================================
 
@@ -80,15 +81,20 @@ DADO(PeriodoHorario, periodoNoCicloDiario, BLOCO_DA_ERSE + 2, 1, SEM_VALOR,
 DADO(PeriodoHorario, periodoNoCicloSemanal, BLOCO_DA_ERSE + 3, 1, SEM_VALOR,
      .rotulo = "Período no ciclo semanal", .leitura = CANAIS_DE_CONSULTA, .grupo = "periodos")
 
+//  O período do tri no ciclo do contador (9006): o 10002 ou o 10003. É o que o
+//  contador devia estar a mostrar agora, comparável de relance com o 11.
+DADO(PeriodoHorario, periodoNoCicloEmVigor, BLOCO_DA_ERSE + 4, 1, SEM_VALOR,
+     .rotulo = "Período no ciclo em vigor", .leitura = CANAIS_DE_CONSULTA, .grupo = "periodos")
+
 //  O que interessa no dia a dia, e por isso o único que vai para o ecrã.
-DADO(PeriodoHorario, periodoDaOpcaoTarifaria, BLOCO_DA_ERSE + 4, 1, SEM_VALOR,
+DADO(PeriodoHorario, periodoNaOpcaoTarifaria, BLOCO_DA_ERSE + 5, 1, SEM_VALOR,
      .rotulo = "Período horário em vigor", .leitura = CANAIS_DE_CONSULTA | ECRA,
      .grupo = "periodos")
 
 //  O quarto de hora a que os períodos se referem. Os desvios das três regiões
 //  são horas inteiras, e por isso as fronteiras dos quartos em UTC e em hora
 //  legal coincidem.
-DADO(int64_t, inicioDoQuartoEmUtc, BLOCO_DA_ERSE + 5, 1, SEM_VALOR,
+DADO(int64_t, inicioDoQuartoEmUtc, BLOCO_DA_ERSE + 6, 1, SEM_VALOR,
      .rotulo = "Início do quarto de hora", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "periodos", .tempo = TEMPO_ISO_DE_UTC)
 
@@ -98,7 +104,7 @@ DADO(int64_t, inicioDoQuartoEmUtc, BLOCO_DA_ERSE + 5, 1, SEM_VALOR,
 //  É da erse porque é ela que diz o período aplicável. Mudá-la grava e
 //  reinicia, como qualquer parâmetro.
 
-DADO(OpcaoTarifaria, opcaoTarifaria, BLOCO_DA_ERSE + 6, 1, OPCAO_SIMPLES,
+DADO(OpcaoTarifaria, opcaoTarifaria, BLOCO_DA_ERSE + 7, 1, OPCAO_SIMPLES,
      .rotulo = "Opção tarifária", .leitura = CANAIS_DE_CONFIGURACAO,
      .escrita = CANAIS_DE_CONFIGURACAO, .ficheiro = FICHEIRO_CONFIGURACAO,
      .grupo = "opcao_tarifaria",
@@ -111,17 +117,17 @@ DADO(OpcaoTarifaria, opcaoTarifaria, BLOCO_DA_ERSE + 6, 1, OPCAO_SIMPLES,
 //  Decidida uma vez no arranque, antes da primeira publicação: a da flash, se
 //  for válida e mais recente, ou a do código.
 
-DADO(OrigemDaTabela, origemDaTabela, BLOCO_DA_ERSE + 7, 1, SEM_VALOR,
+DADO(OrigemDaTabela, origemDaTabela, BLOCO_DA_ERSE + 8, 1, SEM_VALOR,
      .rotulo = "Tabela em uso", .leitura = CANAIS_DE_CONSULTA, .grupo = "tabela")
 
 //  AAAAMMDDhhmm, do "v" da tabela em uso. Não é tempo: é um número de versão
 //  que por acaso se escreve como data. Sem valor se não se conseguiu ler.
-DADO(uint64_t, versaoDaTabela, BLOCO_DA_ERSE + 8, 1, SEM_VALOR,
+DADO(uint64_t, versaoDaTabela, BLOCO_DA_ERSE + 9, 1, SEM_VALOR,
      .rotulo = "Versão da tabela", .leitura = CANAIS_DE_CONSULTA, .grupo = "tabela")
 
 //  Uma discrepância não para a classificação: diz-se e segue-se com o que há,
 //  porque sem tabela o produto não funcionava.
-DADO(ValidacaoDaTabela, validacaoDaTabela, BLOCO_DA_ERSE + 9, 1, SEM_VALOR,
+DADO(ValidacaoDaTabela, validacaoDaTabela, BLOCO_DA_ERSE + 10, 1, SEM_VALOR,
      .rotulo = "Validação da tabela", .leitura = CANAIS_DE_CONSULTA, .grupo = "tabela")
 
 // ============================================================================
@@ -136,17 +142,17 @@ DADO(ValidacaoDaTabela, validacaoDaTabela, BLOCO_DA_ERSE + 9, 1, SEM_VALOR,
 //  Sem valor enquanto não houver comparação.
 
 //  O nascimento da leitura comparada; pode ser negativo.
-DADO(int64_t, ultimaLeituraComparadaEmMs, BLOCO_DA_ERSE + 10, 1, SEM_VALOR,
+DADO(int64_t, ultimaLeituraComparadaEmMs, BLOCO_DA_ERSE + 11, 1, SEM_VALOR,
      .rotulo = "Última leitura comparada", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "comparacao", .tempo = TEMPO_IDADE)
 
-DADO(PeriodoHorario, periodoDoContador, BLOCO_DA_ERSE + 11, 1, SEM_VALOR,
+DADO(PeriodoHorario, periodoDoContador, BLOCO_DA_ERSE + 12, 1, SEM_VALOR,
      .rotulo = "Período do contador", .leitura = CANAIS_DE_CONSULTA, .grupo = "comparacao")
 
-DADO(PeriodoHorario, periodoDaErse, BLOCO_DA_ERSE + 12, 1, SEM_VALOR,
+DADO(PeriodoHorario, periodoDaErse, BLOCO_DA_ERSE + 13, 1, SEM_VALOR,
      .rotulo = "Período da ERSE", .leitura = CANAIS_DE_CONSULTA, .grupo = "comparacao")
 
-DADO(bool, contadorDivergeDaErse, BLOCO_DA_ERSE + 13, 1, SEM_VALOR,
+DADO(bool, contadorDivergeDaErse, BLOCO_DA_ERSE + 14, 1, SEM_VALOR,
      .rotulo = "Contador diverge da ERSE", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "comparacao")
 
@@ -155,16 +161,16 @@ DADO(bool, contadorDivergeDaErse, BLOCO_DA_ERSE + 13, 1, SEM_VALOR,
 // ============================================================================
 //  Os quatro dados que todas as tarefas têm (arquitetura.md).
 
-DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_ERSE + 14, 1, SEM_VALOR,
+DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_ERSE + 15, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "tarefa")
 
-DADO(uint32_t, pilhaTotal, BLOCO_DA_ERSE + 15, 1, PILHA_DA_ERSE,
+DADO(uint32_t, pilhaTotal, BLOCO_DA_ERSE + 16, 1, PILHA_DA_ERSE,
      .rotulo = "Pilha", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
 
-DADO(int64_t, cadenciaMs, BLOCO_DA_ERSE + 16, 1, SEM_VALOR,
+DADO(int64_t, cadenciaMs, BLOCO_DA_ERSE + 17, 1, SEM_VALOR,
      .rotulo = "Cadência", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa", .tempo = TEMPO_DURACAO)
 
-DADO(int64_t, estadoAtualizadoEmMs, BLOCO_DA_ERSE + 17, 1, SEM_VALOR,
+DADO(int64_t, estadoAtualizadoEmMs, BLOCO_DA_ERSE + 18, 1, SEM_VALOR,
      .rotulo = "Estado atualizado", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa",
      .tempo = TEMPO_IDADE)

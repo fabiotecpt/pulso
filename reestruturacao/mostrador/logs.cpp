@@ -48,11 +48,11 @@ static SemaphoreHandle_t logsTranca   = nullptr;
 
 static const char* logsNomeDoNivel(NivelDeLog nivel) {
   switch (nivel) {
-    case LOG_DETALHE: return "detalhe";
-    case LOG_NOTA:    return "nota";
-    case LOG_AVISO:   return "aviso";
-    case LOG_FALHA:   return "falha";
-    case LOG_EVENTO:  return "evento";
+    case LOG_DETALHE: return "DETALHE";
+    case LOG_NOTA:    return "NOTA";
+    case LOG_AVISO:   return "AVISO";
+    case LOG_FALHA:   return "FALHA";
+    case LOG_EVENTO:  return "EVENTO";
   }
   return "?";
 }
@@ -146,6 +146,18 @@ void logsPercorrer(uint16_t desde, uint16_t quantos, bool /*soAtual*/, Visitante
   }
 }
 
+//  A tradução sai sempre com a primeira letra em maiúscula, seja qual for o
+//  tradutor: a regra vive aqui, num sítio só. Cobre as minúsculas ASCII e as
+//  acentuadas do português em UTF-8 (à, á, â, ã, ç, é, ê, í, ó, ô, õ, ú).
+static void logsMaiusculaInicial(char* texto) {
+  unsigned char* u = reinterpret_cast<unsigned char*>(texto);
+  if (u[0] >= 'a' && u[0] <= 'z') {
+    u[0] = (unsigned char)(u[0] - ('a' - 'A'));
+  } else if (u[0] == 0xC3 && u[1] >= 0xA0 && u[1] <= 0xBE && u[1] != 0xB7) {
+    u[1] = (unsigned char)(u[1] - 0x20);
+  }
+}
+
 void logsFormatarMensagem(const MensagemDeLog& mensagem, char* tempos, size_t tamanhoDosTempos,
                           char* texto, size_t tamanhoDoTexto) {
   //  A hora legal do evento, com o desvio; sem região, a UTC com o "Z", e sem
@@ -168,6 +180,7 @@ void logsFormatarMensagem(const MensagemDeLog& mensagem, char* tempos, size_t ta
   char traducao[96] = "";
   const TradutorDeValorDeLog tradutor = logsTradutorDe(mensagem.codigo);
   if (tradutor != nullptr) tradutor(mensagem.valor, traducao, sizeof(traducao));
+  logsMaiusculaInicial(traducao);
 
   char repeticoes[16] = "";
   if (mensagem.repeticoes > 0) {
@@ -175,10 +188,14 @@ void logsFormatarMensagem(const MensagemDeLog& mensagem, char* tempos, size_t ta
   }
 
   //  Com tradução, sai só a tradução: o valor cru repetia o mesmo que ela diz.
-  //  Sem tradutor, ou com a tradução vazia, sai o valor cru.
+  //  Sem tradutor, ou com a tradução vazia, sai o valor cru; e um código sem
+  //  tradutor com o valor a zero é um código sem valor, e sai só o nome.
   if (traducao[0] != '\0') {
     snprintf(texto, tamanhoDoTexto, "%-7s %4u %s — %s%s", logsNomeDoNivel(mensagem.nivel),
              (unsigned)mensagem.codigo, logsNomeDoCodigo(mensagem.codigo), traducao, repeticoes);
+  } else if (tradutor == nullptr && mensagem.valor == 0) {
+    snprintf(texto, tamanhoDoTexto, "%-7s %4u %s%s", logsNomeDoNivel(mensagem.nivel),
+             (unsigned)mensagem.codigo, logsNomeDoCodigo(mensagem.codigo), repeticoes);
   } else {
     snprintf(texto, tamanhoDoTexto, "%-7s %4u %s: %ld%s", logsNomeDoNivel(mensagem.nivel),
              (unsigned)mensagem.codigo, logsNomeDoCodigo(mensagem.codigo), (long)mensagem.valor,

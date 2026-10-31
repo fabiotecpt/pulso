@@ -278,6 +278,7 @@ OPCOES_LISTA(CaminhoParaABase,
 - 7.5.1. Um código vive no bloco de **quem o regista**, e não no do assunto. A Base encontrada é da rede, que é quem a descobre.
 - 7.5.2. Os códigos de uma tarefa escrevem-se `LOGS_DA_<TAREFA> + n`, a começar no 1, e o nome de cada um fica na `NOMES_DOS_CODIGOS_DE_LOG`, ao lado.
 - 7.5.3. Com produto em campo, os códigos ficam gravados nos ficheiros dos logs e deixam de se renumerar.
+- 7.5.4. **A forma da linha**: o nível em maiúsculas (`DETALHE`, `NOTA`, `AVISO`, `FALHA`, `EVENTO`); o nome do código a começar por maiúscula (`Mundo apurado`); e, a seguir ao travessão, a tradução, também a começar por maiúscula — a `logsFormatarMensagem` garante-o, seja qual for o tradutor. Um código que leva valor tem tradutor; um código sem valor regista-se com 0, não tem tradutor, e sai só o nome.
 
 ## 8. Verificações feitas pelo compilador
 
@@ -492,10 +493,10 @@ OPCOES_LISTA(CaminhoParaABase,
 
 18.5. **A região** (`regiao`, 3006) é um parâmetro da relogio, porque é ela que faz o fuso. A erse lê-a do `relogio.h`.
 
-18.6. **A erse** (`erse.h`) diz em que período horário cai um instante: no ciclo diário (10002), no semanal (10003) e o da opção tarifária do cliente (10004), no ciclo do contador (9006). A `erseClassificarPeriodo(utc, ...)` classifica qualquer instante, na tarefa de quem chama; o estado é a classificação do agora.
-- 18.6.1. A **opção tarifária** (10006) é um parâmetro da erse. O contador conta sempre em tri-horário; a opção só muda o período aplicável (o bi deriva-se do tri, conferido no arranque).
-- 18.6.2. **A tabela** é JSON. A do código está no `tabela_erse.h`; na flash pode haver uma em `FICHEIRO_DA_TABELA_ERSE`, que se usa no arranque se for válida e mais recente (o `"v"`). O `origemDaTabela` (10007), o `versaoDaTabela` (10008) e o `validacaoDaTabela` (10009) dizem qual está em uso e como se validou; cada desfecho vai para o log. A `erseTabelaEmUso` e a `erseTabelaDoCodigo` dão o texto.
-- 18.6.3. **A comparação com o contador**: o período da ERSE no ciclo do contador, para o instante de cada leitura do 11, a pelo menos 60 s das fronteiras do quarto. Só as transições vão ao log.
+18.6. **A erse** (`erse.h`) diz em que período horário cai um instante: no ciclo diário (10002), no semanal (10003), no ciclo em vigor, que é o do contador (9006) (10004), e na opção tarifária do cliente, nesse ciclo (10005). A `erseClassificarPeriodo(utc, ...)` classifica qualquer instante, na tarefa de quem chama; o estado é a classificação do agora.
+- 18.6.1. A **opção tarifária** (10007) é um parâmetro da erse. O contador conta sempre em tri-horário; a opção só muda o período aplicável (o bi deriva-se do tri, conferido no arranque).
+- 18.6.2. **A tabela** é JSON. A do código está no `tabela_erse.h`; na flash pode haver uma em `FICHEIRO_DA_TABELA_ERSE`, que se usa no arranque se for válida e mais recente (o `"v"`). O `origemDaTabela` (10008), o `versaoDaTabela` (10009) e o `validacaoDaTabela` (10010) dizem qual está em uso e como se validou; cada desfecho vai para o log. A `erseTabelaEmUso` e a `erseTabelaDoCodigo` dão o texto.
+- 18.6.3. **A comparação com o contador**: o período da ERSE no ciclo em vigor, para o instante de cada leitura do 11, a pelo menos 60 s das fronteiras do quarto. Só as transições vão ao log.
 
 ## 19. Pendências
 

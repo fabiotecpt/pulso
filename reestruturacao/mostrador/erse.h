@@ -26,15 +26,16 @@
 #define ESTADO      EstadoErse
 #include "gerar_estado.h"
 
-//  O que a erseClassificarPeriodo devolve. Com a situação pronta, os três
-//  períodos vêm preenchidos; sem ela, não vem nenhum, e a situação diz o que
-//  falta.
+//  O que a erseClassificarPeriodo devolve. Com a situação pronta, os
+//  períodos vêm todos preenchidos; sem ela, não vem nenhum, e a situação diz
+//  o que falta.
 struct ClassificacaoDoPeriodo {
   SituacaoDaErse situacao;
   PeriodoHorario periodoNoCicloDiario;
   PeriodoHorario periodoNoCicloSemanal;
-  PeriodoHorario periodoDaOpcaoTarifaria;
-  int64_t        inicioDoQuartoEmUtc;   // o quarto de hora a que o UTC pertence
+  PeriodoHorario periodoNoCicloEmVigor;    // o diário ou o semanal, pelo ciclo do contador
+  PeriodoHorario periodoNaOpcaoTarifaria;
+  int64_t        inicioDoQuartoEmUtc;      // o quarto de hora a que o UTC pertence
 };
 
 //  Inicia o estado, regista a tabela e os tradutores dos logs, e cria a

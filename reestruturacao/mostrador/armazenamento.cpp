@@ -22,7 +22,8 @@ static void armazenamentoTraduzirFormatada(int32_t valor, char* destino, size_t 
 }
 
 void armazenamentoIniciar() {
-  logsRegistarTradutor(LOG_FLASH_FORMATADA, armazenamentoTraduzirFormatada);
+  logsRegistarTradutor(LOG_FLASH_FORMATADA,   armazenamentoTraduzirFormatada);
+  logsRegistarTradutor(LOG_FORMATACAO_FALHOU, armazenamentoTraduzirFormatada);
 
   bool formatou = false;
 
