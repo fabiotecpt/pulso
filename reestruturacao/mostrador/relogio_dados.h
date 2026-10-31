@@ -85,6 +85,13 @@ DADO(int16_t, desvioDaHoraLegal, BLOCO_DO_RELOGIO + 4, 1, SEM_VALOR,
 DADO(DiaDaSemana, diaDaSemana, BLOCO_DO_RELOGIO + 5, 1, SEM_VALOR,
      .rotulo = "Dia da semana", .leitura = CANAIS_DE_CONSULTA, .grupo = "hora")
 
+//  A hora da publicação deste estado, em UTC, mostrada na hora legal: a hora
+//  de agora, uma vez por segundo. As outras tarefas não a leem daqui: pedem-na
+//  à relogioAgora. Sem valor enquanto não houver hora.
+DADO(int64_t, horaDaPublicacaoEmUtc, BLOCO_DO_RELOGIO + 21, 1, SEM_VALOR,
+     .rotulo = "Hora da publicação", .leitura = CANAIS_DE_CONSULTA, .grupo = "hora",
+     .tempo = TEMPO_ISO_DE_UTC)
+
 // ============================================================================
 //  A região — parâmetro
 // ============================================================================

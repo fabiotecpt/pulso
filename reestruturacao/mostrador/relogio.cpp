@@ -613,9 +613,11 @@ static void relogioPassagem() {
     relogioUtcPeloAcerto(d.acertoEmUtc.valor, d.relogioInternoNoAcertoEmMs.valor, agora, utc);
     HoraLegal legal = {};
     relogioDecompor(utc, d.regiao.valor, legal);
+    d.horaDaPublicacaoEmUtc.definir(utc);
     d.desvioDaHoraLegal.definir(legal.desvioEmMinutos);
     d.diaDaSemana.definir((DiaDaSemana)legal.diaDaSemana);
   } else {
+    d.horaDaPublicacaoEmUtc.semValor();
     d.desvioDaHoraLegal.semValor();
     d.diaDaSemana.semValor();
   }

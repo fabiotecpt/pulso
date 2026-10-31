@@ -194,7 +194,7 @@ mostrador/
 | 6.2.15 | `.nascimento` | `false` | o dado guarda o seu nascimento (3.19.2), que se escreve com o valor: `d.tensaoL1.definir(2301, nascimento)`. Na consola sai à frente do valor, pela idade |
 | 6.2.16 | `.mostrar` | `MOSTRAR_SEMPRE` | `MOSTRAR_SO_SE_EXISTIR` esconde o dado em todos os canais enquanto a dona disser que o contador em vigor não o tem (6.6.4) |
 
-6.2.17. **Que forma de `.tempo`**: um acontecimento passado vai em `TEMPO_ISO` (diz quando foi); a atualização do estado vai em `TEMPO_IDADE` (diz se a tarefa está viva); uma coisa marcada para depois vai em `TEMPO_IDADE` ("daqui a x") se o instante varia, e em `TEMPO_ISO` se é a uma hora fixa (a revisão diária); as durações vão em `TEMPO_DURACAO`.
+6.2.17. **Que forma de `.tempo`**: um acontecimento passado vai em `TEMPO_ISO` (diz quando foi); o que se repete a cada passagem ou quase (a atualização do estado, a última resposta e o último pedido da base) vai em `TEMPO_IDADE`, porque o que diz é se aquilo está vivo; uma coisa marcada para depois vai em `TEMPO_IDADE` ("daqui a x") se o instante varia, e em `TEMPO_ISO` se é a uma hora fixa (a revisão diária); as durações vão em `TEMPO_DURACAO`.
 
 6.3. **Exemplo**, com várias propriedades:
 
@@ -484,7 +484,9 @@ OPCOES_LISTA(CaminhoParaABase,
 
 18.3. **O acerto**: a hora é o par `acertoEmUtc` (segundos, mostrado em ISO) e `relogioInternoNoAcertoEmMs` (o instante desse segundo no relógio interno, mostrado como duração). Muda quando a hora se estabelece e quando se corrige (acima da banda morta de 5 s); acima de 60 s o produto reinicia. Entre acertos, a hora anda pelo cristal.
 
-18.4. **A região** (`regiao`, 3006) é um parâmetro da relogio, porque é ela que faz o fuso. A erse, quando entrar, lê-a do `relogio.h`.
+18.4. **A hora de agora** obtém-se pela `relogioAgora`, e a hora legal dela pela `relogioParaHoraLegal`. A relogio publica-a também, uma vez por segundo, no `horaDaPublicacaoEmUtc` (3021), para se ver no estado; as outras tarefas não a leem daqui.
+
+18.5. **A região** (`regiao`, 3006) é um parâmetro da relogio, porque é ela que faz o fuso. A erse, quando entrar, lê-a do `relogio.h`.
 
 ## 19. Pendências
 

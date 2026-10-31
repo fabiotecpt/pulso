@@ -67,7 +67,7 @@ DADO(bool, baseResponde, BLOCO_DA_BASE + 1, 1, SEM_VALOR,
 //  Sem valor enquanto a Base nunca respondeu.
 DADO(int64_t, ultimaRespostaEmMs, BLOCO_DA_BASE + 2, 1, SEM_VALOR,
      .rotulo = "Última resposta", .leitura = CANAIS_DE_CONSULTA, .grupo = "base",
-     .tempo = TEMPO_ISO)
+     .tempo = TEMPO_IDADE)
 
 //  Seguidas SEM resposta, com a Base alcançável. Um pedido que nem se tentou
 //  não conta: é o que a rede lê para redescobrir a Base ao fim de cinco, e
@@ -93,7 +93,7 @@ DADO(uint32_t, pedidosNaoTentados, BLOCO_DA_BASE + 5, 1, 0,
 //  estado, porque a base publica em cada acordar.
 DADO(int64_t, ultimoPedidoEmMs, BLOCO_DA_BASE + 6, 1, SEM_VALOR,
      .rotulo = "Último pedido", .leitura = CANAIS_DE_CONSULTA, .grupo = "pedidos",
-     .tempo = TEMPO_ISO)
+     .tempo = TEMPO_IDADE)
 
 DADO(CodigoDoPedido, codigoDoUltimoPedido, BLOCO_DA_BASE + 7, 1, SEM_VALOR,
      .rotulo = "Código do último pedido", .leitura = CANAIS_DE_CONSULTA, .grupo = "pedidos")
