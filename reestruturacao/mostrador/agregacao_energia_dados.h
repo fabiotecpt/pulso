@@ -291,23 +291,12 @@ AE_PERFIL(L3, SERIE_L3, " (L3)", "perfil_l3")
        .unidade = "kWh", .decimais = 3, .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G,         \
        .nascimento = true)
 
-#define AE_CICLO(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R, K_NOME, K_BASE, K_R)    \
-  AE_GRANDEZA(A_NOME##C_NOME##Vazio##K_NOME##S_NOME, A_I, S_I, C_I, (K_BASE) + PERIODO_VAZIO,     \
-              A_R ": " C_R " em vazio, ciclo " K_R S_R, G)                                        \
-  AE_GRANDEZA(A_NOME##C_NOME##Ponta##K_NOME##S_NOME, A_I, S_I, C_I, (K_BASE) + PERIODO_PONTA,     \
-              A_R ": " C_R " em ponta, ciclo " K_R S_R, G)                                        \
-  AE_GRANDEZA(A_NOME##C_NOME##Cheia##K_NOME##S_NOME, A_I, S_I, C_I, (K_BASE) + PERIODO_CHEIA,     \
-              A_R ": " C_R " em cheia, ciclo " K_R S_R, G)                                        \
-  AE_GRANDEZA(A_NOME##C_NOME##ForaDeVazio##K_NOME##S_NOME, A_I, S_I, C_I,                         \
-              (K_BASE) + CASA_DO_FORA_DE_VAZIO, A_R ": " C_R " fora de vazio, ciclo " K_R S_R, G)
+//  O nome e o rótulo vão pela ordem âmbito, ciclo, conta, período e fase, a fase
+//  no fim como no codec_mundo; o simples ocupa o lugar do ciclo e não tem
+//  período, e o total não tem fase.
+#define AE_CICLO(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R, K_NOME, K_BASE, K_R)      AE_GRANDEZA(A_NOME##Ciclo##K_NOME##C_NOME##Vazio##S_NOME, A_I, S_I, C_I,                                      (K_BASE) + PERIODO_VAZIO, A_R " Ciclo " K_R " " C_R " Vazio" S_R, G)                  AE_GRANDEZA(A_NOME##Ciclo##K_NOME##C_NOME##Ponta##S_NOME, A_I, S_I, C_I,                                      (K_BASE) + PERIODO_PONTA, A_R " Ciclo " K_R " " C_R " Ponta" S_R, G)                  AE_GRANDEZA(A_NOME##Ciclo##K_NOME##C_NOME##Cheia##S_NOME, A_I, S_I, C_I,                                      (K_BASE) + PERIODO_CHEIA, A_R " Ciclo " K_R " " C_R " Cheia" S_R, G)                  AE_GRANDEZA(A_NOME##Ciclo##K_NOME##C_NOME##ForaDeVazio##S_NOME, A_I, S_I, C_I,                                (K_BASE) + CASA_DO_FORA_DE_VAZIO, A_R " Ciclo " K_R " " C_R " Fora de Vazio" S_R, G)
 
-#define AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R)                         \
-  AE_GRANDEZA(A_NOME##C_NOME##Simples##S_NOME, A_I, S_I, C_I, CASA_DO_SIMPLES,                    \
-              A_R ": " C_R " simples" S_R, G)                                                     \
-  AE_CICLO(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R, Diario,                       \
-           CASAS_DO_CICLO_DIARIO, "diário")                                                       \
-  AE_CICLO(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R, Semanal,                      \
-           CASAS_DO_CICLO_SEMANAL, "semanal")
+#define AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R)                           AE_GRANDEZA(A_NOME##Simples##C_NOME##S_NOME, A_I, S_I, C_I, CASA_DO_SIMPLES,                                  A_R " Simples " C_R S_R, G)                                                           AE_CICLO(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R, Diario,                                  CASAS_DO_CICLO_DIARIO, "Diário")                                                         AE_CICLO(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R, Semanal,                                 CASAS_DO_CICLO_SEMANAL, "Semanal")
 
 #define AE_INDICADORES(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G)                                     \
   DADO(uint16_t, A_NOME##EnergiaConhecida##S_NOME,                                                \
@@ -324,9 +313,9 @@ AE_PERFIL(L3, SERIE_L3, " (L3)", "perfil_l3")
        .grupo = G, .tempo = TEMPO_DURACAO)
 
 #define AE_SERIE(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G)                                           \
-  AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, Consumo, CONTA_CONSUMO, "consumo")              \
-  AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, Excedente, CONTA_EXCEDENTE, "excedente")        \
-  AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, Cancelado, CONTA_CANCELADO, "cancelado")        \
+  AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, Consumo, CONTA_CONSUMO, "Consumo")              \
+  AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, Excedente, CONTA_EXCEDENTE, "Excedente")        \
+  AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, Cancelado, CONTA_CANCELADO, "Cancelado")        \
   AE_INDICADORES(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G)
 
 #define AE_AMBITO(A_NOME, A_I, A_R, G)                                                            \

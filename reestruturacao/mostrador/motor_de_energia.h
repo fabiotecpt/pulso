@@ -225,7 +225,7 @@ struct MotorDeEnergia {
   int64_t medidoExportado;
   int64_t medidoSegundos;
 
-  //  O perfil: a energia média de cada hora legal, por conta, em mWh por
+  //  O perfil: a energia média de cada hora legal, por conta, em µWh por
   //  segundo, dos sete dias completos antes do dia em que a lacuna começa.
   int64_t perfilTaxa[MOTOR_HORAS_DO_DIA][NUMERO_DE_CONTAS_DA_ENERGIA];
   bool    perfilValido[MOTOR_HORAS_DO_DIA];
@@ -296,6 +296,10 @@ void motorBalanco(int64_t importado, int64_t exportado, int64_t energia[NUMERO_D
 //  Divisão inteira ao mais próximo, com o meio para longe do zero. O
 //  denominador é sempre positivo.
 int64_t motorDividirArredondado(int64_t numerador, int64_t denominador);
+
+//  a × b ÷ c ao mais próximo, sem transbordar no produto. c positivo; um
+//  quociente que não caiba em 64 bits sai no limite.
+int64_t motorMultiplicarDividir(int64_t a, int64_t b, int64_t c);
 
 //  A taxa do perfil de uma hora em W médios. Zero numa hora inválida.
 uint32_t motorPerfilEmWatts(const MotorDeEnergia& m, uint8_t hora, uint8_t conta);

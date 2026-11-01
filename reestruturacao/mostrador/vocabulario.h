@@ -583,7 +583,7 @@ static const uint8_t TAMANHO_DO_TEXTO_DO_LOG   = 192;
 
 //  A largura da coluna do nome de um dado na consola. Um nome mais comprido
 //  sai inteiro, e só essa linha desalinha.
-static const uint8_t LARGURA_DO_NOME = 36;
+static const uint8_t LARGURA_DO_NOME = 44;
 
 //  A largura da coluna do valor, antes da idade.
 static const uint8_t LARGURA_DO_VALOR = 26;

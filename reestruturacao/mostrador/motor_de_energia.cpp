@@ -18,6 +18,46 @@ int64_t motorDividirArredondado(int64_t numerador, int64_t denominador) {
   return -((-numerador + denominador / 2LL) / denominador);
 }
 
+//  a × b ÷ c ao mais próximo, com o produto em 128 bits feitos de dois de 64:
+//  o perfil em µWh/s faz pesos que, vezes a energia de uma lacuna longa, não
+//  cabem em 64. Só inteiros, para dar o mesmo no ESP32 e no browser.
+int64_t motorMultiplicarDividir(int64_t a, int64_t b, int64_t c) {
+  if (c <= 0) return 0;
+  const bool     negativo = (a < 0) != (b < 0);
+  const uint64_t x        = (a < 0) ? (uint64_t)0 - (uint64_t)a : (uint64_t)a;
+  const uint64_t y        = (b < 0) ? (uint64_t)0 - (uint64_t)b : (uint64_t)b;
+  const uint64_t d        = (uint64_t)c;
+
+  // --- o produto: alto e baixo ---
+  const uint64_t x0 = x & 0xFFFFFFFFULL, x1 = x >> 32;
+  const uint64_t y0 = y & 0xFFFFFFFFULL, y1 = y >> 32;
+  const uint64_t p00 = x0 * y0, p01 = x0 * y1, p10 = x1 * y0, p11 = x1 * y1;
+  const uint64_t meio = (p00 >> 32) + (p01 & 0xFFFFFFFFULL) + (p10 & 0xFFFFFFFFULL);
+  uint64_t       baixo = (meio << 32) | (p00 & 0xFFFFFFFFULL);
+  uint64_t       alto  = p11 + (p01 >> 32) + (p10 >> 32) + (meio >> 32);
+
+  // --- mais meio divisor, para arredondar ---
+  const uint64_t antes = baixo;
+  baixo += d / 2;
+  if (baixo < antes) alto++;
+
+  // --- a divisão: o quociente tem de caber em 63 bits ---
+  if (alto >= d) return negativo ? INT64_MIN : INT64_MAX;
+  uint64_t resto = alto;
+  uint64_t quociente = 0;
+  for (int8_t bit = 63; bit >= 0; bit--) {
+    const bool transporte = (resto >> 63) != 0;
+    resto = (resto << 1) | ((baixo >> bit) & 1ULL);
+    quociente <<= 1;
+    if (transporte || resto >= d) {
+      resto -= d;
+      quociente |= 1ULL;
+    }
+  }
+  if (quociente > (uint64_t)INT64_MAX) return negativo ? INT64_MIN : INT64_MAX;
+  return negativo ? -(int64_t)quociente : (int64_t)quociente;
+}
+
 //  Uma soma para os campos de 32 bits das casas, que nunca passa dos limites.
 static uint32_t motorSomar32(uint32_t atual, int64_t mais) {
   int64_t soma = (int64_t)atual + mais;
@@ -302,7 +342,7 @@ static void motorCalcularPerfil(MotorDeEnergia& m, int64_t inicioDaLacunaUtc) {
     if (dias[h] < MOTOR_DIAS_MINIMOS_NO_PERFIL || segundos[h] <= 0) continue;
     m.perfilValido[h] = true;
     for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) {
-      const int64_t taxa = (soma[h][c] * 1000LL) / segundos[h];   // mWh por segundo
+      const int64_t taxa = (soma[h][c] * 1000000LL) / segundos[h];   // µWh por segundo
       m.perfilTaxa[h][c] = (taxa < 0) ? 0 : taxa;
     }
   }
@@ -310,8 +350,8 @@ static void motorCalcularPerfil(MotorDeEnergia& m, int64_t inicioDaLacunaUtc) {
 
 uint32_t motorPerfilEmWatts(const MotorDeEnergia& m, uint8_t hora, uint8_t conta) {
   if (hora >= MOTOR_HORAS_DO_DIA || conta >= NUMERO_DE_CONTAS_DA_ENERGIA || !m.perfilValido[hora]) return 0;
-  //  mWh/s × 3600 s/h ÷ 1000 = W.
-  return (uint32_t)motorDividirArredondado(m.perfilTaxa[hora][conta] * 36LL, 10LL);
+  //  µWh/s × 3600 s/h ÷ 1 000 000 = W.
+  return (uint32_t)motorDividirArredondado(m.perfilTaxa[hora][conta] * 36LL, 10000LL);
 }
 
 // ---------------------------------------------------------------------------
@@ -434,8 +474,8 @@ static void motorRepartirLacuna(MotorDeEnergia& m, int64_t desde, int64_t ate, i
       const int64_t ep = pesoTotal[CONTA_EXCEDENTE];
       const int64_t xp = pesoTotal[CONTA_CANCELADO];
       if (cp + xp > 0 && ep + xp > 0) {
-        const int64_t peloImportado = motorDividirArredondado(importado * xp, cp + xp);
-        const int64_t peloExportado = motorDividirArredondado(exportado * xp, ep + xp);
+        const int64_t peloImportado = motorMultiplicarDividir(importado, xp, cp + xp);
+        const int64_t peloExportado = motorMultiplicarDividir(exportado, xp, ep + xp);
         cancelado = (peloImportado < peloExportado) ? peloImportado : peloExportado;
       }
     }
@@ -480,7 +520,7 @@ static void motorRepartirLacuna(MotorDeEnergia& m, int64_t desde, int64_t ate, i
         total = pesoTotal[c];
       }
       acumulado[c] += peso;
-      const int64_t ateAqui = (q == ultimo) ? valores[c] : motorDividirArredondado(valores[c] * acumulado[c], total);
+      const int64_t ateAqui = (q == ultimo) ? valores[c] : motorMultiplicarDividir(valores[c], acumulado[c], total);
       p.energia[c] = ateAqui - dado[c];
       dado[c]      = ateAqui;
     }

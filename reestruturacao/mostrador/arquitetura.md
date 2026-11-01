@@ -76,7 +76,7 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 - 3.19.3. A **idade** é `agora − instante`, calculada na hora em que se mostra: "há x" se já passou, "daqui a x" se ainda não chegou. Não se guarda.
 - 3.19.4. **Os nomes dizem a escala**: um instante do relógio interno acaba em `EmMs`; um valor em UTC (segundos desde 1970) acaba em `EmUtc`; uma duração em milissegundos acaba em `Ms` (`cadenciaMs`, `duracaoDoUltimoPedidoMs`).
 
-3.20. **Dado composto**: um conjunto de dados com a mesma forma, repetido (os baldes da agregacao_energia: âmbito × série × conta × casa). Não é um tipo novo: declara-se por macros na lista da dona, que se expandem em linhas `DADO` comuns, com nomes colados (`faturaExcedentePontaSemanalL2`) e números por uma fórmula do `vocabulario.h` (`numeroDaEnergia`). Cada linha passa pelas verificações de todas.
+3.20. **Dado composto**: um conjunto de dados com a mesma forma, repetido (os baldes da agregacao_energia: âmbito × série × conta × casa). Não é um tipo novo: declara-se por macros na lista da dona, que se expandem em linhas `DADO` comuns, com nomes colados (`faturaCicloSemanalExcedentePontaL2`) e números por uma fórmula do `vocabulario.h` (`numeroDaEnergia`). Cada linha passa pelas verificações de todas.
 
 3.21. **Contrato**: o `<tarefa>.h` de uma tarefa. Diz o que as outras podem usar dela: os tipos, as funções e, se a tarefa tiver dados, o estado.
 
@@ -530,9 +530,9 @@ OPCOES_LISTA(CaminhoParaABase,
 | 20.1.2 | média | um dia médio, por período, dos 7 dias completos antes de hoje | a estimativa do fim da fatura; o gasto médio por dia | sim, como âmbito |
 | 20.1.3 | perfil | a potência média de cada hora do dia, nos 7 dias completos antes da lacuna | repartir uma lacuna (a Base em falta) pela forma do dia, e não por igual | sim, em listas de 24 |
 
-20.2. **As grandezas**: `número = 11200 + âmbito × 400 + série × 100 + conta × 20 + casa` (`numeroDaEnergia`, no `vocabulario.h`). Âmbitos: hoje, fatura em curso, média diária, estimativa, e lugar para mais três. Séries: o total (os agregados, o que se fatura) e L1 a L3, que não lhe somam. Contas: consumo, excedente, cancelado, e lugar para uma quarta. Casas: 0 o simples; o período (1 vazio, 2 ponta, 3 cheia, 4 a 8 reservados, 9 fora de vazio) no ciclo diário, e 10 + o período no semanal. De 80 a 99 de cada série, os indicadores: a energia conhecida, o período certo e o tempo conhecido. Cada grandeza tem o seu nascimento (15.2).
+20.2. **As grandezas**: `número = 11200 + âmbito × 400 + série × 100 + conta × 20 + casa` (`numeroDaEnergia`, no `vocabulario.h`). Âmbitos: hoje, fatura em curso, média diária, estimativa, e lugar para mais três. Séries: o total (os agregados, o que se fatura) e L1 a L3, que não lhe somam. Contas: consumo, excedente, cancelado, e lugar para uma quarta. Casas: 0 o simples; o período (1 vazio, 2 ponta, 3 cheia, 4 a 8 reservados, 9 fora de vazio) no ciclo diário, e 10 + o período no semanal. De 80 a 99 de cada série, os indicadores: a energia conhecida, o período certo e o tempo conhecido. Cada grandeza tem o seu nascimento (15.2). Os nomes vão por âmbito, ciclo, conta, período e fase, a fase no fim como no codec_mundo (`hojeCicloDiarioConsumoVazioL1`, `hojeSimplesConsumo`); os rótulos pela mesma ordem.
 
-20.3. **O motor** (`motor_de_energia.h`) é puro: o que precisa de fora entra pelas ligações (a hora legal, os períodos, para onde vai a energia, ceder o processador), para correr também no browser (21.2.11). Há um por série, e o único ponto por onde passa a energia que se conta é a `motorSomarPeca`.
+20.3. **O motor** (`motor_de_energia.h`) é puro: o que precisa de fora entra pelas ligações (a hora legal, os períodos, para onde vai a energia, ceder o processador), para correr também no browser (21.2.11). Há um por série, e o único ponto por onde passa a energia que se conta é a `motorSomarPeca`. Só usa inteiros, para dar o mesmo resultado nas duas plataformas sem depender do compilador: o perfil em µWh/s, e os produtos grandes pela `motorMultiplicarDividir`.
 
 ## 21. Pendências
 
