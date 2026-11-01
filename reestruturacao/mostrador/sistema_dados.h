@@ -154,7 +154,8 @@ DADO(int16_t, temperaturaDoChip, BLOCO_DO_SISTEMA + 16, 1, SEM_VALOR,
 //  Interna e PSRAM separadas: somadas, um aperto de RAM interna escondia-se
 //  atrás de oito megabytes de folga externa.
 //
-//  O TOTAL não muda num arranque: está aqui para se ler o livre contra ele.
+//  O TOTAL não muda num arranque: está aqui para se ler o livre contra ele,
+//  e as percentagens fazem essa conta.
 //
 //  DUAS MÍNIMAS, de propósito: a exata é a do sistema, o mínimo verdadeiro
 //  desde o arranque, e não sabe quando; a vista é a da amostra de cada
@@ -169,39 +170,58 @@ DADO(uint32_t, ramInternaTotal, BLOCO_DO_SISTEMA + 17, 1, SEM_VALOR,
 DADO(uint32_t, ramInternaLivre, BLOCO_DO_SISTEMA + 18, 1, SEM_VALOR,
      .rotulo = "Livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "memoria interna")
 
-DADO(uint32_t, ramInternaMaiorBloco, BLOCO_DO_SISTEMA + 19, 1, SEM_VALOR,
+//  O livre em percentagem do total, em décimas: lê-se de relance.
+DADO(uint16_t, ramInternaLivrePercentagem, BLOCO_DO_SISTEMA + 19, 1, SEM_VALOR,
+     .rotulo = "Livre", .unidade = "%", .decimais = 1, .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "memoria interna")
+
+DADO(uint32_t, ramInternaMaiorBloco, BLOCO_DO_SISTEMA + 20, 1, SEM_VALOR,
      .rotulo = "Maior bloco livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "memoria interna")
 
-DADO(uint32_t, ramInternaMinimaExata, BLOCO_DO_SISTEMA + 20, 1, SEM_VALOR,
+DADO(uint32_t, ramInternaMinimaExata, BLOCO_DO_SISTEMA + 21, 1, SEM_VALOR,
      .rotulo = "Mínima exata", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "memoria interna")
 
-DADO(uint32_t, ramInternaMinimaVista, BLOCO_DO_SISTEMA + 21, 1, SEM_VALOR,
+//  A mínima exata em percentagem do total, em décimas: o pior aperto desde o
+//  arranque, de relance.
+DADO(uint16_t, ramInternaMinimaPercentagem, BLOCO_DO_SISTEMA + 22, 1, SEM_VALOR,
+     .rotulo = "Mínima exata", .unidade = "%", .decimais = 1, .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "memoria interna")
+
+DADO(uint32_t, ramInternaMinimaVista, BLOCO_DO_SISTEMA + 23, 1, SEM_VALOR,
      .rotulo = "Mínima vista", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "memoria interna")
 
-DADO(int64_t, ramInternaMinimaVistaEmMs, BLOCO_DO_SISTEMA + 22, 1, SEM_VALOR,
+DADO(int64_t, ramInternaMinimaVistaEmMs, BLOCO_DO_SISTEMA + 24, 1, SEM_VALOR,
      .rotulo = "Mínima vista em", .leitura = CANAIS_DE_CONSULTA, .grupo = "memoria interna",
      .tempo = TEMPO_ISO)
 
 //  Sem valor se o aparelho arrancou sem PSRAM.
-DADO(uint32_t, psramTotal, BLOCO_DO_SISTEMA + 23, 1, SEM_VALOR,
+DADO(uint32_t, psramTotal, BLOCO_DO_SISTEMA + 25, 1, SEM_VALOR,
      .rotulo = "Total", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "psram")
 
-DADO(uint32_t, psramLivre, BLOCO_DO_SISTEMA + 24, 1, SEM_VALOR,
+DADO(uint32_t, psramLivre, BLOCO_DO_SISTEMA + 26, 1, SEM_VALOR,
      .rotulo = "Livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "psram")
 
-DADO(uint32_t, psramMaiorBloco, BLOCO_DO_SISTEMA + 25, 1, SEM_VALOR,
+DADO(uint16_t, psramLivrePercentagem, BLOCO_DO_SISTEMA + 27, 1, SEM_VALOR,
+     .rotulo = "Livre", .unidade = "%", .decimais = 1, .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "psram")
+
+DADO(uint32_t, psramMaiorBloco, BLOCO_DO_SISTEMA + 28, 1, SEM_VALOR,
      .rotulo = "Maior bloco livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "psram")
 
-DADO(uint32_t, psramMinimaExata, BLOCO_DO_SISTEMA + 26, 1, SEM_VALOR,
+DADO(uint32_t, psramMinimaExata, BLOCO_DO_SISTEMA + 29, 1, SEM_VALOR,
      .rotulo = "Mínima exata", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "psram")
 
-DADO(uint32_t, psramMinimaVista, BLOCO_DO_SISTEMA + 27, 1, SEM_VALOR,
+DADO(uint16_t, psramMinimaPercentagem, BLOCO_DO_SISTEMA + 30, 1, SEM_VALOR,
+     .rotulo = "Mínima exata", .unidade = "%", .decimais = 1, .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "psram")
+
+DADO(uint32_t, psramMinimaVista, BLOCO_DO_SISTEMA + 31, 1, SEM_VALOR,
      .rotulo = "Mínima vista", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "psram")
 
-DADO(int64_t, psramMinimaVistaEmMs, BLOCO_DO_SISTEMA + 28, 1, SEM_VALOR,
+DADO(int64_t, psramMinimaVistaEmMs, BLOCO_DO_SISTEMA + 32, 1, SEM_VALOR,
      .rotulo = "Mínima vista em", .leitura = CANAIS_DE_CONSULTA, .grupo = "psram",
      .tempo = TEMPO_ISO)
 
@@ -211,16 +231,16 @@ DADO(int64_t, psramMinimaVistaEmMs, BLOCO_DO_SISTEMA + 28, 1, SEM_VALOR,
 //  Os quatro dados que todas as tarefas têm (arquitetura.md). A cadência é a
 //  da amostra da memória; durante a espera do reinício é o passo da espera.
 
-DADO(uint32_t, pilhaMinimaLivre, BLOCO_DO_SISTEMA + 29, 1, SEM_VALOR,
+DADO(uint32_t, pilhaMinimaLivre, BLOCO_DO_SISTEMA + 33, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "tarefa")
 
-DADO(uint32_t, pilhaTotal, BLOCO_DO_SISTEMA + 30, 1, PILHA_DO_SISTEMA,
+DADO(uint32_t, pilhaTotal, BLOCO_DO_SISTEMA + 34, 1, PILHA_DO_SISTEMA,
      .rotulo = "Pilha", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
 
-DADO(int64_t, cadenciaMs, BLOCO_DO_SISTEMA + 31, 1, SEM_VALOR,
+DADO(int64_t, cadenciaMs, BLOCO_DO_SISTEMA + 35, 1, SEM_VALOR,
      .rotulo = "Cadência", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa", .tempo = TEMPO_DURACAO)
 
-DADO(int64_t, estadoAtualizadoEmMs, BLOCO_DO_SISTEMA + 32, 1, SEM_VALOR,
+DADO(int64_t, estadoAtualizadoEmMs, BLOCO_DO_SISTEMA + 36, 1, SEM_VALOR,
      .rotulo = "Estado atualizado", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa",
      .tempo = TEMPO_IDADE)

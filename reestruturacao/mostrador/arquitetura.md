@@ -515,7 +515,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 19.5. **O firmware**: a `versaoDoFirmware` (`VERSAO_DO_FIRMWARE`) e o `compiladoEm`, o texto do `__DATE__` e do `__TIME__` tal como o compilador o dá, porque é a hora local do PC que compilou, sem fuso.
 
-19.6. **A memória**: interna e PSRAM separadas, cada uma com o total (para ler o livre contra ele), o livre, o maior bloco livre, a mínima exata (a do sistema, que não sabe quando) e a mínima vista (a da amostra de cada segundo, com o instante em `TEMPO_ISO`).
+19.6. **A memória**: interna e PSRAM separadas, cada uma com o total (para ler o livre contra ele), o livre, o maior bloco livre, a mínima exata (a do sistema, que não sabe quando), o livre e a mínima exata também em percentagem do total, em décimas, e a mínima vista (a da amostra de cada segundo, com o instante em `TEMPO_ISO`).
 
 19.7. **A temperatura do chip**, pelo sensor interno do ESP32-S3, em décimas de grau, na amostra de cada segundo. É a do chip e não a do ar: diz se o aparelho aquece dentro da caixa.
 

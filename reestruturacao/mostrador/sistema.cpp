@@ -239,19 +239,36 @@ static void sistemaAmostrarMinima(Dado<uint32_t, false>& minima, Dado<int64_t, f
   em.definir(agora);
 }
 
+//  Uma parte do total, em décimas de percentagem: 1000 é tudo. Sem total não
+//  há percentagem.
+static void sistemaDefinirPercentagem(Dado<uint16_t, false>& percentagem, uint32_t parte,
+                                      const Dado<uint32_t, false>& total) {
+  if (!total.valorJaExisteFuncao() || total.valor == 0) {
+    percentagem.semValor();
+    return;
+  }
+  percentagem.definir((uint16_t)(((uint64_t)parte * 1000ULL + total.valor / 2) / total.valor));
+}
+
 static void sistemaAmostrarMemoria(EstadoSistema& d, int64_t agora) {
   const uint32_t interna = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
   const uint32_t livre   = (uint32_t)heap_caps_get_free_size(interna);
+  const uint32_t minima  = (uint32_t)heap_caps_get_minimum_free_size(interna);
   d.ramInternaLivre.definir(livre);
   d.ramInternaMaiorBloco.definir((uint32_t)heap_caps_get_largest_free_block(interna));
-  d.ramInternaMinimaExata.definir((uint32_t)heap_caps_get_minimum_free_size(interna));
+  d.ramInternaMinimaExata.definir(minima);
+  sistemaDefinirPercentagem(d.ramInternaLivrePercentagem, livre, d.ramInternaTotal);
+  sistemaDefinirPercentagem(d.ramInternaMinimaPercentagem, minima, d.ramInternaTotal);
   sistemaAmostrarMinima(d.ramInternaMinimaVista, d.ramInternaMinimaVistaEmMs, livre, agora);
 
   if (!sistemaTemPsram) return;
-  const uint32_t psram = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+  const uint32_t psram       = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+  const uint32_t psramMinima = (uint32_t)heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM);
   d.psramLivre.definir(psram);
   d.psramMaiorBloco.definir((uint32_t)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
-  d.psramMinimaExata.definir((uint32_t)heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM));
+  d.psramMinimaExata.definir(psramMinima);
+  sistemaDefinirPercentagem(d.psramLivrePercentagem, psram, d.psramTotal);
+  sistemaDefinirPercentagem(d.psramMinimaPercentagem, psramMinima, d.psramTotal);
   sistemaAmostrarMinima(d.psramMinimaVista, d.psramMinimaVistaEmMs, psram, agora);
 }
 
