@@ -9,9 +9,10 @@
 //    fatura em curso, nos dois ciclos, e publica-os como grandezas, com a
 //    média diária e a estimativa da fatura, tiradas do anel.
 //
-//  ENTRA EM REGIME À ESPERA DE NADA DO ARMAZENAMENTO: entrega os registos de 5
-//  min e pede os do arranque pelo armazenamento.h, e enquanto o armazenamento
-//  não os guardar a reconstrução diz "sem ficheiros" e o regime começa vazio.
+//  OS FICHEIROS SÃO DO ARMAZENAMENTO: entrega os registos de 5 min e pede os
+//  do arranque pelo armazenamento.h. Espera que a montagem da flash esteja
+//  decidida, e sem flash a reconstrução diz "sem ficheiros" e o regime começa
+//  vazio.
 //
 //  O ANEL tem tranca própria: a tarefa trá-la durante cada passagem, e quem
 //  copia o anel (o comando anel da consola) espera por ela.
@@ -826,6 +827,7 @@ static RetratoDoMundo aeLerMundo() {
 //  situação devolvida é a de reconstruir.
 static SituacaoDaAgregacaoEnergia aeAEsperaDe(const RetratoDoMundo& mundo, int64_t& agoraUtc) {
   if (!mundo.apurado) return AGREGACAO_A_ESPERA_DO_MUNDO;
+  if (!armazenamentoMontagemDecidida()) return AGREGACAO_A_ESPERA_DA_FLASH;
   if (!relogioAgora(agoraUtc)) return AGREGACAO_A_ESPERA_DA_HORA;
 
   int8_t diario = -1, semanal = -1;

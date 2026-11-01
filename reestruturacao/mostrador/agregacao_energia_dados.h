@@ -49,6 +49,7 @@ OPCOES_LISTA(MetodoDasLacunas,
 //    parada                o mundo foi retirado em regime: vem aí um reinício
 OPCOES_LISTA(SituacaoDaAgregacaoEnergia,
              OPCAO(AGREGACAO_A_ESPERA_DO_MUNDO,     "a_espera_do_mundo",     "À espera do mundo"),
+             OPCAO(AGREGACAO_A_ESPERA_DA_FLASH,     "a_espera_da_flash",     "À espera da flash"),
              OPCAO(AGREGACAO_A_ESPERA_DA_HORA,      "a_espera_da_hora",      "À espera da hora"),
              OPCAO(AGREGACAO_A_ESPERA_DA_ERSE,      "a_espera_da_erse",      "À espera da ERSE"),
              OPCAO(AGREGACAO_A_ESPERA_DAS_LEITURAS, "a_espera_das_leituras", "À espera das leituras"),
@@ -57,7 +58,7 @@ OPCOES_LISTA(SituacaoDaAgregacaoEnergia,
              OPCAO(AGREGACAO_PARADA,                "parada",                "Parada, a reiniciar"))
 
 //  Como acabou a reconstrução do arranque.
-//    sem ficheiros   o armazenamento ainda não guarda registos de energia
+//    sem ficheiros   sem flash, ou sem janela para ler
 //    concluída       leu até ao fim
 //    leitura falhou  a leitura parou a meio; o que se leu até aí conta
 OPCOES_LISTA(ResultadoDaReconstrucao,

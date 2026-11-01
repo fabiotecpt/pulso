@@ -1,128 +1,1454 @@
 // ============================================================================
-//  armazenamento.cpp — A flash, na forma mínima que cumpre o contrato
+//  armazenamento.cpp — A flash e os ficheiros de registos
 //
-//  Hoje monta o LittleFS no arranque, formata quando a reposição o pede, e lê
-//  e grava ficheiros inteiros. Quando a tarefa armazenamento entrar no
-//  projeto — os ficheiros de dados, a fila de gravação, as quarentenas — é
-//  este ficheiro que é substituído. O armazenamento.h fica.
+//  PAPEL
+//    O ÚNICO DONO DA FLASH. Monta o LittleFS — formatando antes, se a
+//    reposição for total —, recebe das agregações os registos já montados e
+//    escreve-os nos ficheiros mensais, vigia o espaço e apaga o que tem de
+//    sair. Quem mais precisar de um ficheiro usa as funções de ficheiro daqui,
+//    que correm na tarefa de quem as chama. Quem quer ler registos lê-os por
+//    aqui, também na tarefa de quem chama, pela família e pelo UTC.
+//
+//  ---------------------------------------------------------------------------
+//  A MONTAGEM
+//  ---------------------------------------------------------------------------
+//  Corre no início da tarefa, antes de alguém ter ficheiros abertos: é a única
+//  altura em que se pode formatar com segurança. Quem precisa da flash espera
+//  pelo resultado (armazenamento.h).
+//
+//  Formatar apaga tudo, por isso tenta-se primeiro montar, até três vezes.
+//  Só depois se formata e monta, outra vez até três vezes. Antes de formatar
+//  publica-se a fase e espera-se um pouco, para o ecrã ter tempo de dizer
+//  "a formatar" antes de a flash ocupar o processador.
+//
+//  O LittleFS SÓ SABE QUAL É A PARTIÇÃO DEPOIS DE UM begin(): antes disso o
+//  nome dela é nulo, e o format() procura uma partição do subtipo littlefs,
+//  que a nossa não é — falha sem formatar nada. Por isso, antes de formatar,
+//  há sempre um begin(), tenha ele montado ou não.
+//
+//  ---------------------------------------------------------------------------
+//  COMO SE GRAVA: UM REGISTO, UM FECHO
+//  ---------------------------------------------------------------------------
+//  Cada registo abre o ficheiro do mês, escreve na posição e fecha. O fecho é
+//  o sync do LittleFS: até lá, o ficheiro continua a ser o que era; depois
+//  dele, já é o novo. Um corte de energia a meio deixa o ficheiro como estava
+//  no último fecho, inteiro. Perde-se no máximo o registo em curso e o que
+//  ainda estiver na fila.
+//
+//  ---------------------------------------------------------------------------
+//  OS FICHEIROS
+//  ---------------------------------------------------------------------------
+//  Um por família e por mês do UTC: "/" + prefixo + "-AAAA-MM.bin". Cabeçalho
+//  de 20 B, big-endian: assinatura, versão do formato, família, t0 em UTC,
+//  intervalo em segundos, tamanho do registo, reserva. O t0 é o início do mês,
+//  e por isso
+//
+//      posição = (utc - t0) / intervalo      offset = 20 + posição × tamanho
+//
+//  é eterno. O utc de cada registo já vem como posição, posto por quem o
+//  montou: o início do intervalo.
+//
+//  ---------------------------------------------------------------------------
+//  REGRAS QUE NÃO SE NEGOCEIAM
+//  ---------------------------------------------------------------------------
+//  - Posição = instante. Sem hora não se grava: posição errada é pior do que
+//    registo em falta.
+//  - 0xFF é ausência, e ESCREVE-SE À MÃO. O LittleFS preenche com ZEROS o que
+//    fica entre o fim de um ficheiro e uma escrita mais à frente; por isso
+//    nunca se escreve para lá do fim — enche-se primeiro até lá com 0xFF.
+//  - Um registo para uma posição já escrita escreve por cima. Acontece com um
+//    recuo do relógio.
+//  - Um ficheiro cujo cabeçalho não bate não se toca: fica de lado com
+//    ".quarentena" no nome e começa-se outro. A perda fica confinada ao mês, e
+//    os dados antigos continuam lá para quem os quiser ver.
+//
+//  ---------------------------------------------------------------------------
+//  O ESPAÇO
+//  ---------------------------------------------------------------------------
+//  De minuto a minuto mede-se o espaço e percorre-se a pasta:
+//    - POR IDADE: os meses dos rotativos e as quarentenas de qualquer família
+//      saem ao 13.º mês, contado a partir do mês mais recente da família (e
+//      não do relógio: uma hora errada não apaga nada sozinha).
+//    - POR ESPAÇO: abaixo da reserva, apaga-se um ficheiro e mede-se outra vez.
+//      Primeiro as quarentenas, depois o mês mais antigo dos rotativos, e só
+//      sem mais nada o mês mais antigo do energia, que é o que se fatura e o
+//      que tem de durar mais. O mês mais recente de cada família nunca sai.
+//
+//  A RESERVA NÃO É SÓ ESPAÇO. Segura duas coisas que, perdidas, partem o
+//  produto, e é a maior das duas que vale:
+//
+//    VIDA ÚTIL      o LittleFS reparte o desgaste pelos blocos livres; com
+//                   poucos livres, os mesmos blocos levam com tudo. Com 2 MB
+//                   livres, 512 blocos, o pior caso dá mais de trinta anos aos
+//                   100 000 ciclos que a ficha do módulo garante.
+//
+//    O SUPERBLOCO   o diretório raiz começa nos blocos 0 e 1, que não mudam
+//                   de sítio. Ao fim de block_cycles compactações, o LittleFS
+//                   passa-o para um par novo — mas SÓ se mais de 1/8 do
+//                   sistema de ficheiros estiver livre. Sem isso, os blocos 0
+//                   e 1 levam com todos os commits do diretório até gastarem,
+//                   e sem eles não há montagem.
+//
+//  Por isso a reserva é 1/6 da partição, com um chão de 2 MB. Calcula-se do
+//  tamanho da partição medido, e acompanha qualquer tabela de partições.
+//
+//  CADÊNCIA
+//    Um segundo, dormindo na fila: um registo acorda a tarefa no instante em
+//    que chega.
 // ============================================================================
+
+#include <LittleFS.h>
+#include <esp_heap_caps.h>
+#include <time.h>
 
 #include "armazenamento.h"
 #include "configuracao.h"
+#include "consola.h"
 #include "logs.h"
+#include "registo.h"
+#include "relogio.h"
+#include "valores.h"
 
-#include <LittleFS.h>
+#define LISTA_DADOS     "armazenamento_dados.h"
+#define ESTADO          EstadoArmazenamento
+#define NOME_DA_TAREFA  "armazenamento"
+#define BLOCO_DA_TAREFA BLOCO_DO_ARMAZENAMENTO
+#include "gerar_tabela.h"
 
-//  Escritos no setup(), antes de qualquer tarefa correr; depois só se leem.
-static MontagemDaFlash armazenamentoEstadoDaMontagem   = MONTAGEM_POR_FAZER;
-static bool            armazenamentoFormatacaoFalhou   = false;
+static TaskHandle_t armazenamentoHandle = nullptr;
 
-static void armazenamentoTraduzirFormatada(int32_t valor, char* destino, size_t tamanho) {
-  snprintf(destino, tamanho, "%s", (valor == 0) ? "a pedido" : "a flash não montava");
+// ---------------------------------------------------------------------------
+//  Medidas — só quem programa as muda
+// ---------------------------------------------------------------------------
+
+//  O livre que a rotação nunca deixa perder: a partição a dividir por isto,
+//  com o chão de baixo. Ver "O ESPAÇO", em cima — É ESSENCIAL.
+//
+//  O DIVISOR TEM DE SER MENOR DO QUE 8. O LittleFS só muda o superbloco de
+//  sítio com mais de 1/8 livre, e uma reserva de 1/8 ou menos deixava o
+//  sistema de ficheiros chegar a esse ponto. O 6 dá folga para o que a
+//  medição não vê: o diretório e os blocos em trânsito.
+static const uint32_t ARMAZENAMENTO_DIVISOR_DA_RESERVA       = 6;
+static const uint32_t ARMAZENAMENTO_RESERVA_MINIMA_EM_BYTES  = 2UL * 1024UL * 1024UL;
+
+static_assert(ARMAZENAMENTO_DIVISOR_DA_RESERVA > 0 && ARMAZENAMENTO_DIVISOR_DA_RESERVA < 8,
+              "a reserva tem de ser MAIS de 1/8 da particao, senao o LittleFS deixa de "
+              "poder mudar o superbloco de sitio e os blocos 0 e 1 gastam-se");
+static_assert(ARMAZENAMENTO_RESERVA_MINIMA_EM_BYTES >= 512UL * 4096UL,
+              "o chao da reserva sao pelo menos 512 blocos livres, pela vida util");
+
+static uint32_t armazenamentoReservaPara(uint32_t bytesTotais) {
+  const uint32_t fracao = bytesTotais / ARMAZENAMENTO_DIVISOR_DA_RESERVA;
+  return (fracao > ARMAZENAMENTO_RESERVA_MINIMA_EM_BYTES) ? fracao
+                                                           : ARMAZENAMENTO_RESERVA_MINIMA_EM_BYTES;
 }
 
-void armazenamentoIniciar() {
-  logsRegistarTradutor(LOG_FLASH_FORMATADA,   armazenamentoTraduzirFormatada);
-  logsRegistarTradutor(LOG_FORMATACAO_FALHOU, armazenamentoTraduzirFormatada);
+//  As tentativas de montar, e depois as de formatar e montar: as mesmas.
+static const uint8_t ARMAZENAMENTO_TENTATIVAS_DA_MONTAGEM       = 3;
+static const int64_t ARMAZENAMENTO_PAUSA_ENTRE_TENTATIVAS_MS    = 200LL;
 
-  bool formatou = false;
+//  Entre publicar "a formatar" e começar. Chega para uma tarefa ler o estado
+//  na sua cadência e desenhar.
+//
+//  >>> AQUI quando o ecrã migrar, a pausa fixa pode passar a uma confirmação
+//  dele ("já mostrei").
+static const int64_t ARMAZENAMENTO_ESPERA_ANTES_DE_FORMATAR_MS  = 1000LL;
 
-  //  A reposição total: formata-se antes de montar, que é a única altura em
-  //  que ninguém tem ficheiros abertos.
-  if (configuracaoAmbitoDoArranque() == REPOR_TUDO) {
-    if (LittleFS.format()) {
-      formatou = true;
-      registarLog(LOG_AVISO, LOG_FLASH_FORMATADA, 0);
-    } else {
-      armazenamentoFormatacaoFalhou = true;
-      registarLog(LOG_FALHA, LOG_FORMATACAO_FALHOU, 0);
-    }
-  }
+//  O passo de quem espera pela montagem.
+static const int64_t ARMAZENAMENTO_PASSO_DA_ESPERA_MS           = 50LL;
 
-  bool montou = LittleFS.begin(false);
+static const int64_t ARMAZENAMENTO_CADENCIA_MS                  = 1000LL;
 
-  //  Uma flash que nunca foi formatada não monta: é o primeiro arranque de um
-  //  aparelho novo. Formata-se, e diz-se.
-  if (!montou) {
-    if (LittleFS.format()) {
-      formatou = true;
-      registarLog(LOG_AVISO, LOG_FLASH_FORMATADA, 1);
-      montou = LittleFS.begin(false);
-    } else {
-      registarLog(LOG_FALHA, LOG_FORMATACAO_FALHOU, 1);
-    }
-  }
+//  De quanto em quanto tempo se mede o espaço e se percorre a pasta.
+static const int64_t ARMAZENAMENTO_PERIODO_DO_INVENTARIO_MS     = 60000LL;
 
-  if (!montou)        armazenamentoEstadoDaMontagem = MONTAGEM_FALHOU;
-  else if (formatou)  armazenamentoEstadoDaMontagem = MONTAGEM_FEITA_DEPOIS_DE_FORMATAR;
-  else                armazenamentoEstadoDaMontagem = MONTAGEM_FEITA;
+//  Sem registo gravado há mais do que isto, a situação passa a "sem
+//  registos". Dois intervalos de cinco minutos.
+static const int64_t ARMAZENAMENTO_SILENCIO_MS                  = 600000LL;
+
+//  Quantos meses um rotativo e uma quarentena guardam. Ao nascer o 13.º, o
+//  mais antigo sai.
+static const int32_t ARMAZENAMENTO_MESES_GUARDADOS              = 12;
+
+//  Quantos ficheiros a rotação por espaço apaga numa passagem, no máximo. Em
+//  regime basta um; o teto só impede que um engano apague tudo de uma vez.
+static const uint8_t ARMAZENAMENTO_MAXIMO_APAGADOS_POR_ESPACO   = 4;
+
+//  Quantos ficheiros a idade, ou a limpeza dos temporários, apaga numa
+//  passagem. Os que sobrarem saem na passagem seguinte.
+static const uint8_t ARMAZENAMENTO_MAXIMO_APAGADOS_POR_PASSAGEM = 24;
+
+// --- o cabeçalho ------------------------------------------------------------
+static const uint8_t  ARMAZENAMENTO_TAMANHO_DO_CABECALHO = 20;
+static const uint16_t ARMAZENAMENTO_ASSINATURA           = 0x4D58;   // "MX"
+static const uint8_t  ARMAZENAMENTO_VERSAO_DO_FORMATO    = 1;
+
+//  O maior nome, "/tri-energia-2026-10.bin.quarentena", são 35 caracteres;
+//  com o temporário de um nome de outros ficheiros também cabe. Fica folga.
+static const uint8_t ARMAZENAMENTO_TAMANHO_DO_NOME = 48;
+
+static const char ARMAZENAMENTO_SUFIXO_DA_QUARENTENA[] = ".quarentena";
+
+//  O maior registo é o do tri-energia.
+static const uint8_t ARMAZENAMENTO_TAMANHO_MAXIMO_DO_REGISTO = TAMANHO_DO_REGISTO_DE_TRI_ENERGIA;
+
+// --- os motivos de um registo recusado ----------------------------------------
+static const uint8_t ARMAZENAMENTO_RECUSA_SEM_HORA  = 1;
+static const uint8_t ARMAZENAMENTO_RECUSA_FAMILIA   = 2;
+static const uint8_t ARMAZENAMENTO_RECUSA_TAMANHO   = 3;
+static const uint8_t ARMAZENAMENTO_RECUSA_SEM_FLASH = 4;
+
+// --- os motivos de uma formatação ---------------------------------------------
+static const uint8_t ARMAZENAMENTO_FORMATACAO_A_PEDIDO     = 0;
+static const uint8_t ARMAZENAMENTO_FORMATACAO_POR_NAO_MONTAR = 1;
+
+// ---------------------------------------------------------------------------
+//  As famílias
+// ---------------------------------------------------------------------------
+//  A posição na tabela é o número da FamiliaDeRegisto, e o compilador
+//  confere-o.
+
+struct ArmazenamentoFamilia {
+  FamiliaDeRegisto familia;
+  const char*      prefixo;
+  int64_t          intervaloEmSegundos;
+  uint8_t          tamanhoDoRegisto;
+  bool             rotativo;            // sai ao 13.º mês
+};
+
+static constexpr ArmazenamentoFamilia ARMAZENAMENTO_FAMILIAS[] = {
+    {FAMILIA_ENERGIA,     PREFIXO_ENERGIA,     INTERVALO_DOS_REGISTOS_DE_ENERGIA_S,
+     TAMANHO_DO_REGISTO_DE_ENERGIA,     false},
+    {FAMILIA_TRI_ENERGIA, PREFIXO_TRI_ENERGIA, INTERVALO_DOS_REGISTOS_DE_ENERGIA_S,
+     TAMANHO_DO_REGISTO_DE_TRI_ENERGIA, true}};
+
+static_assert(sizeof(ARMAZENAMENTO_FAMILIAS) / sizeof(ARMAZENAMENTO_FAMILIAS[0]) ==
+                  NUMERO_DE_FAMILIAS_DE_REGISTO,
+              "ARMAZENAMENTO_FAMILIAS tem de ter uma linha por FamiliaDeRegisto");
+
+static_assert([]() constexpr {
+                if (LISTA_DE_FamiliaDeRegisto.numero != NUMERO_DE_FAMILIAS_DE_REGISTO) return false;
+                for (uint8_t i = 0; i < NUMERO_DE_FAMILIAS_DE_REGISTO; i++) {
+                  if ((uint8_t)ARMAZENAMENTO_FAMILIAS[i].familia != i) return false;
+                  if (ARMAZENAMENTO_FAMILIAS[i].tamanhoDoRegisto == 0 ||
+                      ARMAZENAMENTO_FAMILIAS[i].tamanhoDoRegisto > ARMAZENAMENTO_TAMANHO_MAXIMO_DO_REGISTO) {
+                    return false;
+                  }
+                  if (ARMAZENAMENTO_FAMILIAS[i].intervaloEmSegundos <= 0 ||
+                      86400 % ARMAZENAMENTO_FAMILIAS[i].intervaloEmSegundos != 0) {
+                    return false;
+                  }
+                }
+                return true;
+              }(),
+              "ARMAZENAMENTO_FAMILIAS: fora de ordem, tamanho ou intervalo impossíveis");
+
+static const char* armazenamentoPrefixo(uint8_t familia) {
+  return (familia < NUMERO_DE_FAMILIAS_DE_REGISTO) ? ARMAZENAMENTO_FAMILIAS[familia].prefixo : nullptr;
 }
 
-MontagemDaFlash armazenamentoMontagem() { return armazenamentoEstadoDaMontagem; }
+// ---------------------------------------------------------------------------
+//  O estado
+// ---------------------------------------------------------------------------
+//  Monta-se aqui e publica-se inteiro. Só esta tarefa lhe toca, a não ser no
+//  armazenamentoIniciar(), antes de ela existir.
+static EstadoArmazenamento armazenamentoTrabalho;
+
+void armazenamentoLer(EstadoArmazenamento& destino) { estadoDaTarefa.ler(destino); }
+
+void armazenamentoConsultar(void (*funcao)(const EstadoArmazenamento& estado, void* contexto),
+                            void* contexto) {
+  estadoDaTarefa.consultar([&](const EstadoArmazenamento& estado) { funcao(estado, contexto); });
+}
+
+//  Os dados de cada família, pelo número dela.
+struct DadosDaFamilia {
+  Dado<int64_t>*  ultimoRegistoEmUtc;
+  Dado<int64_t>*  ultimaGravacaoEmMs;
+  Dado<uint32_t>* gravados;
+  Dado<uint16_t>* meses;
+  Dado<int64_t>*  mesMaisAntigoEmUtc;
+};
+
+static DadosDaFamilia armazenamentoDadosDaFamilia(EstadoArmazenamento& d, uint8_t familia) {
+  if (familia == FAMILIA_TRI_ENERGIA) {
+    return {&d.ultimoRegistoDeTriEnergiaEmUtc, &d.ultimaGravacaoDeTriEnergiaEmMs,
+            &d.registosDeTriEnergiaGravados, &d.mesesDeTriEnergia, &d.mesMaisAntigoDeTriEnergiaEmUtc};
+  }
+  return {&d.ultimoRegistoDeEnergiaEmUtc, &d.ultimaGravacaoDeEnergiaEmMs, &d.registosDeEnergiaGravados,
+          &d.mesesDeEnergia, &d.mesMaisAntigoDeEnergiaEmUtc};
+}
+
+// ---------------------------------------------------------------------------
+//  A montagem, vista de fora
+// ---------------------------------------------------------------------------
+//  Escritas só por esta tarefa e lidas por todas, sem tranca: cada uma lê-se
+//  numa instrução. A falha da formatação escreve-se ANTES da fase, e quem a lê
+//  só a lê com a fase decidida.
+
+static volatile MontagemDaFlash armazenamentoFase              = MONTAGEM_A_MONTAR;
+static volatile bool            armazenamentoMontada           = false;
+static volatile bool            armazenamentoFormatacaoFalhou  = false;
+
+MontagemDaFlash armazenamentoMontagem() { return armazenamentoFase; }
+
+bool armazenamentoMontagemDecidida() {
+  const MontagemDaFlash fase = armazenamentoFase;
+  return fase != MONTAGEM_A_MONTAR && fase != MONTAGEM_A_FORMATAR;
+}
+
+MontagemDaFlash armazenamentoEsperarMontagem() {
+  while (!armazenamentoMontagemDecidida()) vTaskDelay(pdMS_TO_TICKS(ARMAZENAMENTO_PASSO_DA_ESPERA_MS));
+  return armazenamentoFase;
+}
 
 bool armazenamentoFormatacaoDaReposicaoFalhou() { return armazenamentoFormatacaoFalhou; }
 
-static bool armazenamentoMontada() {
-  return armazenamentoEstadoDaMontagem == MONTAGEM_FEITA ||
-         armazenamentoEstadoDaMontagem == MONTAGEM_FEITA_DEPOIS_DE_FORMATAR;
+bool armazenamentoGuardaRegistos() { return armazenamentoMontada; }
+
+// ---------------------------------------------------------------------------
+//  A fila de gravação
+// ---------------------------------------------------------------------------
+//  Sem retorno. Quem entrega nunca bloqueia: com a fila cheia, sai o registo
+//  MAIS ANTIGO e entra o novo. É quem entrega que o faz, dentro da
+//  armazenamentoGravarRegisto.
+//
+//  Os descartes e as recusas contam-se em quem entrega e leem-se na tarefa:
+//  passam pelo spinlock nos dois lados, porque um dia entregam duas tarefas.
+
+struct RegistoNaFila {
+  int64_t utc;
+  uint8_t familia;
+  uint8_t tamanho;
+  uint8_t bytes[ARMAZENAMENTO_TAMANHO_MAXIMO_DO_REGISTO];
+};
+
+static QueueHandle_t armazenamentoFila = nullptr;
+static StaticQueue_t armazenamentoControloDaFila;
+
+static portMUX_TYPE      armazenamentoTrancaDosContadores = portMUX_INITIALIZER_UNLOCKED;
+static volatile uint32_t armazenamentoDescartados         = 0;
+static volatile uint32_t armazenamentoRecusados           = 0;
+
+//  Verdadeiro entre tirar um registo da fila e acabar de o escrever. É o que
+//  impede o "já salvei" de dizer que sim com um registo na mão.
+static volatile bool armazenamentoAEscrever = false;
+
+static void armazenamentoContar(volatile uint32_t& contador) {
+  portENTER_CRITICAL(&armazenamentoTrancaDosContadores);
+  contador = contador + 1;
+  portEXIT_CRITICAL(&armazenamentoTrancaDosContadores);
 }
 
+static uint32_t armazenamentoLerContador(volatile uint32_t& contador) {
+  portENTER_CRITICAL(&armazenamentoTrancaDosContadores);
+  const uint32_t copia = contador;
+  portEXIT_CRITICAL(&armazenamentoTrancaDosContadores);
+  return copia;
+}
+
+static bool armazenamentoRecusar(uint8_t familia, uint8_t motivo) {
+  armazenamentoContar(armazenamentoRecusados);
+  registarLog(LOG_AVISO, LOG_REGISTO_RECUSADO, (int32_t)familia * 100 + motivo);
+  return false;
+}
+
+bool armazenamentoGravarRegisto(FamiliaDeRegisto familia, int64_t utc, const uint8_t* bytes,
+                                uint8_t tamanho) {
+  const uint8_t f = (uint8_t)familia;
+  if (f >= NUMERO_DE_FAMILIAS_DE_REGISTO) return armazenamentoRecusar(f, ARMAZENAMENTO_RECUSA_FAMILIA);
+  if (utc <= 0) return armazenamentoRecusar(f, ARMAZENAMENTO_RECUSA_SEM_HORA);
+  if (bytes == nullptr || tamanho != ARMAZENAMENTO_FAMILIAS[f].tamanhoDoRegisto) {
+    return armazenamentoRecusar(f, ARMAZENAMENTO_RECUSA_TAMANHO);
+  }
+  //  Antes de decidida, o registo espera na fila; com a montagem falhada, não
+  //  tem para onde ir.
+  if (armazenamentoFase == MONTAGEM_FALHOU || armazenamentoFila == nullptr) {
+    return armazenamentoRecusar(f, ARMAZENAMENTO_RECUSA_SEM_FLASH);
+  }
+
+  RegistoNaFila registo;
+  registo.utc     = utc;
+  registo.familia = f;
+  registo.tamanho = tamanho;
+  memcpy(registo.bytes, bytes, tamanho);
+
+  if (xQueueSend(armazenamentoFila, &registo, 0) == pdTRUE) return true;
+
+  RegistoNaFila maisAntigo;
+  xQueueReceive(armazenamentoFila, &maisAntigo, 0);
+  armazenamentoContar(armazenamentoDescartados);
+  xQueueSend(armazenamentoFila, &registo, 0);
+  return true;
+}
+
+//  Sem fila — a tarefa não nasceu — não há nada a salvar, e diz-se que sim.
+bool armazenamentoJaSalvou() {
+  if (armazenamentoFila == nullptr) return true;
+  return uxQueueMessagesWaiting(armazenamentoFila) == 0 && !armazenamentoAEscrever;
+}
+
+// ---------------------------------------------------------------------------
+//  A tranca dos ficheiros
+// ---------------------------------------------------------------------------
+//  Serializa quem grava: duas gravações do mesmo ficheiro ao mesmo tempo
+//  usariam o mesmo temporário, e esta tarefa não escreve um registo a meio de
+//  outra gravação. O LittleFS já se protege a si próprio; ler não grava, e a
+//  leitura dos registos corre sem ela.
+
+static SemaphoreHandle_t armazenamentoTrancaDosFicheiros = nullptr;
+
+static bool armazenamentoTrancar() {
+  if (!armazenamentoMontada || armazenamentoTrancaDosFicheiros == nullptr) return false;
+  return xSemaphoreTake(armazenamentoTrancaDosFicheiros, portMAX_DELAY) == pdTRUE;
+}
+
+static void armazenamentoDestrancar() { xSemaphoreGive(armazenamentoTrancaDosFicheiros); }
+
+// ---------------------------------------------------------------------------
+//  Funções de ficheiro
+// ---------------------------------------------------------------------------
+
 int32_t armazenamentoTamanhoDoFicheiro(const char* nome) {
-  if (!armazenamentoMontada() || !LittleFS.exists(nome)) return -1;
-  File ficheiro = LittleFS.open(nome, "r");
-  if (!ficheiro) return -1;
-  const int32_t tamanho = (int32_t)ficheiro.size();
-  ficheiro.close();
+  if (nome == nullptr || !armazenamentoTrancar()) return -1;
+  int32_t tamanho = -1;
+  //  Confere-se antes de abrir: abrir o que não existe enche a série de avisos.
+  if (LittleFS.exists(nome)) {
+    File ficheiro = LittleFS.open(nome, FILE_READ);
+    if (ficheiro) {
+      tamanho = (int32_t)ficheiro.size();
+      ficheiro.close();
+    }
+  }
+  armazenamentoDestrancar();
   return tamanho;
 }
 
 bool armazenamentoLerFicheiro(const char* nome, uint8_t* destino, size_t capacidade,
                               size_t& lidos) {
   lidos = 0;
-  if (!armazenamentoMontada() || destino == nullptr) return false;
-  File ficheiro = LittleFS.open(nome, "r");
-  if (!ficheiro) return false;
-  lidos = ficheiro.read(destino, capacidade);
-  ficheiro.close();
-  return true;
+  if (nome == nullptr || destino == nullptr || !armazenamentoTrancar()) return false;
+
+  bool leu = false;
+  if (LittleFS.exists(nome)) {
+    File ficheiro = LittleFS.open(nome, FILE_READ);
+    if (ficheiro) {
+      const size_t tamanho = ficheiro.size();
+      if (tamanho <= capacidade) {
+        lidos = ficheiro.read(destino, tamanho);
+        leu   = (lidos == tamanho);
+      }
+      ficheiro.close();
+    }
+  }
+  armazenamentoDestrancar();
+  return leu;
 }
 
+//  O antigo NÃO se apaga antes da troca: a troca do LittleFS substitui o
+//  destino de uma vez, e apagá-lo abria uma janela em que um corte deixava
+//  ficheiro nenhum.
 bool armazenamentoGravarFicheiro(const char* nome, const uint8_t* dados, size_t tamanho) {
-  if (!armazenamentoMontada() || dados == nullptr) return false;
+  if (nome == nullptr || dados == nullptr || !armazenamentoTrancar()) return false;
 
-  char temporario[64];
-  snprintf(temporario, sizeof(temporario), "%s%s", nome, SUFIXO_DO_TEMPORARIO);
-
-  File ficheiro = LittleFS.open(temporario, "w");
-  if (!ficheiro) return false;
-  const size_t escritos = ficheiro.write(dados, tamanho);
-  ficheiro.close();
-
-  if (escritos != tamanho) {
-    LittleFS.remove(temporario);
+  char temporario[ARMAZENAMENTO_TAMANHO_DO_NOME];
+  const int n = snprintf(temporario, sizeof(temporario), "%s%s", nome, SUFIXO_DO_TEMPORARIO);
+  if (n <= 0 || n >= (int)sizeof(temporario)) {
+    armazenamentoDestrancar();
     return false;
   }
-  //  O rename do LittleFS substitui o destino de uma vez.
-  return LittleFS.rename(temporario, nome);
+
+  bool gravou = false;
+  File ficheiro = LittleFS.open(temporario, FILE_WRITE);
+  if (ficheiro) {
+    const size_t escritos = ficheiro.write(dados, tamanho);
+    ficheiro.close();
+    gravou = (escritos == tamanho) && LittleFS.rename(temporario, nome);
+  }
+  if (!gravou && LittleFS.exists(temporario)) LittleFS.remove(temporario);
+
+  armazenamentoDestrancar();
+  return gravou;
 }
 
 bool armazenamentoApagarFicheiro(const char* nome) {
-  if (!armazenamentoMontada()) return false;
-  if (!LittleFS.exists(nome)) return true;
-  return LittleFS.remove(nome);
+  if (nome == nullptr || !armazenamentoTrancar()) return false;
+  if (LittleFS.exists(nome)) LittleFS.remove(nome);
+  const bool apagado = !LittleFS.exists(nome);
+  armazenamentoDestrancar();
+  return apagado;
 }
 
 // ---------------------------------------------------------------------------
-//  Os registos das agregações
+//  O mês
 // ---------------------------------------------------------------------------
-//  >>> AQUI os ficheiros de registos e a fila de gravação entram com a tarefa
-//  armazenamento. Até lá, nada se guarda e nada se lê.
+//  Tudo em UTC: é o calendário dos nomes dos ficheiros, e não uma hora que se
+//  mostre. Os meses contam-se por um índice — ano × 12 + mês − 1 — que faz das
+//  contas de idade uma subtração.
 
-bool armazenamentoGuardaRegistos() { return false; }
+static int32_t armazenamentoIndiceDoMes(int32_t ano, int32_t mes) { return ano * 12 + (mes - 1); }
 
-bool armazenamentoGravarRegisto(FamiliaDeRegisto, int64_t, const uint8_t*, uint8_t) { return false; }
+//  Os dias desde 1970-01-01 de uma data do calendário (o algoritmo de Howard
+//  Hinnant, days_from_civil).
+static int64_t armazenamentoDiasDesde1970(int32_t ano, int32_t mes, int32_t dia) {
+  ano -= (mes <= 2) ? 1 : 0;
+  const int32_t  era = (ano >= 0 ? ano : ano - 399) / 400;
+  const uint32_t ano_da_era = (uint32_t)(ano - era * 400);
+  const uint32_t dia_do_ano = (uint32_t)((153 * (mes + (mes > 2 ? -3 : 9)) + 2) / 5 + dia - 1);
+  const uint32_t dia_da_era = ano_da_era * 365 + ano_da_era / 4 - ano_da_era / 100 + dia_do_ano;
+  return (int64_t)era * 146097 + (int64_t)dia_da_era - 719468;
+}
 
-bool armazenamentoLerRegistos(FamiliaDeRegisto, int64_t, uint16_t, uint8_t*, size_t, uint16_t& lidos) {
-  lidos = 0;
+//  O UTC do início do mês deste índice.
+static int64_t armazenamentoInicioDoMes(int32_t indice) {
+  return armazenamentoDiasDesde1970(indice / 12, indice % 12 + 1, 1) * 86400LL;
+}
+
+static int32_t armazenamentoIndiceDoUtc(int64_t utc) {
+  const time_t segundos = (time_t)utc;
+  struct tm partes;
+  gmtime_r(&segundos, &partes);
+  return armazenamentoIndiceDoMes(partes.tm_year + 1900, partes.tm_mon + 1);
+}
+
+//  O valor dos logs que falam de um mês: família × 1000000 + AAAAMM, negativo
+//  se for a quarentena desse mês.
+static int32_t armazenamentoValorDoMes(uint8_t familia, int32_t indice, bool quarentena) {
+  const int32_t valor = (int32_t)familia * 1000000 + (indice / 12) * 100 + (indice % 12 + 1);
+  return quarentena ? -valor : valor;
+}
+
+//  O valor do log das posições sem dados, à mesma escala: família × 1000000 +
+//  posições. Dentro de um ficheiro nunca passa das posições de um mês.
+static int32_t armazenamentoValorDasPosicoes(uint8_t familia, int64_t posicoes) {
+  if (posicoes > 999999LL) posicoes = 999999LL;
+  return (int32_t)familia * 1000000 + (int32_t)posicoes;
+}
+
+// ---------------------------------------------------------------------------
+//  Os nomes
+// ---------------------------------------------------------------------------
+
+static bool armazenamentoNomeDoFicheiro(char* destino, size_t capacidade, uint8_t familia,
+                                        int32_t indice, bool quarentena) {
+  const char* prefixo = armazenamentoPrefixo(familia);
+  if (prefixo == nullptr) return false;
+  const int n = snprintf(destino, capacidade, "/%s-%04ld-%02ld.bin%s", prefixo, (long)(indice / 12),
+                         (long)(indice % 12 + 1), quarentena ? ARMAZENAMENTO_SUFIXO_DA_QUARENTENA : "");
+  return n > 0 && n < (int)capacidade;
+}
+
+//  O contrário: de um nome, a família, o mês e se é quarentena. Aceita o nome
+//  com ou sem a barra do início. Falso para tudo o que não seja exatamente um
+//  ficheiro de registos — a configuração, um temporário.
+static bool armazenamentoInterpretarNome(const char* nome, uint8_t& familia, int32_t& indice,
+                                         bool& quarentena) {
+  if (nome == nullptr) return false;
+  if (nome[0] == '/') nome++;
+  size_t comprimento = strlen(nome);
+
+  const size_t sufixo = sizeof(ARMAZENAMENTO_SUFIXO_DA_QUARENTENA) - 1;
+  quarentena = comprimento > sufixo &&
+               strcmp(nome + comprimento - sufixo, ARMAZENAMENTO_SUFIXO_DA_QUARENTENA) == 0;
+  if (quarentena) comprimento -= sufixo;
+
+  for (uint8_t f = 0; f < NUMERO_DE_FAMILIAS_DE_REGISTO; f++) {
+    const char*  prefixo = ARMAZENAMENTO_FAMILIAS[f].prefixo;
+    const size_t p       = strlen(prefixo);
+
+    //  "-AAAA-MM.bin" são doze caracteres.
+    if (comprimento != p + 12) continue;
+    if (strncmp(nome, prefixo, p) != 0) continue;
+
+    const char* resto = nome + p;
+    if (resto[0] != '-' || resto[5] != '-' || strncmp(resto + 8, ".bin", 4) != 0) continue;
+
+    int32_t ano = 0;
+    int32_t mes = 0;
+    bool    algarismos = true;
+    for (uint8_t i = 1; i <= 4; i++) {
+      if (resto[i] < '0' || resto[i] > '9') algarismos = false;
+      ano = ano * 10 + (resto[i] - '0');
+    }
+    for (uint8_t i = 6; i <= 7; i++) {
+      if (resto[i] < '0' || resto[i] > '9') algarismos = false;
+      mes = mes * 10 + (resto[i] - '0');
+    }
+    if (!algarismos || mes < 1 || mes > 12) continue;
+
+    familia = f;
+    indice  = armazenamentoIndiceDoMes(ano, mes);
+    return true;
+  }
   return false;
+}
+
+static bool armazenamentoETemporario(const char* nome) {
+  if (nome == nullptr) return false;
+  const size_t comprimento = strlen(nome);
+  const size_t sufixo      = strlen(SUFIXO_DO_TEMPORARIO);
+  return comprimento > sufixo && strcmp(nome + comprimento - sufixo, SUFIXO_DO_TEMPORARIO) == 0;
+}
+
+// ---------------------------------------------------------------------------
+//  O cabeçalho
+// ---------------------------------------------------------------------------
+
+static void armazenamentoMontarCabecalho(uint8_t* cabecalho, uint8_t familia, int64_t inicio) {
+  const uint32_t t0        = (uint32_t)inicio;
+  const uint16_t intervalo = (uint16_t)ARMAZENAMENTO_FAMILIAS[familia].intervaloEmSegundos;
+
+  memset(cabecalho, 0, ARMAZENAMENTO_TAMANHO_DO_CABECALHO);   // a reserva vai a zero
+  cabecalho[0]  = (uint8_t)(ARMAZENAMENTO_ASSINATURA >> 8);
+  cabecalho[1]  = (uint8_t)(ARMAZENAMENTO_ASSINATURA & 0xFF);
+  cabecalho[2]  = ARMAZENAMENTO_VERSAO_DO_FORMATO;
+  cabecalho[3]  = familia;
+  cabecalho[4]  = (uint8_t)(t0 >> 24);
+  cabecalho[5]  = (uint8_t)(t0 >> 16);
+  cabecalho[6]  = (uint8_t)(t0 >> 8);
+  cabecalho[7]  = (uint8_t)(t0 & 0xFF);
+  cabecalho[8]  = (uint8_t)(intervalo >> 8);
+  cabecalho[9]  = (uint8_t)(intervalo & 0xFF);
+  cabecalho[10] = ARMAZENAMENTO_FAMILIAS[familia].tamanhoDoRegisto;
+}
+
+//  Confere-se tudo menos a reserva: um firmware futuro pode escrever lá, e um
+//  ficheiro dele continua a servir enquanto a versão do formato for a mesma.
+static bool armazenamentoCabecalhoBate(const uint8_t* lido, const uint8_t* esperado) {
+  return memcmp(lido, esperado, 11) == 0;
+}
+
+// ---------------------------------------------------------------------------
+//  A leitura dos registos
+// ---------------------------------------------------------------------------
+//  Corre na tarefa de quem chama, SEM TRANCA: ler não grava, e o LittleFS
+//  protege-se a si próprio. Um ficheiro lido enquanto esta tarefa lhe
+//  acrescenta um registo vem com ou sem esse registo — nunca com metade,
+//  porque cada registo é um fecho.
+//
+//  O que não existe vem a 0xFF: um mês sem ficheiro, as posições depois do fim
+//  de um ficheiro, e um ficheiro cujo cabeçalho não bate, que até ser posto
+//  de quarentena não se lê como se fosse bom. NÃO SE LÊ O FUTURO: a leitura
+//  para no registo do instante atual.
+
+bool armazenamentoLerRegistos(FamiliaDeRegisto familia, int64_t desdeUtc, uint16_t quantos,
+                              uint8_t* destino, size_t capacidade, uint16_t& lidos) {
+  lidos = 0;
+  const uint8_t f = (uint8_t)familia;
+  if (f >= NUMERO_DE_FAMILIAS_DE_REGISTO || destino == nullptr || desdeUtc <= 0 ||
+      !armazenamentoMontada) {
+    return false;
+  }
+  int64_t agora = 0;
+  if (!relogioAgora(agora)) return false;
+
+  const uint8_t tamanho   = ARMAZENAMENTO_FAMILIAS[f].tamanhoDoRegisto;
+  const int64_t intervalo = ARMAZENAMENTO_FAMILIAS[f].intervaloEmSegundos;
+
+  const size_t cabem = capacidade / tamanho;
+  if ((size_t)quantos > cabem) quantos = (uint16_t)cabem;
+
+  int64_t utc = desdeUtc - desdeUtc % intervalo;
+
+  while (lidos < quantos && utc <= agora) {
+    const int32_t indice   = armazenamentoIndiceDoUtc(utc);
+    const int64_t inicio   = armazenamentoInicioDoMes(indice);
+    const int64_t fimDoMes = armazenamentoInicioDoMes(indice + 1);
+
+    //  Quantos registos deste mês se leem nesta volta: até ao fim do mês, até
+    //  agora e até ao que falta pedir.
+    int64_t       nesteMes = (fimDoMes - utc) / intervalo;
+    const int64_t ateAgora = (agora - utc) / intervalo + 1;
+    if (ateAgora < nesteMes) nesteMes = ateAgora;
+    if ((int64_t)(quantos - lidos) < nesteMes) nesteMes = (int64_t)(quantos - lidos);
+    if (nesteMes <= 0) break;
+
+    uint8_t* alvo = destino + (size_t)lidos * tamanho;
+    memset(alvo, 0xFF, (size_t)nesteMes * tamanho);
+
+    char nome[ARMAZENAMENTO_TAMANHO_DO_NOME];
+    if (armazenamentoNomeDoFicheiro(nome, sizeof(nome), f, indice, false) && LittleFS.exists(nome)) {
+      File ficheiro = LittleFS.open(nome, FILE_READ);
+      if (!ficheiro) return false;
+
+      const int64_t tamanhoDoFicheiro = (int64_t)ficheiro.size();
+      uint8_t esperado[ARMAZENAMENTO_TAMANHO_DO_CABECALHO];
+      uint8_t lido[ARMAZENAMENTO_TAMANHO_DO_CABECALHO];
+      armazenamentoMontarCabecalho(esperado, f, inicio);
+
+      const bool bate = tamanhoDoFicheiro >= ARMAZENAMENTO_TAMANHO_DO_CABECALHO &&
+                        ficheiro.read(lido, ARMAZENAMENTO_TAMANHO_DO_CABECALHO) ==
+                            ARMAZENAMENTO_TAMANHO_DO_CABECALHO &&
+                        armazenamentoCabecalhoBate(lido, esperado);
+
+      if (bate) {
+        const int64_t disponiveis = (tamanhoDoFicheiro - ARMAZENAMENTO_TAMANHO_DO_CABECALHO) / tamanho;
+        const int64_t posicao     = (utc - inicio) / intervalo;
+        if (posicao < disponiveis) {
+          int64_t aLer = disponiveis - posicao;
+          if (aLer > nesteMes) aLer = nesteMes;
+          const size_t bytes = (size_t)aLer * tamanho;
+          const bool   leu =
+              ficheiro.seek((uint32_t)(ARMAZENAMENTO_TAMANHO_DO_CABECALHO + posicao * tamanho), SeekSet) &&
+              ficheiro.read(alvo, bytes) == bytes;
+          if (!leu) {
+            ficheiro.close();
+            return false;
+          }
+        }
+      }
+      ficheiro.close();
+    }
+
+    lidos = (uint16_t)(lidos + nesteMes);
+    utc += nesteMes * intervalo;
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+//  A escrita de um registo
+// ---------------------------------------------------------------------------
+//  Na tarefa, com a tranca dos ficheiros na mão.
+
+//  O que enche os buracos: 0xFF, aos bocados de 256 B, para um mês criado a
+//  meio não pedir um buffer do tamanho dele.
+static uint8_t armazenamentoVazio[256];
+
+//  Para a situação: a última escrita falhou, e a última gravação bem feita.
+static bool    armazenamentoUltimaEscritaFalhou = false;
+static int64_t armazenamentoUltimaGravacaoEmMs  = 0;   // 0 = nenhuma
+
+static bool armazenamentoFalhou(EstadoArmazenamento& d, uint8_t familia, EtapaDaEscrita etapa) {
+  d.escritasFalhadas.definir(d.escritasFalhadas.valor + 1);
+  d.familiaDaUltimaFalha.definir((FamiliaDeRegisto)familia);
+  d.etapaDaUltimaFalha.definir(etapa);
+  d.ultimaFalhaEmMs.definir(agoraEmMs());
+  armazenamentoUltimaEscritaFalhou = true;
+  registarLog(LOG_FALHA, LOG_ESCRITA_FALHOU, (int32_t)familia * 100 + (int32_t)etapa);
+  return false;
+}
+
+static bool armazenamentoEscreverRegisto(EstadoArmazenamento& d, const RegistoNaFila& registo) {
+  const uint8_t familia   = registo.familia;
+  const uint8_t tamanho   = ARMAZENAMENTO_FAMILIAS[familia].tamanhoDoRegisto;
+  const int64_t intervalo = ARMAZENAMENTO_FAMILIAS[familia].intervaloEmSegundos;
+
+  const int32_t indice  = armazenamentoIndiceDoUtc(registo.utc);
+  const int64_t inicio  = armazenamentoInicioDoMes(indice);
+  const int64_t posicao = (registo.utc - inicio) / intervalo;
+
+  char nome[ARMAZENAMENTO_TAMANHO_DO_NOME];
+  if (!armazenamentoNomeDoFicheiro(nome, sizeof(nome), familia, indice, false)) {
+    return armazenamentoFalhou(d, familia, ETAPA_ABRIR);
+  }
+
+  uint8_t esperado[ARMAZENAMENTO_TAMANHO_DO_CABECALHO];
+  armazenamentoMontarCabecalho(esperado, familia, inicio);
+
+  // --- abrir o que existe, ou pô-lo de lado ---------------------------------
+  File    ficheiro;
+  int64_t tamanhoAtual = 0;
+  bool    criado       = false;
+
+  if (LittleFS.exists(nome)) {
+    ficheiro = LittleFS.open(nome, "r+");
+    if (!ficheiro) return armazenamentoFalhou(d, familia, ETAPA_ABRIR);
+    tamanhoAtual = (int64_t)ficheiro.size();
+
+    uint8_t    lido[ARMAZENAMENTO_TAMANHO_DO_CABECALHO];
+    const bool bate = tamanhoAtual >= ARMAZENAMENTO_TAMANHO_DO_CABECALHO &&
+                      ficheiro.read(lido, ARMAZENAMENTO_TAMANHO_DO_CABECALHO) ==
+                          ARMAZENAMENTO_TAMANHO_DO_CABECALHO &&
+                      armazenamentoCabecalhoBate(lido, esperado);
+
+    if (!bate) {
+      ficheiro.close();
+      char quarentena[ARMAZENAMENTO_TAMANHO_DO_NOME];
+      if (!armazenamentoNomeDoFicheiro(quarentena, sizeof(quarentena), familia, indice, true) ||
+          !LittleFS.rename(nome, quarentena)) {
+        return armazenamentoFalhou(d, familia, ETAPA_QUARENTENA);
+      }
+      //  Não é falha da escrita, que continua num ficheiro novo: diz-se, e
+      //  segue-se.
+      registarLog(LOG_AVISO, LOG_FICHEIRO_EM_QUARENTENA, armazenamentoValorDoMes(familia, indice, false));
+      tamanhoAtual = 0;
+    }
+  }
+
+  // --- ou criar ---------------------------------------------------------------
+  if (!ficheiro) {
+    ficheiro = LittleFS.open(nome, FILE_WRITE);
+    if (!ficheiro) return armazenamentoFalhou(d, familia, ETAPA_CRIAR);
+    if (ficheiro.write(esperado, ARMAZENAMENTO_TAMANHO_DO_CABECALHO) != ARMAZENAMENTO_TAMANHO_DO_CABECALHO) {
+      ficheiro.close();
+      LittleFS.remove(nome);
+      return armazenamentoFalhou(d, familia, ETAPA_CRIAR);
+    }
+    //  O tamanho de um ficheiro acabado de escrever não se pede ao ficheiro:
+    //  ainda não chegou ao sistema de ficheiros. Sabe-se: é o cabeçalho.
+    tamanhoAtual = ARMAZENAMENTO_TAMANHO_DO_CABECALHO;
+    criado       = true;
+  }
+
+  // --- encher até à posição ---------------------------------------------------
+  //  Um resto que não chegue a registo inteiro conta como por escrever, e
+  //  fica por baixo do enchimento.
+  int64_t ocupadas = (tamanhoAtual - ARMAZENAMENTO_TAMANHO_DO_CABECALHO) / tamanho;
+  if (ocupadas < 0) ocupadas = 0;
+
+  if (posicao > ocupadas) {
+    const int64_t emFalta = posicao - ocupadas;
+    bool encheu = ficheiro.seek((uint32_t)(ARMAZENAMENTO_TAMANHO_DO_CABECALHO + ocupadas * tamanho), SeekSet);
+
+    int64_t porEncher = emFalta * tamanho;
+    while (encheu && porEncher > 0) {
+      const size_t bocado = (porEncher > (int64_t)sizeof(armazenamentoVazio)) ? sizeof(armazenamentoVazio)
+                                                                              : (size_t)porEncher;
+      encheu = (ficheiro.write(armazenamentoVazio, bocado) == bocado);
+      porEncher -= (int64_t)bocado;
+    }
+    if (!encheu) {
+      ficheiro.close();
+      return armazenamentoFalhou(d, familia, ETAPA_ENCHER);
+    }
+    d.posicoesPreenchidasSemDados.definir(d.posicoesPreenchidasSemDados.valor + (uint32_t)emFalta);
+    registarLog(LOG_NOTA, LOG_POSICOES_SEM_DADOS, armazenamentoValorDasPosicoes(familia, emFalta));
+  }
+
+  // --- o registo ---------------------------------------------------------------
+  if (!ficheiro.seek((uint32_t)(ARMAZENAMENTO_TAMANHO_DO_CABECALHO + posicao * tamanho), SeekSet)) {
+    ficheiro.close();
+    return armazenamentoFalhou(d, familia, ETAPA_POSICIONAR);
+  }
+  if (ficheiro.write(registo.bytes, tamanho) != tamanho) {
+    ficheiro.close();
+    return armazenamentoFalhou(d, familia, ETAPA_ESCREVER);
+  }
+
+  //  O fecho é o sync: é aqui que o registo fica a salvo. Não devolve erro
+  //  nenhum, e por isso confere-se pelo tamanho, que só avança se o sync
+  //  chegou ao fim.
+  ficheiro.close();
+  const int64_t minimo      = ARMAZENAMENTO_TAMANHO_DO_CABECALHO + (posicao + 1) * tamanho;
+  File          conferencia = LittleFS.open(nome, FILE_READ);
+  const int64_t final       = conferencia ? (int64_t)conferencia.size() : -1;
+  if (conferencia) conferencia.close();
+  if (final < minimo) return armazenamentoFalhou(d, familia, ETAPA_FECHAR);
+
+  // --- correu bem ---------------------------------------------------------------
+  const int64_t        agora = agoraEmMs();
+  const DadosDaFamilia dados = armazenamentoDadosDaFamilia(d, familia);
+  dados.ultimoRegistoEmUtc->definir(registo.utc);
+  dados.ultimaGravacaoEmMs->definir(agora);
+  dados.gravados->definir(dados.gravados->valorJaExisteFuncao() ? dados.gravados->valor + 1 : 1);
+  armazenamentoUltimaGravacaoEmMs  = agora;
+  armazenamentoUltimaEscritaFalhou = false;
+
+  if (criado) {
+    d.ficheirosCriados.definir(d.ficheirosCriados.valor + 1);
+    registarLog(LOG_NOTA, LOG_FICHEIRO_CRIADO, armazenamentoValorDoMes(familia, indice, false));
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+//  O inventário: o espaço e a pasta
+// ---------------------------------------------------------------------------
+
+static void armazenamentoMedirEspaco(EstadoArmazenamento& d) {
+  const uint32_t total   = (uint32_t)LittleFS.totalBytes();
+  const uint32_t ocupado = (uint32_t)LittleFS.usedBytes();
+  const uint32_t livre   = (ocupado < total) ? total - ocupado : 0;
+
+  d.flashTotal.definir(total);
+  d.flashLivre.definir(livre);
+  d.flashReserva.definir(armazenamentoReservaPara(total));
+  if (total > 0) {
+    d.flashLivrePercentagem.definir((uint16_t)(((uint64_t)livre * 1000ULL + total / 2) / total));
+  } else {
+    d.flashLivrePercentagem.semValor();
+  }
+  d.espacoMedidoEmMs.definir(agoraEmMs());
+}
+
+static bool armazenamentoAbaixoDaReserva(const EstadoArmazenamento& d) {
+  return d.flashLivre.valor < d.flashReserva.valor;
+}
+
+//  Uma passagem pela pasta: por família, o mês bom mais recente e o mais
+//  antigo e quantos são; a quarentena mais antiga de todas, e quantas.
+struct InventarioDaPasta {
+  int32_t  maisRecente[NUMERO_DE_FAMILIAS_DE_REGISTO];   // -1 = nenhum
+  int32_t  maisAntigo[NUMERO_DE_FAMILIAS_DE_REGISTO];
+  uint16_t meses[NUMERO_DE_FAMILIAS_DE_REGISTO];
+  int32_t  quarentenaMaisAntiga;                        // -1 = nenhuma
+  uint8_t  familiaDaQuarentenaMaisAntiga;
+  uint16_t quarentenas;
+};
+
+static bool armazenamentoInventariar(InventarioDaPasta& inv) {
+  for (uint8_t f = 0; f < NUMERO_DE_FAMILIAS_DE_REGISTO; f++) {
+    inv.maisRecente[f] = -1;
+    inv.maisAntigo[f]  = -1;
+    inv.meses[f]       = 0;
+  }
+  inv.quarentenaMaisAntiga          = -1;
+  inv.familiaDaQuarentenaMaisAntiga = 0;
+  inv.quarentenas                   = 0;
+
+  File pasta = LittleFS.open("/");
+  if (!pasta) return false;
+  File entrada = pasta.openNextFile();
+  while (entrada) {
+    uint8_t f          = 0;
+    int32_t indice     = 0;
+    bool    quarentena = false;
+    if (!entrada.isDirectory() && armazenamentoInterpretarNome(entrada.name(), f, indice, quarentena)) {
+      if (quarentena) {
+        if (inv.quarentenaMaisAntiga < 0 || indice < inv.quarentenaMaisAntiga) {
+          inv.quarentenaMaisAntiga          = indice;
+          inv.familiaDaQuarentenaMaisAntiga = f;
+        }
+        if (inv.quarentenas < 0xFFFF) inv.quarentenas++;
+      } else {
+        if (inv.maisRecente[f] < 0 || indice > inv.maisRecente[f]) inv.maisRecente[f] = indice;
+        if (inv.maisAntigo[f] < 0 || indice < inv.maisAntigo[f]) inv.maisAntigo[f] = indice;
+        if (inv.meses[f] < 0xFFFF) inv.meses[f]++;
+      }
+    }
+    entrada.close();
+    entrada = pasta.openNextFile();
+  }
+  pasta.close();
+  return true;
+}
+
+static void armazenamentoPublicarInventario(EstadoArmazenamento& d, const InventarioDaPasta& inv) {
+  for (uint8_t f = 0; f < NUMERO_DE_FAMILIAS_DE_REGISTO; f++) {
+    const DadosDaFamilia dados = armazenamentoDadosDaFamilia(d, f);
+    dados.meses->definir(inv.meses[f]);
+    if (inv.maisAntigo[f] >= 0) dados.mesMaisAntigoEmUtc->definir(armazenamentoInicioDoMes(inv.maisAntigo[f]));
+    else                        dados.mesMaisAntigoEmUtc->semValor();
+  }
+  d.ficheirosEmQuarentena.definir(inv.quarentenas);
+}
+
+static bool armazenamentoApagarDeDados(uint8_t familia, int32_t indice, bool quarentena) {
+  char nome[ARMAZENAMENTO_TAMANHO_DO_NOME];
+  if (!armazenamentoNomeDoFicheiro(nome, sizeof(nome), familia, indice, quarentena)) return false;
+  return LittleFS.remove(nome);
+}
+
+//  Por idade. A referência de cada família é o mês mais recente dela, bom ou
+//  de quarentena. Primeiro recolhem-se, depois apagam-se: apagar a meio da
+//  listagem de uma pasta é pedir para saltar entradas.
+static void armazenamentoExpirar(EstadoArmazenamento& d, const InventarioDaPasta& inv) {
+  int32_t referencia[NUMERO_DE_FAMILIAS_DE_REGISTO];
+  for (uint8_t f = 0; f < NUMERO_DE_FAMILIAS_DE_REGISTO; f++) referencia[f] = inv.maisRecente[f];
+
+  struct Velho {
+    uint8_t familia;
+    int32_t indice;
+    bool    quarentena;
+  };
+  Velho   velhos[ARMAZENAMENTO_MAXIMO_APAGADOS_POR_PASSAGEM];
+  uint8_t quantos = 0;
+
+  File pasta = LittleFS.open("/");
+  if (!pasta) return;
+  File entrada = pasta.openNextFile();
+  while (entrada && quantos < ARMAZENAMENTO_MAXIMO_APAGADOS_POR_PASSAGEM) {
+    uint8_t f          = 0;
+    int32_t indice     = 0;
+    bool    quarentena = false;
+    if (!entrada.isDirectory() && armazenamentoInterpretarNome(entrada.name(), f, indice, quarentena)) {
+      const bool sujeitoAIdade = quarentena || ARMAZENAMENTO_FAMILIAS[f].rotativo;
+      int32_t    ref           = referencia[f];
+      if (quarentena && indice > ref) ref = indice;   // sem mês bom, conta a própria quarentena
+      if (sujeitoAIdade && ref >= 0 && indice <= ref - ARMAZENAMENTO_MESES_GUARDADOS) {
+        velhos[quantos++] = {f, indice, quarentena};
+      }
+    }
+    entrada.close();
+    entrada = pasta.openNextFile();
+  }
+  pasta.close();
+
+  for (uint8_t i = 0; i < quantos; i++) {
+    if (!armazenamentoApagarDeDados(velhos[i].familia, velhos[i].indice, velhos[i].quarentena)) continue;
+    d.ficheirosApagadosPorIdade.definir(d.ficheirosApagadosPorIdade.valor + 1);
+    registarLog(LOG_NOTA, LOG_FICHEIRO_APAGADO_POR_IDADE,
+                armazenamentoValorDoMes(velhos[i].familia, velhos[i].indice, velhos[i].quarentena));
+  }
+}
+
+//  Por espaço: abaixo da reserva, apaga-se um ficheiro e mede-se outra vez,
+//  pela ordem de "O ESPAÇO", em cima. Sem nada que se possa apagar, fica-se
+//  abaixo da reserva e diz-se na situação; continua a gravar-se enquanto
+//  houver onde.
+static void armazenamentoRodarPorEspaco(EstadoArmazenamento& d) {
+  for (uint8_t volta = 0; volta < ARMAZENAMENTO_MAXIMO_APAGADOS_POR_ESPACO; volta++) {
+    if (!armazenamentoAbaixoDaReserva(d)) return;
+
+    InventarioDaPasta inv;
+    if (!armazenamentoInventariar(inv)) return;
+
+    int16_t escolhida  = -1;
+    int32_t indice     = 0;
+    bool    quarentena = false;
+
+    if (inv.quarentenaMaisAntiga >= 0) {
+      escolhida  = inv.familiaDaQuarentenaMaisAntiga;
+      indice     = inv.quarentenaMaisAntiga;
+      quarentena = true;
+    } else {
+      //  O mês mais antigo de entre os rotativos que não seja o mais recente
+      //  da família.
+      for (uint8_t f = 0; f < NUMERO_DE_FAMILIAS_DE_REGISTO; f++) {
+        if (!ARMAZENAMENTO_FAMILIAS[f].rotativo) continue;
+        if (inv.maisAntigo[f] < 0 || inv.maisAntigo[f] >= inv.maisRecente[f]) continue;
+        if (escolhida < 0 || inv.maisAntigo[f] < indice) {
+          escolhida = f;
+          indice    = inv.maisAntigo[f];
+        }
+      }
+      //  Só sem mais nada, o energia.
+      if (escolhida < 0 && inv.maisAntigo[FAMILIA_ENERGIA] >= 0 &&
+          inv.maisAntigo[FAMILIA_ENERGIA] < inv.maisRecente[FAMILIA_ENERGIA]) {
+        escolhida = FAMILIA_ENERGIA;
+        indice    = inv.maisAntigo[FAMILIA_ENERGIA];
+      }
+    }
+
+    if (escolhida < 0) return;
+    if (!armazenamentoApagarDeDados((uint8_t)escolhida, indice, quarentena)) return;
+
+    d.ficheirosApagadosPorEspaco.definir(d.ficheirosApagadosPorEspaco.valor + 1);
+    registarLog(LOG_AVISO, LOG_FICHEIRO_APAGADO_POR_ESPACO,
+                armazenamentoValorDoMes((uint8_t)escolhida, indice, quarentena));
+    armazenamentoMedirEspaco(d);
+  }
+}
+
+//  Tudo o que se faz de minuto a minuto, com a tranca dos ficheiros.
+static void armazenamentoInventarioCompleto(EstadoArmazenamento& d) {
+  if (!armazenamentoTrancar()) return;
+  armazenamentoMedirEspaco(d);
+
+  InventarioDaPasta inv;
+  if (armazenamentoInventariar(inv)) armazenamentoExpirar(d, inv);
+  armazenamentoMedirEspaco(d);
+  armazenamentoRodarPorEspaco(d);
+
+  if (armazenamentoInventariar(inv)) armazenamentoPublicarInventario(d, inv);
+  d.abaixoDaReserva.definir(armazenamentoAbaixoDaReserva(d));
+  armazenamentoDestrancar();
+}
+
+//  Os temporários de uma gravação atómica cortada a meio nunca servem para
+//  nada. Só na montagem: depois dela, um temporário pode ser de uma gravação
+//  em curso.
+static void armazenamentoApagarTemporarios() {
+  char    nomes[ARMAZENAMENTO_MAXIMO_APAGADOS_POR_PASSAGEM][ARMAZENAMENTO_TAMANHO_DO_NOME];
+  uint8_t quantos = 0;
+
+  File pasta = LittleFS.open("/");
+  if (!pasta) return;
+  File entrada = pasta.openNextFile();
+  while (entrada && quantos < ARMAZENAMENTO_MAXIMO_APAGADOS_POR_PASSAGEM) {
+    if (!entrada.isDirectory() && armazenamentoETemporario(entrada.name())) {
+      snprintf(nomes[quantos], sizeof(nomes[quantos]), "/%s", entrada.name());
+      quantos++;
+    }
+    entrada.close();
+    entrada = pasta.openNextFile();
+  }
+  pasta.close();
+
+  uint8_t apagados = 0;
+  for (uint8_t i = 0; i < quantos; i++) {
+    if (LittleFS.remove(nomes[i])) apagados++;
+  }
+  if (apagados > 0) registarLog(LOG_NOTA, LOG_TEMPORARIOS_APAGADOS, apagados);
+}
+
+// ---------------------------------------------------------------------------
+//  Publicar
+// ---------------------------------------------------------------------------
+
+static void armazenamentoDefinirSituacao(EstadoArmazenamento& d, int64_t agora) {
+  if (!armazenamentoMontagemDecidida()) {
+    d.situacaoDoArmazenamento.semValor();
+  } else if (!armazenamentoMontada) {
+    d.situacaoDoArmazenamento.definir(ARMAZENAMENTO_SEM_FLASH);
+  } else if (armazenamentoUltimaEscritaFalhou) {
+    d.situacaoDoArmazenamento.definir(ARMAZENAMENTO_ESCRITA_FALHOU);
+  } else if (d.abaixoDaReserva.valorJaExisteFuncao() && d.abaixoDaReserva.valor) {
+    d.situacaoDoArmazenamento.definir(ARMAZENAMENTO_SEM_ESPACO);
+  } else if (armazenamentoUltimaGravacaoEmMs == 0 ||
+             (agora - armazenamentoUltimaGravacaoEmMs) > ARMAZENAMENTO_SILENCIO_MS) {
+    d.situacaoDoArmazenamento.definir(ARMAZENAMENTO_SEM_REGISTOS);
+  } else {
+    d.situacaoDoArmazenamento.definir(ARMAZENAMENTO_A_GRAVAR);
+  }
+}
+
+static void armazenamentoPublicar(EstadoArmazenamento& d) {
+  const int64_t agora = agoraEmMs();
+  d.montagemDaFlash.definir(armazenamentoFase);
+  armazenamentoDefinirSituacao(d, agora);
+
+  d.registosNaFila.definir((armazenamentoFila != nullptr) ? (uint16_t)uxQueueMessagesWaiting(armazenamentoFila) : 0);
+  d.registosDescartadosComAFilaCheia.definir(armazenamentoLerContador(armazenamentoDescartados));
+  d.registosRecusados.definir(armazenamentoLerContador(armazenamentoRecusados));
+
+  d.pilhaMinimaLivre.definir(pilhaMinimaLivreDestaTarefa());
+  d.pilhaTotal.definir(PILHA_DO_ARMAZENAMENTO);
+  d.cadenciaMs.definir(ARMAZENAMENTO_CADENCIA_MS);
+  d.estadoAtualizadoEmMs.definir(agora);
+
+  estadoDaTarefa.publicar(d);
+}
+
+// ---------------------------------------------------------------------------
+//  A montagem
+// ---------------------------------------------------------------------------
+
+static void armazenamentoMudarDeFase(EstadoArmazenamento& d, MontagemDaFlash fase) {
+  armazenamentoFase = fase;
+  armazenamentoPublicar(d);
+}
+
+static void armazenamentoPausa() { vTaskDelay(pdMS_TO_TICKS(ARMAZENAMENTO_PAUSA_ENTRE_TENTATIVAS_MS)); }
+
+//  Formata, até três vezes. Antes, diz que vai formatar e dá tempo ao ecrã.
+//  Precisa de um begin() feito antes, tenha montado ou não (ver em cima), e
+//  deixa a flash desmontada.
+static bool armazenamentoFormatar(EstadoArmazenamento& d, uint8_t motivo) {
+  armazenamentoMudarDeFase(d, MONTAGEM_A_FORMATAR);
+  vTaskDelay(pdMS_TO_TICKS(ARMAZENAMENTO_ESPERA_ANTES_DE_FORMATAR_MS));
+
+  for (uint8_t tentativa = 1; tentativa <= ARMAZENAMENTO_TENTATIVAS_DA_MONTAGEM; tentativa++) {
+    const int64_t inicio = agoraEmMs();
+    if (LittleFS.format()) {
+      LittleFS.end();
+      //  O valor diz quanto demorou, em décimas de segundo: é o que o ecrã
+      //  tem de cobrir.
+      registarLog(LOG_AVISO, LOG_FLASH_FORMATADA,
+                  (int32_t)motivo * 100000 + (int32_t)((agoraEmMs() - inicio) / 100));
+      return true;
+    }
+    registarLog(LOG_FALHA, LOG_FORMATACAO_FALHOU, (int32_t)motivo * 10 + tentativa);
+    armazenamentoPausa();
+  }
+  LittleFS.end();
+  return false;
+}
+
+//  Montar até três vezes. O valor do log da falha diz a tentativa, e mais dez
+//  depois de formatar.
+static bool armazenamentoTentarMontar(uint8_t depoisDeFormatar) {
+  for (uint8_t tentativa = 1; tentativa <= ARMAZENAMENTO_TENTATIVAS_DA_MONTAGEM; tentativa++) {
+    if (LittleFS.begin(false)) return true;
+    registarLog(LOG_AVISO, LOG_MONTAGEM_FALHOU, (int32_t)depoisDeFormatar * 10 + tentativa);
+    armazenamentoPausa();
+  }
+  return false;
+}
+
+static void armazenamentoMontar(EstadoArmazenamento& d) {
+  bool formatou = false;
+
+  //  A reposição total formata antes da montagem normal.
+  if (configuracaoAmbitoDoArranque() == REPOR_TUDO) {
+    LittleFS.begin(false);
+    formatou = armazenamentoFormatar(d, ARMAZENAMENTO_FORMATACAO_A_PEDIDO);
+    armazenamentoFormatacaoFalhou = !formatou;
+    d.formatacaoDaReposicaoFalhou.definir(!formatou);
+    armazenamentoMudarDeFase(d, MONTAGEM_A_MONTAR);
+  }
+
+  bool montou = armazenamentoTentarMontar(0);
+
+  //  Não montou: ou é a primeira vez, ou está estragada. Formatar é a única
+  //  saída, e é preferível a ficar sem sítio nenhum para gravar.
+  if (!montou) {
+    if (armazenamentoFormatar(d, ARMAZENAMENTO_FORMATACAO_POR_NAO_MONTAR)) {
+      formatou = true;
+      armazenamentoMudarDeFase(d, MONTAGEM_A_MONTAR);
+      montou = armazenamentoTentarMontar(1);
+    }
+  }
+
+  if (!montou) {
+    registarLog(LOG_FALHA, LOG_SEM_FLASH, 0);
+    armazenamentoMudarDeFase(d, MONTAGEM_FALHOU);
+    return;
+  }
+
+  //  Antes de decidir: enquanto ninguém mais tem a flash.
+  armazenamentoApagarTemporarios();
+  armazenamentoMontada = true;
+  armazenamentoInventarioCompleto(d);
+  armazenamentoMudarDeFase(d, formatou ? MONTAGEM_FEITA_DEPOIS_DE_FORMATAR : MONTAGEM_FEITA);
+}
+
+// ---------------------------------------------------------------------------
+//  Os descartes, nos logs
+// ---------------------------------------------------------------------------
+//  Só as transições: um episódio começa no primeiro descarte e acaba quando a
+//  fila esvazia, com o total perdido.
+
+static uint32_t armazenamentoDescartesVistos      = 0;
+static uint32_t armazenamentoDescartesNoInicio    = 0;
+static bool     armazenamentoEmEpisodioDeDescarte = false;
+
+static void armazenamentoVigiarDescartes() {
+  const uint32_t descartados = armazenamentoLerContador(armazenamentoDescartados);
+
+  if (descartados != armazenamentoDescartesVistos) {
+    if (!armazenamentoEmEpisodioDeDescarte) {
+      armazenamentoEmEpisodioDeDescarte = true;
+      armazenamentoDescartesNoInicio    = armazenamentoDescartesVistos;
+      registarLog(LOG_AVISO, LOG_REGISTOS_DESCARTADOS, (int32_t)LUGARES_DA_FILA_DO_ARMAZENAMENTO);
+    }
+    armazenamentoDescartesVistos = descartados;
+  }
+
+  if (armazenamentoEmEpisodioDeDescarte && armazenamentoFila != nullptr &&
+      uxQueueMessagesWaiting(armazenamentoFila) == 0) {
+    armazenamentoEmEpisodioDeDescarte = false;
+    registarLog(LOG_AVISO, LOG_DESCARTES_TERMINARAM,
+                (int32_t)(armazenamentoDescartesVistos - armazenamentoDescartesNoInicio));
+  }
+}
+
+// ---------------------------------------------------------------------------
+//  Corpo
+// ---------------------------------------------------------------------------
+
+static void armazenamentoTarefa(void* /*parametro*/) {
+  EstadoArmazenamento& d = armazenamentoTrabalho;
+
+  armazenamentoMontar(d);
+  int64_t ultimoInventario = agoraEmMs();
+
+  for (;;) {
+    //  Espreita primeiro e só depois tira: entre as duas, a fila não está
+    //  vazia; depois de tirar, há um registo na mão. O "já salvei" nunca
+    //  apanha um registo a meio do caminho. O que se tira pode não ser o que
+    //  se espreitou — com a fila cheia, quem entrega pode tê-lo descartado
+    //  entretanto. Escreve-se o que se tirou.
+    RegistoNaFila registo;
+    if (armazenamentoFila == nullptr) {
+      vTaskDelay(pdMS_TO_TICKS(ARMAZENAMENTO_CADENCIA_MS));
+    } else if (xQueuePeek(armazenamentoFila, &registo, pdMS_TO_TICKS(ARMAZENAMENTO_CADENCIA_MS)) == pdTRUE) {
+      const uint16_t naFila = (uint16_t)uxQueueMessagesWaiting(armazenamentoFila);
+      if (naFila > d.maximoDeRegistosNaFila.valor) d.maximoDeRegistosNaFila.definir(naFila);
+
+      armazenamentoAEscrever = true;
+      if (xQueueReceive(armazenamentoFila, &registo, 0) == pdTRUE) {
+        if (armazenamentoTrancar()) {
+          armazenamentoEscreverRegisto(d, registo);
+          armazenamentoDestrancar();
+        } else {
+          //  Entrou na fila antes de a montagem falhar.
+          armazenamentoRecusar(registo.familia, ARMAZENAMENTO_RECUSA_SEM_FLASH);
+        }
+      }
+      armazenamentoAEscrever = false;
+    }
+
+    armazenamentoVigiarDescartes();
+
+    const int64_t agora = agoraEmMs();
+    if (armazenamentoMontada && (agora - ultimoInventario) >= ARMAZENAMENTO_PERIODO_DO_INVENTARIO_MS) {
+      armazenamentoInventarioCompleto(d);
+      ultimoInventario = agora;
+    }
+
+    armazenamentoPublicar(d);
+  }
+}
+
+// ---------------------------------------------------------------------------
+//  O comando ficheiros da consola
+// ---------------------------------------------------------------------------
+//  A pasta inteira, cada ficheiro com o seu tamanho. Corre na tarefa da
+//  consola, sem tranca: um ficheiro apagado entretanto pode faltar ou sobrar,
+//  o que numa listagem não tem importância. LISTA TODOS, a configuração
+//  incluída: o nome e o tamanho não são segredo, e ver um temporário esquecido
+//  ou uma quarentena é diagnóstico.
+
+static void armazenamentoComandoFicheiros(char** /*argumentos*/, uint8_t /*quantos*/) {
+  if (!armazenamentoMontada) {
+    Serial.printf("sem flash: %s\n", opcaoDoValor(&LISTA_DE_MontagemDaFlash, armazenamentoFase)->rotulo);
+    return;
+  }
+
+  uint16_t ficheiros = 0;
+  uint64_t bytes     = 0;
+  File     pasta     = LittleFS.open("/");
+  if (pasta && pasta.isDirectory()) {
+    File entrada = pasta.openNextFile();
+    while (entrada) {
+      if (!entrada.isDirectory()) {
+        Serial.printf("  %-40s %10lu B\n", entrada.name(), (unsigned long)entrada.size());
+        ficheiros++;
+        bytes += entrada.size();
+      }
+      entrada.close();
+      entrada = pasta.openNextFile();
+    }
+  }
+  if (pasta) pasta.close();
+  Serial.printf("  %u ficheiros, %llu B; livre %lu de %lu B\n", (unsigned)ficheiros, (unsigned long long)bytes,
+                (unsigned long)(LittleFS.totalBytes() - LittleFS.usedBytes()),
+                (unsigned long)LittleFS.totalBytes());
+}
+
+// ---------------------------------------------------------------------------
+//  Tradutores dos logs desta tarefa
+// ---------------------------------------------------------------------------
+//  Puros: só o valor e as tabelas em flash.
+
+static const char* armazenamentoRotulo(const ListaDeOpcoes* lista, int32_t valor) {
+  const Opcao* opcao = opcaoDoValor(lista, valor);
+  return (opcao != nullptr) ? opcao->rotulo : "?";
+}
+
+//  família × 1000000 + AAAAMM, negativo se for a quarentena ->
+//  "tri-energia 2026-10 (quarentena)"
+static void armazenamentoTraduzirMes(int32_t valor, char* destino, size_t tamanho) {
+  const bool    quarentena = valor < 0;
+  if (quarentena) valor = -valor;
+  const uint8_t familia = (uint8_t)(valor / 1000000);
+  const int32_t aaaamm  = valor % 1000000;
+  const char*   prefixo = armazenamentoPrefixo(familia);
+  snprintf(destino, tamanho, "%s %04ld-%02ld%s", prefixo != nullptr ? prefixo : "?", (long)(aaaamm / 100),
+           (long)(aaaamm % 100), quarentena ? " (quarentena)" : "");
+}
+
+//  família × 1000000 + posições -> "energia, 2 posições a 0xFF
+//  (+0000:00:10:00.000)". O tempo sai do intervalo da família, que é uma
+//  constante da tabela: o tradutor continua puro.
+static void armazenamentoTraduzirPosicoes(int32_t valor, char* destino, size_t tamanho) {
+  const uint8_t familia  = (uint8_t)(valor / 1000000);
+  const int32_t posicoes = valor % 1000000;
+  const char*   prefixo  = armazenamentoPrefixo(familia);
+  if (prefixo == nullptr) {
+    snprintf(destino, tamanho, "família %u, %ld posições a 0xFF", (unsigned)familia, (long)posicoes);
+    return;
+  }
+  char duracao[LARGURA_DA_DURACAO];
+  formatarDuracao((int64_t)posicoes * ARMAZENAMENTO_FAMILIAS[familia].intervaloEmSegundos * 1000LL, duracao,
+                  sizeof(duracao));
+  snprintf(destino, tamanho, "%s, %ld posições a 0xFF (%s)", prefixo, (long)posicoes, duracao);
+}
+
+static void armazenamentoTraduzirFalha(int32_t valor, char* destino, size_t tamanho) {
+  const char* prefixo = armazenamentoPrefixo((uint8_t)(valor / 100));
+  snprintf(destino, tamanho, "%s: %s", prefixo != nullptr ? prefixo : "?",
+           armazenamentoRotulo(&LISTA_DE_EtapaDaEscrita, valor % 100));
+}
+
+static void armazenamentoTraduzirRecusa(int32_t valor, char* destino, size_t tamanho) {
+  const char* motivo = "?";
+  switch (valor % 100) {
+    case ARMAZENAMENTO_RECUSA_SEM_HORA:  motivo = "sem hora"; break;
+    case ARMAZENAMENTO_RECUSA_FAMILIA:   motivo = "família desconhecida"; break;
+    case ARMAZENAMENTO_RECUSA_TAMANHO:   motivo = "tamanho errado"; break;
+    case ARMAZENAMENTO_RECUSA_SEM_FLASH: motivo = "sem flash"; break;
+  }
+  const char* prefixo = armazenamentoPrefixo((uint8_t)(valor / 100));
+  if (prefixo != nullptr) snprintf(destino, tamanho, "%s: %s", prefixo, motivo);
+  else                    snprintf(destino, tamanho, "família %ld: %s", (long)(valor / 100), motivo);
+}
+
+static const char* armazenamentoMotivoDaFormatacao(int32_t motivo) {
+  return (motivo == ARMAZENAMENTO_FORMATACAO_A_PEDIDO) ? "a pedido" : "a flash não montava";
+}
+
+//  motivo × 100000 + décimas de segundo -> "a pedido, em 12.3 s"
+static void armazenamentoTraduzirFormatada(int32_t valor, char* destino, size_t tamanho) {
+  const int32_t decimas = valor % 100000;
+  snprintf(destino, tamanho, "%s, em %ld.%ld s", armazenamentoMotivoDaFormatacao(valor / 100000),
+           (long)(decimas / 10), (long)(decimas % 10));
+}
+
+//  motivo × 10 + tentativa -> "a pedido, tentativa 2 de 3"
+static void armazenamentoTraduzirFormatacaoFalhou(int32_t valor, char* destino, size_t tamanho) {
+  snprintf(destino, tamanho, "%s, tentativa %ld de %u", armazenamentoMotivoDaFormatacao(valor / 10),
+           (long)(valor % 10), (unsigned)ARMAZENAMENTO_TENTATIVAS_DA_MONTAGEM);
+}
+
+//  depois de formatar × 10 + tentativa -> "tentativa 2 de 3, depois de formatar"
+static void armazenamentoTraduzirMontagemFalhou(int32_t valor, char* destino, size_t tamanho) {
+  snprintf(destino, tamanho, "tentativa %ld de %u%s", (long)(valor % 10),
+           (unsigned)ARMAZENAMENTO_TENTATIVAS_DA_MONTAGEM, (valor >= 10) ? ", depois de formatar" : "");
+}
+
+static void armazenamentoTraduzirFilaCheia(int32_t valor, char* destino, size_t tamanho) {
+  snprintf(destino, tamanho, "fila de %ld cheia: sai o mais antigo", (long)valor);
+}
+
+static void armazenamentoTraduzirPerdidos(int32_t valor, char* destino, size_t tamanho) {
+  snprintf(destino, tamanho, "%ld registos perdidos", (long)valor);
+}
+
+static void armazenamentoTraduzirTemporarios(int32_t valor, char* destino, size_t tamanho) {
+  snprintf(destino, tamanho, "%ld temporários de gravações cortadas", (long)valor);
+}
+
+// ---------------------------------------------------------------------------
+//  Criação
+// ---------------------------------------------------------------------------
+
+void armazenamentoIniciar() {
+  estadoDaTarefa.iniciar();
+  REGISTO_DA_TAREFA.aplicarIniciais(&armazenamentoTrabalho);
+
+  if (!registoRegistar(REGISTO_DA_TAREFA)) {
+    registarLog(LOG_FALHA, LOG_TAREFA_NAO_REGISTADA, (int32_t)BLOCO_DO_ARMAZENAMENTO);
+  }
+
+  logsRegistarTradutor(LOG_FLASH_FORMATADA,             armazenamentoTraduzirFormatada);
+  logsRegistarTradutor(LOG_FORMATACAO_FALHOU,           armazenamentoTraduzirFormatacaoFalhou);
+  logsRegistarTradutor(LOG_MONTAGEM_FALHOU,             armazenamentoTraduzirMontagemFalhou);
+  logsRegistarTradutor(LOG_FICHEIRO_CRIADO,             armazenamentoTraduzirMes);
+  logsRegistarTradutor(LOG_POSICOES_SEM_DADOS,          armazenamentoTraduzirPosicoes);
+  logsRegistarTradutor(LOG_FICHEIRO_APAGADO_POR_ESPACO, armazenamentoTraduzirMes);
+  logsRegistarTradutor(LOG_FICHEIRO_APAGADO_POR_IDADE,  armazenamentoTraduzirMes);
+  logsRegistarTradutor(LOG_ESCRITA_FALHOU,              armazenamentoTraduzirFalha);
+  logsRegistarTradutor(LOG_FICHEIRO_EM_QUARENTENA,      armazenamentoTraduzirMes);
+  logsRegistarTradutor(LOG_REGISTOS_DESCARTADOS,        armazenamentoTraduzirFilaCheia);
+  logsRegistarTradutor(LOG_DESCARTES_TERMINARAM,        armazenamentoTraduzirPerdidos);
+  logsRegistarTradutor(LOG_REGISTO_RECUSADO,            armazenamentoTraduzirRecusa);
+  logsRegistarTradutor(LOG_TEMPORARIOS_APAGADOS,        armazenamentoTraduzirTemporarios);
+
+  consolaRegistarComando("ficheiros", armazenamentoComandoFicheiros,
+                         "os ficheiros da flash, com o tamanho de cada um, e o espaço");
+
+  armazenamentoTrancaDosFicheiros = xSemaphoreCreateMutex();
+  memset(armazenamentoVazio, 0xFF, sizeof(armazenamentoVazio));
+
+  //  A fila vive na PSRAM; sem PSRAM, vai para a interna.
+  const size_t bytesDaFila = (size_t)LUGARES_DA_FILA_DO_ARMAZENAMENTO * sizeof(RegistoNaFila);
+  uint8_t*     armazem     = (uint8_t*)heap_caps_malloc(bytesDaFila, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (armazem != nullptr) {
+    armazenamentoFila = xQueueCreateStatic(LUGARES_DA_FILA_DO_ARMAZENAMENTO, sizeof(RegistoNaFila), armazem,
+                                           &armazenamentoControloDaFila);
+  } else {
+    armazenamentoFila = xQueueCreate(LUGARES_DA_FILA_DO_ARMAZENAMENTO, sizeof(RegistoNaFila));
+  }
+
+  estadoDaTarefa.publicar(armazenamentoTrabalho);
+
+  if (xTaskCreatePinnedToCore(armazenamentoTarefa, "armazenamento", PILHA_DO_ARMAZENAMENTO, nullptr,
+                              PRIORIDADE_DO_ARMAZENAMENTO, &armazenamentoHandle,
+                              NUCLEO_DO_ARMAZENAMENTO) != pdPASS) {
+    registarLog(LOG_FALHA, LOG_TAREFA_NAO_CRIADA, (int32_t)BLOCO_DO_ARMAZENAMENTO);
+    armazenamentoFase = MONTAGEM_FALHOU;   // quem espera não fica à espera para sempre
+  }
 }

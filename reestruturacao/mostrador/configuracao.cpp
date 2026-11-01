@@ -18,8 +18,9 @@
 //    tarefa que ainda não entrou no projeto, ou de um firmware mais novo.
 //
 //  A FLASH NÃO É DESTA TAREFA
-//    Quem monta e formata é o armazenamento. Esta tarefa espera pela montagem
-//    e lê e grava pelas funções de ficheiro dele.
+//    Quem monta e formata é o armazenamento, na tarefa dele. Esta tarefa
+//    espera pela montagem, sem prazo, e lê e grava pelas funções de ficheiro
+//    dele.
 //
 //  REPOSIÇÃO
 //    A marca vive em memória RTC, que sobrevive a um reinício por software e
@@ -242,25 +243,6 @@ bool configuracaoGravar(const ValorAGravar* valores, uint8_t quantos, char* erro
 }
 
 // ============================================================================
-//  A flash
-// ============================================================================
-//  A espera tem prazo: se o armazenamento nunca decidir, a configuração não
-//  pode ficar por ler, ou o produto inteiro ficava parado, sem AP. Passado o
-//  prazo, segue-se como se a flash tivesse falhado: tudo com o valor inicial.
-static const int64_t CONFIGURACAO_ESPERA_MAXIMA_PELA_FLASH_MS    = 5000;
-static const int64_t CONFIGURACAO_PASSO_DA_ESPERA_PELA_FLASH_MS  = 50;
-
-static MontagemDaFlash configuracaoEsperarPelaFlash() {
-  const int64_t inicio = agoraEmMs();
-  for (;;) {
-    const MontagemDaFlash montagem = armazenamentoMontagem();
-    if (montagem != MONTAGEM_POR_FAZER) return montagem;
-    if ((agoraEmMs() - inicio) >= CONFIGURACAO_ESPERA_MAXIMA_PELA_FLASH_MS) return montagem;
-    vTaskDelay(pdMS_TO_TICKS(CONFIGURACAO_PASSO_DA_ESPERA_PELA_FLASH_MS));
-  }
-}
-
-// ============================================================================
 //  O botão de reposição
 // ============================================================================
 //  Três peças separadas: o leitor do gesto só sabe de pinos e de tempo; a
@@ -352,7 +334,9 @@ static void configuracaoVigiarBotao() {
 // ============================================================================
 
 static void configuracaoTarefa(void* /*parametro*/) {
-  const MontagemDaFlash montagem = configuracaoEsperarPelaFlash();
+  //  Sem prazo: o armazenamento chega sempre a um resultado, e uma formatação
+  //  lenta cortada a meio deixava a configuração de fábrica sem razão.
+  const MontagemDaFlash montagem = armazenamentoEsperarMontagem();
   configuracaoFlashMontada =
       (montagem == MONTAGEM_FEITA || montagem == MONTAGEM_FEITA_DEPOIS_DE_FORMATAR);
 

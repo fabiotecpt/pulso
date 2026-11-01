@@ -16,7 +16,8 @@
 #include "comum.h"
 
 //  Colhe a marca da reposição deste arranque e cria a tarefa. Corre no
-//  setup(), antes do armazenamentoIniciar(), que precisa de saber se formata.
+//  setup(), antes do armazenamentoIniciar(), cuja tarefa precisa de saber se
+//  formata.
 void configuracaoIniciar();
 
 //  O âmbito da reposição colhido neste arranque. Não muda depois.

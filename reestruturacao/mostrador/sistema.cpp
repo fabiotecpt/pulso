@@ -38,6 +38,7 @@
 #include <esp_heap_caps.h>
 
 #include "sistema.h"
+#include "armazenamento.h"
 #include "registo.h"
 #include "logs.h"
 #include "valores.h"
@@ -286,12 +287,12 @@ static void sistemaAmostrarTemperatura(EstadoSistema& d) {
 
 //  Falso enquanto houver quem ainda não tenha acabado de salvar.
 //
-//  QUEM TEM ALGO A SALVAR ENTRA AQUI, com a sua xxxJaSalvou(). Hoje ninguém:
-//  os logs vivem só em RAM e o armazenamento não tem fila de gravação. Entram
-//  quando migrarem. Quem não tem nada pendente diz que sim: dizer que não
-//  fazia todos os reinícios esperarem até à máxima e saírem com um aviso de
-//  "reinício forçado" — e um aviso que aparece sempre deixa de se ler.
-static bool sistemaReinicioTodosJaSalvaram() { return true; }
+//  QUEM TEM ALGO A SALVAR ENTRA AQUI, com a sua xxxJaSalvou(): hoje o
+//  armazenamento, com a fila de gravação. Os logs entram quando migrarem.
+//  Quem não tem nada pendente diz que sim: dizer que não fazia todos os
+//  reinícios esperarem até à máxima e saírem com um aviso de "reinício
+//  forçado" — e um aviso que aparece sempre deixa de se ler.
+static bool sistemaReinicioTodosJaSalvaram() { return armazenamentoJaSalvou(); }
 
 //  O anúncio, e a marca na RTC LOGO AQUI, e não à beira do esp_restart():
 //  durante a espera um watchdog pode entrar primeiro, e o arranque seguinte

@@ -53,6 +53,16 @@ static const uint32_t PILHA_DA_BASE              = 6144;
 static const uint8_t  PRIORIDADE_DA_BASE         = 3;
 static const uint8_t  NUCLEO_DA_BASE             = 0;
 
+//  O LittleFS pede dentro de cada operação mais do que os 3 KB do costume, e
+//  a escrita de um registo tem o cabeçalho e os nomes na pilha.
+static const uint32_t PILHA_DO_ARMAZENAMENTO       = 8192;
+static const uint8_t  PRIORIDADE_DO_ARMAZENAMENTO  = 2;
+static const uint8_t  NUCLEO_DO_ARMAZENAMENTO      = 1;
+
+//  A fila de gravação: uma hora de registos de 5 min com folga. Cada lugar
+//  são 40 B, na PSRAM. É também o valor inicial do dado lugaresDaFila.
+static const uint16_t LUGARES_DA_FILA_DO_ARMAZENAMENTO = 128;
+
 static const uint32_t PILHA_DA_SONDAGEM_MUNDO      = 6144;   // uma TramaModbus e o JSON da Base
 static const uint8_t  PRIORIDADE_DA_SONDAGEM_MUNDO = 2;
 static const uint8_t  NUCLEO_DA_SONDAGEM_MUNDO     = 1;
@@ -283,6 +293,16 @@ enum : uint16_t {
 //  A gravação atómica escreve primeiro aqui, e troca no fim.
 #define SUFIXO_DO_TEMPORARIO      ".tmp"
 
+//  Os ficheiros de registos: um por família e por mês do UTC, "/" + prefixo +
+//  "-AAAA-MM.bin". O ficheiro explica-se sem o nome: o cabeçalho de 20 B leva
+//  assinatura, versão, família, t0, intervalo e tamanho do registo. Um
+//  ficheiro cujo cabeçalho não bate fica de lado com ".quarentena" no nome.
+//
+//  Quem lê registos não precisa de saber nada disto: pede-os ao armazenamento
+//  pela família e pelo UTC.
+#define PREFIXO_ENERGIA           "energia"
+#define PREFIXO_TRI_ENERGIA       "tri-energia"
+
 // ============================================================================
 //  Códigos de log
 // ============================================================================
@@ -386,8 +406,32 @@ enum : uint16_t {
   LOG_REPOSICAO_EXECUTADA             = LOGS_DA_CONFIGURACAO + 6,   // valor = âmbito
 
   // --- o armazenamento ------------------------------------------------------
-  LOG_FLASH_FORMATADA                 = LOGS_DO_ARMAZENAMENTO + 1,  // valor = 0 a pedido, 1 por não montar
-  LOG_FORMATACAO_FALHOU               = LOGS_DO_ARMAZENAMENTO + 2,  // valor = 0 a pedido, 1 por não montar
+  //  Um MÊS DE UMA FAMÍLIA escreve-se família × 1000000 + AAAAMM, pelos
+  //  números da FamiliaDeRegisto: "1202610" é o tri-energia de outubro de
+  //  2026. O mês é o do UTC, como o nome do ficheiro, e o valor é negativo
+  //  quando o ficheiro é a quarentena desse mês.
+  //
+  //  As POSIÇÕES SEM DADOS levam também a família, à mesma escala: família ×
+  //  1000000 + posições. A falha da escrita leva família × 100 + etapa
+  //  (EtapaDaEscrita), e o registo recusado família × 100 + motivo.
+  //
+  //  A fila de gravação descarta o registo MAIS ANTIGO quando enche. Diz-se só
+  //  nas transições: o primeiro descarte de um episódio, e o fim dele com o
+  //  total perdido.
+  LOG_FLASH_FORMATADA                 = LOGS_DO_ARMAZENAMENTO + 1,  // valor = motivo × 100000 + décimas de segundo
+  LOG_FORMATACAO_FALHOU               = LOGS_DO_ARMAZENAMENTO + 2,  // valor = motivo × 10 + tentativa
+  LOG_MONTAGEM_FALHOU                 = LOGS_DO_ARMAZENAMENTO + 3,  // valor = tentativa, mais 10 depois de formatar
+  LOG_SEM_FLASH                       = LOGS_DO_ARMAZENAMENTO + 4,  // sem valor: até ao próximo reinício
+  LOG_FICHEIRO_CRIADO                 = LOGS_DO_ARMAZENAMENTO + 5,  // valor = mês
+  LOG_POSICOES_SEM_DADOS              = LOGS_DO_ARMAZENAMENTO + 6,  // valor = família × 1000000 + posições
+  LOG_FICHEIRO_APAGADO_POR_ESPACO     = LOGS_DO_ARMAZENAMENTO + 7,  // valor = mês
+  LOG_FICHEIRO_APAGADO_POR_IDADE      = LOGS_DO_ARMAZENAMENTO + 8,  // valor = mês
+  LOG_ESCRITA_FALHOU                  = LOGS_DO_ARMAZENAMENTO + 9,  // valor = família × 100 + etapa
+  LOG_FICHEIRO_EM_QUARENTENA          = LOGS_DO_ARMAZENAMENTO + 10, // valor = mês
+  LOG_REGISTOS_DESCARTADOS            = LOGS_DO_ARMAZENAMENTO + 11, // valor = lugares da fila
+  LOG_DESCARTES_TERMINARAM            = LOGS_DO_ARMAZENAMENTO + 12, // valor = registos perdidos no episódio
+  LOG_REGISTO_RECUSADO                = LOGS_DO_ARMAZENAMENTO + 13, // valor = família × 100 + motivo
+  LOG_TEMPORARIOS_APAGADOS            = LOGS_DO_ARMAZENAMENTO + 14, // valor = quantos
 
   // --- o sistema ------------------------------------------------------------
   //  O "não anunciado" é o aparelho a reiniciar com corrente e sem ninguém
@@ -511,6 +555,18 @@ static const NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
 
     {LOG_FLASH_FORMATADA,           "Flash formatada"},
     {LOG_FORMATACAO_FALHOU,         "Formatação falhou"},
+    {LOG_MONTAGEM_FALHOU,           "Montagem falhou"},
+    {LOG_SEM_FLASH,                 "Sem flash até reiniciar"},
+    {LOG_FICHEIRO_CRIADO,           "Ficheiro criado"},
+    {LOG_POSICOES_SEM_DADOS,        "Posições sem dados"},
+    {LOG_FICHEIRO_APAGADO_POR_ESPACO, "Ficheiro apagado por espaço"},
+    {LOG_FICHEIRO_APAGADO_POR_IDADE,  "Ficheiro apagado por idade"},
+    {LOG_ESCRITA_FALHOU,            "Escrita de registo falhou"},
+    {LOG_FICHEIRO_EM_QUARENTENA,    "Ficheiro em quarentena"},
+    {LOG_REGISTOS_DESCARTADOS,      "Registos descartados"},
+    {LOG_DESCARTES_TERMINARAM,      "Descartes terminaram"},
+    {LOG_REGISTO_RECUSADO,          "Registo recusado"},
+    {LOG_TEMPORARIOS_APAGADOS,      "Temporários apagados"},
 
     {LOG_REINICIO_PEDIDO,           "Reinício pedido"},
     {LOG_REINICIO_FORCADO,          "Reinício forçado"},

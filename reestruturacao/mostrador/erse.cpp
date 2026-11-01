@@ -100,10 +100,6 @@ static const uint8_t ERSE_QUARTOS_POR_DIA     = 96;
 static const int64_t ERSE_TETO_DA_ESPERA_MS    = 30000LL;
 static const int64_t ERSE_ESPERA_POR_APURAR_MS = 1000LL;
 
-//  Quanto se espera pela montagem da flash, e de quanto em quanto se olha.
-static const int64_t ERSE_ESPERA_PELA_FLASH_MS    = 5000LL;
-static const int64_t ERSE_OLHAR_PELA_FLASH_MS     = 100LL;
-
 //  O maior ficheiro de tabela que se aceita da flash. A do código tem cerca de
 //  8 KB; o teto dá folga para tabelas maiores sem deixar um ficheiro qualquer
 //  encher a PSRAM.
@@ -525,11 +521,7 @@ static int32_t erseDataDaVersao(uint64_t versao) {
 //  fica na PSRAM para sempre.
 static bool erseTabelaDaFlash(uint64_t versaoDoCodigo, const char*& texto, size_t& tamanho,
                               uint64_t& versao, ValidacaoDaTabela& validacao) {
-  const int64_t limite = agoraEmMs() + ERSE_ESPERA_PELA_FLASH_MS;
-  while (armazenamentoMontagem() == MONTAGEM_POR_FAZER && agoraEmMs() < limite) {
-    vTaskDelay(pdMS_TO_TICKS(ERSE_OLHAR_PELA_FLASH_MS));
-  }
-  const MontagemDaFlash montagem = armazenamentoMontagem();
+  const MontagemDaFlash montagem = armazenamentoEsperarMontagem();
   if (montagem != MONTAGEM_FEITA && montagem != MONTAGEM_FEITA_DEPOIS_DE_FORMATAR) {
     registarLog(LOG_AVISO, LOG_TABELA_ERSE_SEM_FLASH, (int32_t)montagem);
     return false;
@@ -1026,9 +1018,8 @@ static void erseTraduzirValidacao(int32_t valor, char* destino, size_t tamanho) 
   snprintf(destino, tamanho, "%s", erseRotuloDaOpcao(&LISTA_DE_ValidacaoDaTabela, valor));
 }
 
-static void erseTraduzirMontagem(int32_t valor, char* destino, size_t tamanho) {
-  snprintf(destino, tamanho, "%s",
-           valor == MONTAGEM_POR_FAZER ? "a flash não montou a tempo" : "a flash não montou");
+static void erseTraduzirMontagem(int32_t, char* destino, size_t tamanho) {
+  snprintf(destino, tamanho, "a flash não montou");
 }
 
 // ---------------------------------------------------------------------------

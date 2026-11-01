@@ -5,7 +5,7 @@
 //  Só contas sobre inteiros, e o que precisa de fora entra pelas ligações
 //  (a hora legal, os períodos da ERSE, para onde vai a energia, quando ceder o
 //  processador). É assim para o mesmo código poder correr no ESP32 e, mais
-//  tarde, compilado para WebAssembly, no browser (arquitetura.md, ponto 21).
+//  tarde, compilado para WebAssembly, no browser (arquitetura.md, ponto 22).
 //
 //  UM MOTOR POR SÉRIE: o total, com os totalizadores agregados, e no trifásico
 //  cada fase, com os dela. O método é o mesmo nas quatro.

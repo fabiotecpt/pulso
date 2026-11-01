@@ -16,11 +16,11 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 
 2.1. É o Mostrador do Contador Inteligente: ESP32-S3, Arduino IDE, pacote ESP32 da Espressif 3.3.11, compilado em C++20 (`-std=gnu++2a`). Usa a biblioteca ArduinoJson 7.
 
-2.2. É um projeto novo, começado de raiz. Tem oito tarefas completas, a rede, a base, a sondagem_mundo, o codec_mundo, a relogio, a erse, o sistema e a agregacao_energia. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
+2.2. É um projeto novo, começado de raiz. Tem nove tarefas completas, a rede, a base, a sondagem_mundo, o codec_mundo, a relogio, a erse, o sistema, a agregacao_energia e o armazenamento. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
 
 2.3. O projeto está em desenvolvimento. Nada está em campo: os números dos dados, os ficheiros e os formatos podem mudar à vontade. Passam a ser contrato quando houver produto em casa de clientes.
 
-2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo`, `estados codec_mundo`, `estados relogio` (com `tempo=idade|instante|iso` nos nascimentos), `estados erse`, `estados sistema` (com o reinício pedido e o não anunciado), `estados agregacao_energia` (com `ocultar=1` e `grupo=`), o comando `anel` e `logs` na consola, e a gravação da `regiao` e do `diaDeFaturacao`, com o reinício.
+2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo`, `estados codec_mundo`, `estados relogio` (com `tempo=idade|instante|iso` nos nascimentos), `estados erse`, `estados sistema` (com o reinício pedido e o não anunciado), `estados agregacao_energia` (com `ocultar=1` e `grupo=`), `estados armazenamento` (o primeiro registo gravado, o ficheiro do mês criado e enchido a 0xFF até à posição, e a reconstrução da agregacao_energia a ler-o depois de um reinício, que saiu na espera mínima com a fila vazia), os comandos `anel` e `ficheiros` e `logs` na consola, e a gravação da `regiao` e do `diaDeFaturacao`, com o reinício.
 
 ## 3. Termos
 
@@ -134,16 +134,16 @@ mostrador/
 ├── sistema.h / sistema.cpp / sistema_dados.h   ← o reinício, os arranques e a memória
 ├── agregacao_energia.h / .cpp / _dados.h        ← a energia por quarto, nos baldes e no anel
 ├── motor_de_energia.h / .cpp                    ← o método da energia, puro (sem Arduino)
+├── armazenamento.h / .cpp / _dados.h            ← a flash: a montagem, os ficheiros e os registos
 ├── tabela_erse.h          ← a tabela da ERSE do código, em JSON
 ├── opcoes_partilhadas.h   ← as listas de opções que servem mais de uma tarefa
 ├── modbus.h               ← as tramas Modbus do contador, validadas
-├── logs.h / logs.cpp                    ← implementação mínima
-└── armazenamento.h / armazenamento.cpp  ← implementação mínima
+└── logs.h / logs.cpp                    ← implementação mínima
 ```
 
 5.1. **`mostrador.ino`**: tem uma tabela com o `<tarefa>Iniciar()` de cada tarefa e o `setup()` que a percorre. O `loop()` fica vazio. A ordem da tabela:
 - 5.1.1. os logs primeiro, para as primeiras mensagens terem para onde ir;
-- 5.1.2. a configuracao antes do armazenamento, porque é ela que colhe a marca da reposição, e o armazenamento precisa dela para saber se formata;
+- 5.1.2. a configuracao antes do armazenamento, porque é ela que colhe a marca da reposição, e a tarefa do armazenamento precisa dela para saber se formata;
 - 5.1.3. o resto é indiferente.
 
 5.2. **`comum.h`**: `agoraEmMs()`, `Estado<T>`, `CaixaDePedidos`, os âmbitos de reposição e a infraestrutura dos dados (o `Dado`, canais, tipos, opções, restrições, propriedades, a linha da tabela, a verificação da tabela e o registo). O que só uma tarefa usa vive no `.h` dessa tarefa.
@@ -362,7 +362,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 11.4. **Dados com `.ficheiro`**: gravam-se todos no ficheiro, ou nenhum, e o produto reinicia depois da espera mínima do sistema (5 s, ponto 19.2), para quem pediu ter tempo de responder. No arranque seguinte, cada dona recebe os valores gravados.
 
-11.5. **Dados sem `.ficheiro`**: o valor seria entregue à tarefa dona, que o aplicaria debaixo da sua tranca. Ainda não existe (ponto 21).
+11.5. **Dados sem `.ficheiro`**: o valor seria entregue à tarefa dona, que o aplicaria debaixo da sua tranca. Ainda não existe (ponto 22).
 
 11.6. Na consola: `configurar rede nomeDaRede="A Minha Casa" passwordDaRede=xyz`, ou `configurar 4009=Casa`. Um valor com espaços vai entre aspas. Um número aceita as casas decimais da linha (`23.5` num dado com 1 casa é 235).
 
@@ -370,14 +370,14 @@ OPCOES_LISTA(CaminhoParaABase,
 
 12.1. **A configuracao é a persistência dos parâmetros.** Não tem parâmetros seus: cada parâmetro é um dado da tarefa dona. É ela quem lê e grava o `configuracao.json` e quem executa as reposições.
 
-12.2. **O armazenamento é o dono da flash**: monta o LittleFS, formata, e lê e grava os ficheiros. A configuracao usa as funções de ficheiro dele.
+12.2. **O armazenamento é o dono da flash**: monta o LittleFS, formata, e lê e grava os ficheiros (ponto 21). A configuracao usa as funções de ficheiro dele.
 
 12.3. **No ficheiro, a chave é o número**: `{"4009": "Lote10", "4026": "pela_sta"}`. Mudar o nome ou o rótulo de um dado não estraga o que está gravado.
 
 12.4. **O ficheiro guarda só o que foi gravado.** Os valores de fábrica são o valor inicial de cada linha, em código. Um dado que nunca se gravou não está no ficheiro. Uma chave que nenhuma tabela conhece fica como está.
 
 12.5. **No arranque**:
-- 12.5.1. a configuracao espera pela montagem da flash (no máximo 5 s), executa a reposição marcada e lê o ficheiro para memória;
+- 12.5.1. a configuracao espera pela montagem da flash, sem prazo (21.3), executa a reposição marcada e lê o ficheiro para memória;
 - 12.5.2. cada dona, **na sua própria tarefa**, chama `configuracaoCarregar(REGISTO_DA_TAREFA, &estadoDeTrabalho)`. A função espera que o ficheiro esteja lido e escreve no estado de trabalho os valores gravados dos dados da tarefa. Quem escreve é a dona; a configuracao só empresta o código;
 - 12.5.3. um valor gravado que a restrição recuse fica com o valor inicial, e diz-se no log em todos os arranques;
 - 12.5.4. depois disso a dona completa os derivados (por exemplo, o nome do AP a partir do MAC) e começa a trabalhar. Uma dona não usa parâmetros antes de os ter carregado.
@@ -390,19 +390,19 @@ OPCOES_LISTA(CaminhoParaABase,
 | `REPOR_CONFIGURACAO` | o ficheiro apaga-se |
 | `REPOR_TUDO` | a flash é formatada pelo armazenamento, antes de montar |
 
-12.7. A reposição pede-se pela consola (`repor ambito=rede|configuracao|total`) ou pelo botão (3 s, 10 s e 20 s premido, com confirmação para o total). O pino do botão ainda não está definido (ponto 21).
+12.7. A reposição pede-se pela consola (`repor ambito=rede|configuracao|total`) ou pelo botão (3 s, 10 s e 20 s premido, com confirmação para o total). O pino do botão ainda não está definido (ponto 22).
 
 ## 13. Contratos com implementação mínima
 
 13.1. **logs** (`logs.h`): `registarLog`, `logsRegistarTradutor`, `logsPercorrer` e `logsFormatarMensagem`. Hoje as entradas guardam-se num anel de 128 em RAM, com as repetições seguidas fundidas, e só se veem pelo comando `logs`. Cada entrada leva o UTC do evento, carimbado ao registar; sem hora fica sem ele para sempre, porque não havia hora. A linha sai `[hora legal] [duração]`, com a primeira coluna em branco sem hora. Falta: os ficheiros e as sessões.
 
-13.2. **armazenamento** (`armazenamento.h`): `armazenamentoMontagem`, ler, gravar (atómico, por temporário e troca) e apagar ficheiros. Hoje monta no `setup()`, e formata quando a reposição o pede ou quando a flash não monta (primeiro arranque). O contrato já tem os registos das agregações (`FamiliaDeRegisto`, `armazenamentoGravarRegisto`, `armazenamentoLerRegistos`, `armazenamentoGuardaRegistos`), que hoje recusam. Falta: os ficheiros de dados, a fila de gravação e as quarentenas.
+13.2. O **armazenamento** teve implementação mínima até migrar; hoje é uma tarefa completa (ponto 21).
 
 13.3. A consola e a configuracao ainda não têm dados próprios (por exemplo, a flash montada, ou os comandos atendidos). Ganham-nos quando se trabalhar nelas como tarefas.
 
 ## 14. A consola
 
-14.1. Comandos: `ajuda`, `estados` (com `tempo=`, 10.1.6, `ocultar=` e `grupo=`, 10.1.2), `configurar`, `repor`, `reiniciar autorizado=1` e `logs`. Uma tarefa pode registar um comando seu, para o que não é dado (`consolaRegistarComando`, no `consola.h`): hoje o `anel` da agregacao_energia. A versão do firmware vê-se em `estados sistema` (ponto 19.5).
+14.1. Comandos: `ajuda`, `estados` (com `tempo=`, 10.1.6, `ocultar=` e `grupo=`, 10.1.2), `configurar`, `repor`, `reiniciar autorizado=1` e `logs`. Uma tarefa pode registar um comando seu, para o que não é dado (`consolaRegistarComando`, no `consola.h`): hoje o `anel` da agregacao_energia e os `ficheiros` do armazenamento. A versão do firmware vê-se em `estados sistema` (ponto 19.5).
 
 14.2. `logs` mostra do mais recente para trás: `logs quantos=50`, `logs desde=100 quantos=200`, `logs nivel=aviso`. No máximo 300 por pedido.
 
@@ -470,7 +470,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 17.7. **`mostrador.ino`**: mais uma linha na tabela, com o `<tarefa>Iniciar`, e o `#include` do `.h`.
 
-17.8. **Se a tarefa substituir uma implementação mínima** (logs, armazenamento): o `.h` mantém o que já declara, e acrescenta o que for preciso. O `.cpp` mínimo é substituído.
+17.8. **Se a tarefa substituir uma implementação mínima** (hoje só a logs): o `.h` mantém o que já declara, e acrescenta o que for preciso. O `.cpp` mínimo é substituído.
 
 17.9. **Validar**:
 - 17.9.1. a compilação;
@@ -532,30 +532,59 @@ OPCOES_LISTA(CaminhoParaABase,
 
 20.2. **As grandezas**: `número = 11200 + âmbito × 400 + série × 100 + conta × 20 + casa` (`numeroDaEnergia`, no `vocabulario.h`). Âmbitos: hoje, fatura em curso, média diária, estimativa, e lugar para mais três. Séries: o total (os agregados, o que se fatura) e L1 a L3, que não lhe somam. Contas: consumo, excedente, cancelado, e lugar para uma quarta. Casas: 0 o simples; o período (1 vazio, 2 ponta, 3 cheia, 4 a 8 reservados, 9 fora de vazio) no ciclo diário, e 10 + o período no semanal. De 80 a 99 de cada série, os indicadores: a energia conhecida, o período certo e o tempo conhecido. Cada grandeza tem o seu nascimento (15.2). Os nomes vão por âmbito, ciclo, conta, período e fase, a fase no fim como no codec_mundo (`hojeCicloDiarioConsumoVazioL1`, `hojeSimplesConsumo`); os rótulos pela mesma ordem.
 
-20.3. **O motor** (`motor_de_energia.h`) é puro: o que precisa de fora entra pelas ligações (a hora legal, os períodos, para onde vai a energia, ceder o processador), para correr também no browser (21.2.11). Há um por série, e o único ponto por onde passa a energia que se conta é a `motorSomarPeca`. Só usa inteiros, para dar o mesmo resultado nas duas plataformas sem depender do compilador: o perfil em µWh/s, e os produtos grandes pela `motorMultiplicarDividir`.
+20.3. **O motor** (`motor_de_energia.h`) é puro: o que precisa de fora entra pelas ligações (a hora legal, os períodos, para onde vai a energia, ceder o processador), para correr também no browser (22.2.11). Há um por série, e o único ponto por onde passa a energia que se conta é a `motorSomarPeca`. Só usa inteiros, para dar o mesmo resultado nas duas plataformas sem depender do compilador: o perfil em µWh/s, e os produtos grandes pela `motorMultiplicarDividir`.
 
-## 21. Pendências
+## 21. O armazenamento
 
-21.1. Marcadas no código com `>>> AQUI`:
+21.1. **O armazenamento é o dono da flash** (`armazenamento.h`): monta o LittleFS, formata, grava os registos que as agregações entregam e vigia o espaço. As funções de ficheiro (o tamanho, ler, gravar atómico por temporário e troca, apagar) correm na tarefa de quem chama, com uma tranca que serializa quem grava.
+
+21.2. **A montagem corre na tarefa**, e não no `setup()`: uma formatação pode demorar segundos, e o ecrã tem de poder dizer "a formatar". O `montagemDaFlash` (7001) diz a fase: a montar, a formatar, montada, montada depois de formatar, ou falhou.
+- 21.2.1. Monta-se até 3 vezes; se falhar, formata-se e monta-se, outra vez até 3 vezes. Cada falha vai ao log, com a tentativa. Sem flash no fim, fica assim até ao reinício ("Sem flash até reiniciar"), e a situação diz "Sem flash".
+- 21.2.2. Antes de formatar, a tarefa publica "a formatar" e espera 1 s, para o ecrã ter tempo de o mostrar. O log da formatação diz quanto ela demorou.
+- 21.2.3. A reposição total formata antes da montagem normal. O LittleFS só sabe qual é a partição depois de um `begin()`, e por isso há sempre um antes de formatar.
+- 21.2.4. Na montagem apagam-se os temporários (`.tmp`) de gravações cortadas a meio.
+
+21.3. **Quem espera pela flash**: a `armazenamentoEsperarMontagem()` espera, sem prazo, que a montagem tenha resultado (a configuracao e a erse); a `armazenamentoMontagemDecidida()` pergunta sem esperar (a agregacao_energia, que entretanto diz "À espera da flash"). Sem prazo, porque a tarefa chega sempre a um resultado, e um prazo cortava uma formatação lenta.
+
+21.4. **Os ficheiros de registos**: um por família e por mês do UTC, `/<prefixo>-AAAA-MM.bin`, com um cabeçalho de 20 B (assinatura, versão, família, início do mês, intervalo, tamanho do registo). A posição é o instante, e o que não existe é 0xFF, escrito à mão. Cada registo é um fecho, que o põe a salvo de um corte de energia. Um ficheiro cujo cabeçalho não bate fica de lado com `.quarentena` no nome, e começa-se outro.
+- 21.4.1. As famílias (`FamiliaDeRegisto`): o energia (0), o A+ e o A− agregados, e o tri-energia (1), o A+ e o A− das três fases, ambos de 5 min. O número é o tipo no cabeçalho; os números 2 a 5 ficam para as famílias da agregacao_eletrica.
+- 21.4.2. Os meses dos nomes calculam-se no armazenamento, em UTC: é o calendário dos ficheiros, e não uma hora que se mostre (a exceção à 18.1).
+
+21.5. **A fila de gravação**: 128 lugares na PSRAM. Quem entrega (`armazenamentoGravarRegisto`) não espera: com a fila cheia, sai o registo mais antigo, e o episódio vai ao log. Um registo com família ou tamanho errados, sem hora, ou sem flash é recusado à entrega, com o motivo no log. O `armazenamentoJaSalvou()` (a fila vazia e nenhum registo a meio) entra na `sistemaReinicioTodosJaSalvaram()`.
+
+21.6. **O espaço**, de minuto a minuto: mede-se, e percorre-se a pasta.
+- 21.6.1. **A reserva** é a maior de 1/6 da partição e de 2 MB: com 16 MB vale o chão, com 32 MB a fração. Não é só espaço: segura a vida útil (o LittleFS reparte o desgaste pelos blocos livres) e a mudança de sítio do superbloco, que o LittleFS só faz com mais de 1/8 livre.
+- 21.6.2. **Por idade**: os meses dos rotativos (hoje o tri-energia) e as quarentenas de qualquer família saem ao 13.º mês, contado a partir do mês mais recente da família, e não do relógio.
+- 21.6.3. **Por espaço**, abaixo da reserva: primeiro as quarentenas, depois o mês mais antigo dos rotativos, e só sem mais nada o mês mais antigo do energia, que é o que se fatura. O mês mais recente de cada família nunca sai. O `abaixoDaReserva` só fica verdadeiro quando já não há nada que apagar.
+- 21.6.4. O resumo da pasta vai para o estado: os meses de cada família, o mais antigo, e as quarentenas. A lista completa vê-se pelo comando `ficheiros`.
+
+21.7. **A leitura dos registos** (`armazenamentoLerRegistos`) corre na tarefa de quem pede, sem tranca: pela família e pelo UTC, a atravessar meses, com 0xFF no que não existe, e sem ler o futuro.
+
+## 22. Pendências
+
+22.1. Marcadas no código com `>>> AQUI`:
 
 | N.º | Onde | O quê |
 |---|---|---|
-| 21.1.1 | `rede.cpp`, `redeConfirmarQueEBase` | confirmar a identidade da Base quando ela tiver a rota de identidade |
-| 21.1.2 | `rede.cpp`, a sonda | o código de emparelhamento entre o Mostrador e a sua Base |
-| 21.1.3 | `rede_dados.h`, `passwordDoAp` | a password do AP aleatória, gerada no fabrico, antes de haver produto em clientes |
-| 21.1.4 | `escrita.cpp`, `escritaAplicar` | a escrita de um dado sem ficheiro, entregue à tarefa dona por uma fila no registo |
-| 21.1.6 | `configuracao.cpp` | o pino do botão, e o ecrã a dizer o que acontece se se largar o botão agora |
-| 21.1.7 | `armazenamento.h` e `.cpp`, os registos | os ficheiros de registos de 5 min (energia e tri-energia) e a fila de gravação; a agregacao_energia já entrega e já pede, e a reconstrução no arranque passa a ler sem mudar |
-| 21.1.8 | `motor_de_energia.cpp`, `motorSomarPeca` | os avisos quarto a quarto à dinheiro, para as tarifas indexadas: o quarto e as três contas, também quando uma lacuna se reparte para trás |
+| 22.1.1 | `rede.cpp`, `redeConfirmarQueEBase` | confirmar a identidade da Base quando ela tiver a rota de identidade |
+| 22.1.2 | `rede.cpp`, a sonda | o código de emparelhamento entre o Mostrador e a sua Base |
+| 22.1.3 | `rede_dados.h`, `passwordDoAp` | a password do AP aleatória, gerada no fabrico, antes de haver produto em clientes |
+| 22.1.4 | `escrita.cpp`, `escritaAplicar` | a escrita de um dado sem ficheiro, entregue à tarefa dona por uma fila no registo |
+| 22.1.6 | `configuracao.cpp` | o pino do botão, e o ecrã a dizer o que acontece se se largar o botão agora |
+| 22.1.7 | `armazenamento.cpp`, a espera antes de formatar | quando o ecrã migrar, a pausa fixa de 1 s antes de formatar pode passar a uma confirmação dele ("já mostrei") |
+| 22.1.8 | `motor_de_energia.cpp`, `motorSomarPeca` | os avisos quarto a quarto à dinheiro, para as tarifas indexadas: o quarto e as três contas, também quando uma lacuna se reparte para trás |
 
-21.2. Por decidir ou por fazer, sem marcador no código:
-- 21.2.1. o publicador JSON da API, compacto e descritivo, e os nomes dos parâmetros do pedido; entra com a ligacao_local. Sai tudo: os tempos (os valores de tempo e os nascimentos) vão em instante cru e em hora ISO, com a ISO a `null` quando não há hora legal; um dado que não existe no contador distingue-se de um sem valor;
-- 21.2.3. a configuração dos ecrãs ativos e da sua ordem, como lista de números guardada em ficheiro; trata-se quando se migrar o ecrã;
-- 21.2.4. as rotas binárias (descarregar, ler, ficheiro), que servem bytes de ficheiros e não dados: não passam pelas tabelas, e entram com a ligacao_local;
-- 21.2.7. os mundos trifásicos do codec_mundo estão por validar em hardware: as tramas e o CRC estão conferidos, mas nenhuma resposta foi vista. Com eles, as séries por fase da agregacao_energia, e a comparação do ΔA+ total com a soma dos ΔA+ das fases, para saber como o contador agrega;
-- 21.2.8. a tabela da ERSE como documento: a ligacao_local serve-a em JSON (ver num site, descarregar), pela `erseTabelaEmUso`, e no futuro aceita uma tabela nova, que se grava em `FICHEIRO_DA_TABELA_ERSE` e entra no arranque seguinte se for mais recente do que a do código;
-- 21.2.9. o sistema espera por quem salva: o `armazenamentoJaSalvou()` (a fila de gravação vazia) e o `logsJaSalvou()` (o anel todo nos ficheiros) entram na `sistemaReinicioTodosJaSalvaram()` quando o armazenamento e a logs migrarem; com os logs em ficheiro, a linha de log que o `pedirReinicioComLog` guarda na RTC pode sair. O `REINICIO_POR_OTA` usa-se quando a ota migrar;
-- 21.2.10. com a ota, o sistema ganha a partição em execução (`app0` ou `app1`), o estado da imagem (por confirmar ou válida) e o espaço livre para uma imagem nova;
-- 21.2.11. o motor de energia em WebAssembly, para a página reconstruir um intervalo qualquer no browser, num Web Worker: compila-se o mesmo `motor_de_energia.cpp` (clang, alvo `wasm32`), embute-se num `.h` servido da flash, e confere-se a `VERSAO_DO_MOTOR_DE_ENERGIA` dos dois lados em compilação. A conversão para hora legal (a da relogio) tem de passar a pura também, para ir no mesmo módulo. Entra com a ligacao_local;
-- 21.2.12. por validar em bancada na agregacao_energia: uma lacuna repartida (a Base desligada mais de 10 min), o perfil, a média e a estimativa (pedem dias anteriores no anel, que hoje se perde a cada arranque), e a reconstrução, quando o armazenamento guardar registos;
-- 21.2.13. a RAM interna: mede-se a cada tarefa migrada (a memória livre e a mínima do sistema, a folga de pilha de cada tarefa). Se ficar crítica (com as ligações TLS e o ecrã, que a gastam mais), averigua-se mover partes para a PSRAM, a começar pelos estados grandes (as cópias de trabalho e publicada da agregacao_energia, uns 12 KB cada).
+22.2. Por decidir ou por fazer, sem marcador no código:
+- 22.2.1. o publicador JSON da API, compacto e descritivo, e os nomes dos parâmetros do pedido; entra com a ligacao_local. Sai tudo: os tempos (os valores de tempo e os nascimentos) vão em instante cru e em hora ISO, com a ISO a `null` quando não há hora legal; um dado que não existe no contador distingue-se de um sem valor;
+- 22.2.3. a configuração dos ecrãs ativos e da sua ordem, como lista de números guardada em ficheiro; trata-se quando se migrar o ecrã;
+- 22.2.4. as rotas binárias (descarregar, ler, ficheiro), que servem bytes de ficheiros e não dados: não passam pelas tabelas, e entram com a ligacao_local;
+- 22.2.7. os mundos trifásicos do codec_mundo estão por validar em hardware: as tramas e o CRC estão conferidos, mas nenhuma resposta foi vista. Com eles, as séries por fase da agregacao_energia, e a comparação do ΔA+ total com a soma dos ΔA+ das fases, para saber como o contador agrega;
+- 22.2.8. a tabela da ERSE como documento: a ligacao_local serve-a em JSON (ver num site, descarregar), pela `erseTabelaEmUso`, e no futuro aceita uma tabela nova, que se grava em `FICHEIRO_DA_TABELA_ERSE` e entra no arranque seguinte se for mais recente do que a do código;
+- 22.2.9. o sistema espera por quem salva: o `armazenamentoJaSalvou()` já entra na `sistemaReinicioTodosJaSalvaram()`; o `logsJaSalvou()` (o anel todo nos ficheiros) entra quando a logs migrar; com os logs em ficheiro, a linha de log que o `pedirReinicioComLog` guarda na RTC pode sair. O `REINICIO_POR_OTA` usa-se quando a ota migrar;
+- 22.2.10. com a ota, o sistema ganha a partição em execução (`app0` ou `app1`), o estado da imagem (por confirmar ou válida) e o espaço livre para uma imagem nova;
+- 22.2.11. o motor de energia em WebAssembly, para a página reconstruir um intervalo qualquer no browser, num Web Worker: compila-se o mesmo `motor_de_energia.cpp` (clang, alvo `wasm32`), embute-se num `.h` servido da flash, e confere-se a `VERSAO_DO_MOTOR_DE_ENERGIA` dos dois lados em compilação. A conversão para hora legal (a da relogio) tem de passar a pura também, para ir no mesmo módulo. Entra com a ligacao_local;
+- 22.2.12. por validar em bancada na agregacao_energia: uma lacuna repartida (a Base desligada mais de 10 min), o perfil, a média e a estimativa (pedem dias anteriores no anel, que hoje se perde a cada arranque), e a reconstrução com dias de registos. A reconstrução a encontrar o primeiro poste nos ficheiros já foi vista;
+- 22.2.13. a RAM interna: mede-se a cada tarefa migrada (a memória livre e a mínima do sistema, a folga de pilha de cada tarefa). Se ficar crítica (com as ligações TLS e o ecrã, que a gastam mais), averigua-se mover partes para a PSRAM, a começar pelos estados grandes (as cópias de trabalho e publicada da agregacao_energia, uns 12 KB cada);
+- 22.2.14. a tabela de partições para a flash de 32 MB do produto, antes de haver produto em campo, porque mudar a tabela apaga a flash. Hoje ensaia-se numa de 16 MB, onde um trifásico não chega aos 12 meses de rotativos;
+- 22.2.15. por validar em bancada no armazenamento: a reposição total (formata, e apaga também as credenciais do Wi-Fi), uma quarentena, a rotação por idade e por espaço, e a falha da montagem;
+- 22.2.16. o que o armazenamento ganha com outras tarefas: as famílias do elétrico e dos extremos (os números 2 a 5) com a agregacao_eletrica; acrescentar ao fim de um ficheiro e os ficheiros numerados com a logs; a leitura aos pedaços e a lista dos ficheiros com a ligacao_local (22.2.4).
