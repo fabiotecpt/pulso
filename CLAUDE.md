@@ -8,15 +8,15 @@ Projeto ESP32 em Arduino: migração do Mostrador antigo, tarefa a tarefa, para 
 
 1.2. **`reestruturacao\mostrador`**: o projeto novo, onde se altera e compila. O que uma tarefa expõe às outras vive nos comuns desta pasta (`vocabulario.h`, `comum.h`, `modbus.h`, …) e no `.h` dela.
 
-1.3. **`arquitetura.md`** é o documento vivo durante a migração. As pendências registadas nele (ponto 19) contam como autorizadas. O `esquema.md` antigo é só referência.
+1.3. **`arquitetura.md`** é o documento vivo durante a migração. As pendências registadas nele (ponto 20) contam como autorizadas. O `esquema.md` antigo é só referência.
 
 1.4. **A unidade de trabalho é a tarefa**: a tarefa do projeto antigo migra para o projeto novo de acordo com o `arquitetura.md`. Estado atual:
 
 | N.º | Estado | Tarefas |
 |---|---|---|
-| 1.4.1 | Completas | `rede`, `base`, `sondagem_mundo`, `codec_mundo`, `relogio`, `erse` |
+| 1.4.1 | Completas | `rede`, `base`, `sondagem_mundo`, `codec_mundo`, `relogio`, `erse`, `sistema` |
 | 1.4.2 | Infraestrutura migrada, sem dados próprios | `configuracao`, `consola` |
-| 1.4.3 | Implementação mínima | `logs`, `armazenamento`, `reiniciar` |
+| 1.4.3 | Implementação mínima | `logs`, `armazenamento` |
 | 1.4.4 | Por migrar | `agregacao_energia`, `agregacao_eletrica`, `ecra`, `ligacao_local`, `ligacao_remota`, `ota` |
 
 A `rotas.ino` antiga não é tarefa: reparte-se pelas tarefas que a usam. Esta tabela atualiza-se no fim de cada tarefa.

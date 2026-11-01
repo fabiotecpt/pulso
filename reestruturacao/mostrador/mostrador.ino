@@ -22,7 +22,7 @@
 #include "logs.h"
 #include "configuracao.h"
 #include "armazenamento.h"
-#include "reiniciar.h"
+#include "sistema.h"
 #include "rede.h"
 #include "base.h"
 #include "sondagem_mundo.h"
@@ -46,7 +46,7 @@ static const DescritorDeTarefa TAREFAS[] = {
     {"logs",           logsIniciar},            // primeira, sempre
     {"configuracao",   configuracaoIniciar},
     {"armazenamento",  armazenamentoIniciar},
-    {"reiniciar",      reiniciarIniciar},
+    {"sistema",        sistemaIniciar},
     {"rede",           redeIniciar},
     {"base",           baseIniciar},
     {"sondagem_mundo", sondagemMundoIniciar},
@@ -62,25 +62,15 @@ static const uint8_t NUMERO_DE_TAREFAS = sizeof(TAREFAS) / sizeof(TAREFAS[0]);
 // ---------------------------------------------------------------------------
 //  São puros: só o valor e as tabelas em flash.
 
-//  A razão do reset, nos números do ESP-IDF (esp_reset_reason_t).
+//  A razão do reset, nos números do ESP-IDF (esp_reset_reason_t). Os rótulos
+//  são os da lista do sistema, pedidos ao registo pela linha que a usa.
 static void arranqueTraduzirRazao(int32_t valor, char* destino, size_t tamanho) {
-  const char* razao = nullptr;
-  switch ((esp_reset_reason_t)valor) {
-    case ESP_RST_POWERON:   razao = "ligado à corrente"; break;
-    case ESP_RST_EXT:       razao = "pino de reset"; break;
-    case ESP_RST_SW:        razao = "reinício por software"; break;
-    case ESP_RST_PANIC:     razao = "exceção ou pânico"; break;
-    case ESP_RST_INT_WDT:   razao = "watchdog das interrupções"; break;
-    case ESP_RST_TASK_WDT:  razao = "watchdog das tarefas"; break;
-    case ESP_RST_WDT:       razao = "outro watchdog"; break;
-    case ESP_RST_DEEPSLEEP: razao = "saída do sono profundo"; break;
-    case ESP_RST_BROWNOUT:  razao = "tensão baixa (brownout)"; break;
-    case ESP_RST_SDIO:      razao = "reset pelo SDIO"; break;
-    case ESP_RST_USB:       razao = "reset pelo USB"; break;
-    case ESP_RST_JTAG:      razao = "reset pelo JTAG"; break;
-    default:                break;
-  }
-  if (razao != nullptr) snprintf(destino, tamanho, "%s (%ld)", razao, (long)valor);
+  const RegistoDeTarefa* sistema = registoPorNumero(NUMERO_DA_RAZAO_DO_RESET);
+  const LinhaDado*       linha   = (sistema != nullptr)
+                                       ? registoLinhaPorNumero(*sistema, NUMERO_DA_RAZAO_DO_RESET)
+                                       : nullptr;
+  const Opcao* opcao = (linha != nullptr) ? opcaoDoValor(linha->opcoes, valor) : nullptr;
+  if (opcao != nullptr) snprintf(destino, tamanho, "%s (%ld)", opcao->rotulo, (long)valor);
   else                  snprintf(destino, tamanho, "razão desconhecida (%ld)", (long)valor);
 }
 

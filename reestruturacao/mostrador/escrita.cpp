@@ -6,7 +6,7 @@
 #include "registo.h"
 #include "valores.h"
 #include "configuracao.h"
-#include "reiniciar.h"
+#include "sistema.h"
 
 #include <string.h>
 #include <stdlib.h>
@@ -111,7 +111,7 @@ bool escritaAplicar(const LoteDeEscrita& lote, char* erro, size_t tamanhoDoErro)
 
   if (!configuracaoGravar(aGravar, lote.numero, erro, tamanhoDoErro)) return false;
 
-  //  Devolve de imediato: o reinício acontece passado o prazo de cortesia, e
+  //  Devolve de imediato: o reinício acontece depois da espera mínima, e
   //  quem pediu tem tempo de responder.
   pedirReinicio(REINICIO_POR_CONFIGURACAO);
   return true;

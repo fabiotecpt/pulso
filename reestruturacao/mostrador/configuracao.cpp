@@ -36,7 +36,7 @@
 #include "configuracao.h"
 #include "armazenamento.h"
 #include "logs.h"
-#include "reiniciar.h"
+#include "sistema.h"
 #include "valores.h"
 
 #include <freertos/event_groups.h>

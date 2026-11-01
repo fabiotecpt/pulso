@@ -67,6 +67,11 @@ static const uint32_t PILHA_DO_RELOGIO             = 4096;
 static const uint8_t  PRIORIDADE_DO_RELOGIO        = 2;
 static const uint8_t  NUCLEO_DO_RELOGIO            = 1;
 
+//  Só a amostra da memória e uma fila de pedidos.
+static const uint32_t PILHA_DO_SISTEMA             = 4096;
+static const uint8_t  PRIORIDADE_DO_SISTEMA        = 2;
+static const uint8_t  NUCLEO_DO_SISTEMA            = 1;
+
 //  A validação e a extração analisam o JSON da tabela; os documentos vão para
 //  o monte, e a tabela da flash para a PSRAM.
 static const uint32_t PILHA_DA_ERSE                = 6144;
@@ -94,7 +99,7 @@ static const uint16_t BLOCO_DA_REDE          = 4000;
 static const uint16_t BLOCO_DA_BASE          = 5000;
 static const uint16_t BLOCO_DA_CONFIGURACAO  = 6000;
 static const uint16_t BLOCO_DO_ARMAZENAMENTO = 7000;
-static const uint16_t BLOCO_DO_REINICIAR     = 8000;
+static const uint16_t BLOCO_DO_SISTEMA       = 8000;
 static const uint16_t BLOCO_DA_SONDAGEM_MUNDO = 9000;
 static const uint16_t BLOCO_DA_ERSE          = 10000;
 
@@ -110,6 +115,7 @@ static const uint8_t NUMERO_MAXIMO_DE_TAREFAS_REGISTADAS = 24;
 //  Os dados que outro código pede pelo número. A linha da dona usa a constante.
 static const uint16_t NUMERO_DA_REGIAO        = BLOCO_DO_RELOGIO + 6;          // a erse, para o rótulo nos logs
 static const uint16_t NUMERO_DO_CICLO_HORARIO = BLOCO_DA_SONDAGEM_MUNDO + 6;   // a erse, para o rótulo nos logs
+static const uint16_t NUMERO_DA_RAZAO_DO_RESET = BLOCO_DO_SISTEMA + 3;         // o arranque, para o rótulo nos logs
 
 // ============================================================================
 //  A Base (contrato Base<->Mostrador)
@@ -223,7 +229,7 @@ static const uint16_t LOGS_DA_REDE          = BLOCO_DA_REDE / 10;
 static const uint16_t LOGS_DA_BASE          = BLOCO_DA_BASE / 10;
 static const uint16_t LOGS_DA_CONFIGURACAO  = BLOCO_DA_CONFIGURACAO / 10;
 static const uint16_t LOGS_DO_ARMAZENAMENTO = BLOCO_DO_ARMAZENAMENTO / 10;
-static const uint16_t LOGS_DO_REINICIAR     = BLOCO_DO_REINICIAR / 10;
+static const uint16_t LOGS_DO_SISTEMA       = BLOCO_DO_SISTEMA / 10;
 static const uint16_t LOGS_DA_SONDAGEM_MUNDO = BLOCO_DA_SONDAGEM_MUNDO / 10;
 static const uint16_t LOGS_DA_ERSE          = BLOCO_DA_ERSE / 10;
 static const uint16_t LOGS_DO_ARRANQUE      = BLOCO_DO_ARRANQUE / 10;
@@ -307,8 +313,14 @@ enum : uint16_t {
   LOG_FLASH_FORMATADA                 = LOGS_DO_ARMAZENAMENTO + 1,  // valor = 0 a pedido, 1 por não montar
   LOG_FORMATACAO_FALHOU               = LOGS_DO_ARMAZENAMENTO + 2,  // valor = 0 a pedido, 1 por não montar
 
-  // --- o reiniciar ----------------------------------------------------------
-  LOG_REINICIO_PEDIDO                 = LOGS_DO_REINICIAR + 1,      // valor = motivo
+  // --- o sistema ------------------------------------------------------------
+  //  O "não anunciado" é o aparelho a reiniciar com corrente e sem ninguém
+  //  pedir. Os três últimos registam-se no arranque, sobre o anterior.
+  LOG_REINICIO_PEDIDO                 = LOGS_DO_SISTEMA + 1,        // valor = motivo
+  LOG_REINICIO_FORCADO                = LOGS_DO_SISTEMA + 2,        // valor = motivo
+  LOG_REINICIO_NAO_ANUNCIADO          = LOGS_DO_SISTEMA + 3,        // valor = razão do reset
+  LOG_VIDA_DO_ARRANQUE_ANTERIOR       = LOGS_DO_SISTEMA + 4,        // valor = segundos
+  LOG_REINICIO_ANTERIOR_PEDIDO        = LOGS_DO_SISTEMA + 5,        // valor = motivo
 
   // --- a sondagem_mundo -----------------------------------------------------
   //  O "mundo mudou" é sempre seguido de reinício: o mundo não muda em
@@ -413,6 +425,10 @@ static const NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_FORMATACAO_FALHOU,         "Formatação falhou"},
 
     {LOG_REINICIO_PEDIDO,           "Reinício pedido"},
+    {LOG_REINICIO_FORCADO,          "Reinício forçado"},
+    {LOG_REINICIO_NAO_ANUNCIADO,    "Reinício não anunciado"},
+    {LOG_VIDA_DO_ARRANQUE_ANTERIOR, "Vida do arranque anterior"},
+    {LOG_REINICIO_ANTERIOR_PEDIDO,  "Reinício anterior pedido"},
 
     {LOG_MUNDO_APURADO,             "Mundo apurado"},
     {LOG_MUNDO_NAO_APURADO,         "Mundo não apurado"},

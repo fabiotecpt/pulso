@@ -68,7 +68,7 @@
 #include "codec_mundo.h"
 #include "registo.h"
 #include "configuracao.h"
-#include "reiniciar.h"
+#include "sistema.h"
 #include "logs.h"
 #include "valores.h"
 

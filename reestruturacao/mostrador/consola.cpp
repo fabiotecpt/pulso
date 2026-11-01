@@ -30,7 +30,7 @@
 #include "valores.h"
 #include "escrita.h"
 #include "configuracao.h"
-#include "reiniciar.h"
+#include "sistema.h"
 #include "logs.h"
 
 #include <esp_heap_caps.h>
