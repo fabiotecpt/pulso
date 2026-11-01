@@ -41,7 +41,7 @@ static TaskHandle_t consolaHandle = nullptr;
 
 static const uint16_t CONSOLA_TAMANHO_DA_LINHA      = 256;
 static const uint8_t  CONSOLA_MAXIMO_DE_ARGUMENTOS  = 16;
-static const uint8_t  CONSOLA_MAXIMO_DE_GRUPOS      = 16;
+static const uint8_t  CONSOLA_MAXIMO_DE_GRUPOS      = 40;
 static const uint8_t  CONSOLA_LARGURA_DO_NUMERO     = 6;
 static const uint8_t  CONSOLA_LARGURA_DO_COMANDO    = 14;
 
@@ -104,17 +104,31 @@ static void consolaMostrarDado(const LinhaDado& linha, const uint8_t* estado,
   Serial.println(tempo);
 }
 
-//  Uma linha aparece com SERIE na leitura, e, se pedir só quando existir,
-//  enquanto a dona não disser que o mundo em vigor não a tem.
-static bool consolaMostra(const LinhaDado& linha, const uint8_t* estado) {
+//  O que o pedido do estados filtra, para além da leitura de cada linha.
+//    ocultar   esconde as linhas que a dona diz que o contador em vigor não
+//              tem; por omissão mostra-se tudo
+//    grupo     só os grupos cujo nome começa por este texto; nullptr = todos
+struct FiltroDosEstados {
+  bool        ocultarInexistentes;
+  const char* grupo;
+};
+
+//  Uma linha aparece com SERIE na leitura, e, com ocultar=1, enquanto a dona
+//  não disser que o contador em vigor não a tem.
+static bool consolaMostra(const LinhaDado& linha, const uint8_t* estado,
+                          const FiltroDosEstados& filtro) {
   if ((linha.p.leitura & SERIE) == 0) return false;
-  if (linha.p.mostrar == MOSTRAR_SO_SE_EXISTIR && !registoExisteNoContador(linha, estado)) return false;
+  if (filtro.ocultarInexistentes && !registoExisteNoContador(linha, estado)) return false;
+  if (filtro.grupo != nullptr && strncmp(linha.p.grupo, filtro.grupo, strlen(filtro.grupo)) != 0) {
+    return false;
+  }
   return true;
 }
 
 //  Uma tarefa inteira, de uma fotografia só: todos os valores vêm da mesma
 //  publicação. A fotografia vai para a PSRAM, para não pesar na pilha.
-static void consolaMostrarTarefa(const RegistoDeTarefa& tarefa, FormaDoNascimento forma) {
+static void consolaMostrarTarefa(const RegistoDeTarefa& tarefa, FormaDoNascimento forma,
+                                 const FiltroDosEstados& filtro) {
   uint8_t* fotografia = static_cast<uint8_t*>(
       heap_caps_malloc(tarefa.tamanhoDoEstado, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   if (fotografia == nullptr) {
@@ -135,7 +149,7 @@ static void consolaMostrarTarefa(const RegistoDeTarefa& tarefa, FormaDoNasciment
   uint8_t     numeroDeGrupos = 0;
   for (uint16_t i = 0; i < tarefa.numeroDeDados; i++) {
     const LinhaDado& linha = tarefa.tabela[i];
-    if (!consolaMostra(linha, fotografia)) continue;
+    if (!consolaMostra(linha, fotografia, filtro)) continue;
     bool conhecido = false;
     for (uint8_t g = 0; g < numeroDeGrupos; g++) {
       if (strcmp(grupos[g], linha.p.grupo) == 0) conhecido = true;
@@ -150,7 +164,7 @@ static void consolaMostrarTarefa(const RegistoDeTarefa& tarefa, FormaDoNasciment
     }
     for (uint16_t i = 0; i < tarefa.numeroDeDados; i++) {
       const LinhaDado& linha = tarefa.tabela[i];
-      if (!consolaMostra(linha, fotografia)) continue;
+      if (!consolaMostra(linha, fotografia, filtro)) continue;
       if (strcmp(linha.p.grupo, grupos[g]) != 0) continue;
       consolaMostrarDado(linha, fotografia, forma);
     }
@@ -225,7 +239,7 @@ static uint8_t consolaPartir(char* linha, char** palavras, uint8_t maximo) {
 }
 
 //  O valor de um parâmetro nome=valor, ou nullptr.
-static const char* consolaParametro(char** argumentos, uint8_t quantos, const char* nome) {
+const char* consolaParametro(char** argumentos, uint8_t quantos, const char* nome) {
   const size_t n = strlen(nome);
   for (uint8_t i = 0; i < quantos; i++) {
     if (strncmp(argumentos[i], nome, n) == 0 && argumentos[i][n] == '=') return argumentos[i] + n + 1;
@@ -251,6 +265,8 @@ static void consolaComandoAjuda(char**, uint8_t);
 //  estados                 todas as tarefas
 //  estados tarefa=rede     só essa (ou: estados rede)
 //  estados ... tempo=iso   os nascimentos todos na mesma forma: idade, instante ou iso
+//  estados ... ocultar=1   sem as linhas que o contador em vigor não tem
+//  estados ... grupo=hoje  só os grupos cujo nome começa por hoje
 static void consolaComandoEstados(char** argumentos, uint8_t quantos) {
   const char* pedida = consolaParametro(argumentos, quantos, "tarefa");
   if (pedida == nullptr && quantos > 0 && strchr(argumentos[0], '=') == nullptr) {
@@ -269,14 +285,27 @@ static void consolaComandoEstados(char** argumentos, uint8_t quantos) {
     }
   }
 
+  FiltroDosEstados filtro = {false, consolaParametro(argumentos, quantos, "grupo")};
+  const char*      ocultar = consolaParametro(argumentos, quantos, "ocultar");
+  if (ocultar != nullptr) {
+    if      (strcmp(ocultar, "0") == 0) filtro.ocultarInexistentes = false;
+    else if (strcmp(ocultar, "1") == 0) filtro.ocultarInexistentes = true;
+    else {
+      consolaErro("ocultar: 0|1");
+      return;
+    }
+  }
+
   if (pedida == nullptr) {
-    for (uint8_t i = 0; i < registoQuantas(); i++) consolaMostrarTarefa(*registoPorIndice(i), forma);
+    for (uint8_t i = 0; i < registoQuantas(); i++) {
+      consolaMostrarTarefa(*registoPorIndice(i), forma, filtro);
+    }
     return;
   }
 
   const RegistoDeTarefa* tarefa = registoPorNome(pedida);
   if (tarefa != nullptr) {
-    consolaMostrarTarefa(*tarefa, forma);
+    consolaMostrarTarefa(*tarefa, forma, filtro);
     return;
   }
 
@@ -436,7 +465,7 @@ static void consolaComandoLogs(char** argumentos, uint8_t quantos) {
 
 static const ComandoDaConsola CONSOLA_COMANDOS[] = {
     {"ajuda",      consolaComandoAjuda,      false, "esta lista"},
-    {"estados",    consolaComandoEstados,    false, "os dados de cada tarefa (estados rede, ou estados tarefa=rede); tempo=idade|instante|iso muda os nascimentos"},
+    {"estados",    consolaComandoEstados,    false, "os dados de cada tarefa (estados rede, ou estados tarefa=rede); tempo=idade|instante|iso muda os nascimentos; ocultar=1 esconde o que o contador não tem; grupo=texto só os grupos que começam assim"},
     {"configurar", consolaComandoConfigurar, true,  "altera dados: configurar rede nome=valor ..., ou número=valor"},
     {"repor",      consolaComandoRepor,      true,  "repõe: repor ambito=rede|configuracao|total"},
     {"logs",       consolaComandoLogs,       false, "registo de eventos, do mais recente para trás: desde=N quantos=N (até " CONSOLA_EM_TEXTO(CONSOLA_LOGS_MAXIMO_POR_PEDIDO) ") nivel=detalhe|nota|aviso|falha|evento"},
@@ -449,6 +478,34 @@ static bool consolaComandoExiste(const ComandoDaConsola& comando) {
   return FIRMWARE_EM_DESENVOLVIMENTO || !comando.soEmDesenvolvimento;
 }
 
+//  OS COMANDOS DAS TAREFAS: o que só uma tarefa sabe mostrar (o anel da
+//  agregacao_energia, por exemplo) entra aqui pela consolaRegistarComando, no
+//  Iniciar() da tarefa, antes de alguma tarefa correr. A consola chama-os e
+//  não sabe o que fazem.
+static const uint8_t CONSOLA_MAXIMO_DE_COMANDOS_DAS_TAREFAS = 8;
+
+struct ComandoDeTarefa {
+  const char*             nome;
+  FuncaoDeComandoDeTarefa funcao;
+  const char*             ajuda;
+};
+
+static ComandoDeTarefa consolaComandosDasTarefas[CONSOLA_MAXIMO_DE_COMANDOS_DAS_TAREFAS];
+static uint8_t         consolaNumeroDeComandosDasTarefas = 0;
+
+bool consolaRegistarComando(const char* nome, FuncaoDeComandoDeTarefa funcao, const char* ajuda) {
+  if (nome == nullptr || funcao == nullptr) return false;
+  if (consolaNumeroDeComandosDasTarefas >= CONSOLA_MAXIMO_DE_COMANDOS_DAS_TAREFAS) return false;
+  for (uint8_t i = 0; i < CONSOLA_NUMERO_DE_COMANDOS; i++) {
+    if (strcmp(CONSOLA_COMANDOS[i].nome, nome) == 0) return false;
+  }
+  for (uint8_t i = 0; i < consolaNumeroDeComandosDasTarefas; i++) {
+    if (strcmp(consolaComandosDasTarefas[i].nome, nome) == 0) return false;
+  }
+  consolaComandosDasTarefas[consolaNumeroDeComandosDasTarefas++] = {nome, funcao, textoOuVazio(ajuda)};
+  return true;
+}
+
 static void consolaComandoAjuda(char**, uint8_t) {
   Serial.println(F("comandos:"));
   for (uint8_t i = 0; i < CONSOLA_NUMERO_DE_COMANDOS; i++) {
@@ -456,6 +513,11 @@ static void consolaComandoAjuda(char**, uint8_t) {
     Serial.print(F("  "));
     consolaEscreverAlinhado(CONSOLA_COMANDOS[i].nome, CONSOLA_LARGURA_DO_COMANDO);
     Serial.println(CONSOLA_COMANDOS[i].ajuda);
+  }
+  for (uint8_t i = 0; i < consolaNumeroDeComandosDasTarefas; i++) {
+    Serial.print(F("  "));
+    consolaEscreverAlinhado(consolaComandosDasTarefas[i].nome, CONSOLA_LARGURA_DO_COMANDO);
+    Serial.println(consolaComandosDasTarefas[i].ajuda);
   }
   Serial.println(F("Um valor com espaços vai entre aspas: nomeDaRede=\"A Minha Casa\"."));
   Serial.println(F("Em estados, o * a seguir ao número marca os dados guardados em ficheiro."));
@@ -470,6 +532,11 @@ static void consolaAtender(char* linha) {
     const ComandoDaConsola& comando = CONSOLA_COMANDOS[i];
     if (!consolaComandoExiste(comando) || strcmp(comando.nome, palavras[0]) != 0) continue;
     comando.funcao(palavras + 1, (uint8_t)(quantas - 1));
+    return;
+  }
+  for (uint8_t i = 0; i < consolaNumeroDeComandosDasTarefas; i++) {
+    if (strcmp(consolaComandosDasTarefas[i].nome, palavras[0]) != 0) continue;
+    consolaComandosDasTarefas[i].funcao(palavras + 1, (uint8_t)(quantas - 1));
     return;
   }
   Serial.print(F("comando desconhecido: "));

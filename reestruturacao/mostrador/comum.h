@@ -340,9 +340,9 @@ template <>                     struct Celula<Texto, 1> { using t = char[2]; };
 //                          saber" são valores, e não querem dizer ausência;
 //    naoExisteNoContador   o dado não se aplica ao contador em vigor (a tensão
 //                          da fase 2 num monofásico). Não é ausência de valor:
-//                          é uma linha que não se aplica, e os canais
-//                          escondem-na se ela pedir .mostrar =
-//                          MOSTRAR_SO_SE_EXISTIR;
+//                          é uma linha que não se aplica. Mostra-se na mesma,
+//                          e só se esconde quando quem pede o diz (ocultar=1
+//                          na consola);
 //    nascimento            o instante, no relógio interno, em que o valor foi
 //                          obtido. Só nas linhas com .nascimento = true: nas
 //                          outras não existe, e não ocupa nada.
@@ -702,13 +702,6 @@ enum Ficheiro : uint8_t {
   FICHEIRO_CONFIGURACAO = 1
 };
 
-//  Quando um dado aparece nos canais. SEMPRE é o de origem; SO_SE_EXISTIR
-//  esconde-o enquanto a dona disser que o mundo em vigor não o tem.
-enum QuandoMostrar : uint8_t {
-  MOSTRAR_SEMPRE        = 0,
-  MOSTRAR_SO_SE_EXISTIR = 1
-};
-
 //  Como um inteiro se mostra em hexadecimal. As letras saem sempre em
 //  maiúsculas.
 //    NAO        em decimal, com as casas e a unidade;
@@ -785,9 +778,6 @@ struct Propriedades {
   //  quando nenhum outro dado da tarefa o diz (as grandezas do contador, que
   //  a Base leu cada uma no seu instante).
   bool              nascimento     = false;
-
-  //  Se o dado se esconde quando o mundo em vigor não o tem.
-  QuandoMostrar     mostrar        = MOSTRAR_SEMPRE;
 };
 
 // ============================================================================

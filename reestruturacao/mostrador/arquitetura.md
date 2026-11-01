@@ -16,11 +16,11 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 
 2.1. É o Mostrador do Contador Inteligente: ESP32-S3, Arduino IDE, pacote ESP32 da Espressif 3.3.11, compilado em C++20 (`-std=gnu++2a`). Usa a biblioteca ArduinoJson 7.
 
-2.2. É um projeto novo, começado de raiz. Tem sete tarefas completas, a rede, a base, a sondagem_mundo, o codec_mundo, a relogio, a erse e o sistema. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
+2.2. É um projeto novo, começado de raiz. Tem oito tarefas completas, a rede, a base, a sondagem_mundo, o codec_mundo, a relogio, a erse, o sistema e a agregacao_energia. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
 
 2.3. O projeto está em desenvolvimento. Nada está em campo: os números dos dados, os ficheiros e os formatos podem mudar à vontade. Passam a ser contrato quando houver produto em casa de clientes.
 
-2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo`, `estados codec_mundo`, `estados relogio` (com `tempo=idade|instante|iso` nos nascimentos), `estados erse`, `estados sistema` (com o reinício pedido e o não anunciado) e `logs` na consola, e a gravação da `regiao`, com o reinício.
+2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo`, `estados codec_mundo`, `estados relogio` (com `tempo=idade|instante|iso` nos nascimentos), `estados erse`, `estados sistema` (com o reinício pedido e o não anunciado), `estados agregacao_energia` (com `ocultar=1` e `grupo=`), o comando `anel` e `logs` na consola, e a gravação da `regiao` e do `diaDeFaturacao`, com o reinício.
 
 ## 3. Termos
 
@@ -68,7 +68,7 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 3.17. **Leitura parcial**: cópia, debaixo de uma só tranca, de um dado ou de um conjunto de dados de uma tarefa, sem copiar o estado inteiro.
 
 3.18. **Sem valor**: um dado que neste momento não tem valor. Qualquer dado pode estar sem valor, e não se declara nada para isso (ponto 6.6). Zero, um texto vazio ou uma opção são valores, e nunca querem dizer ausência.
-- 3.18.1. **Não existe no contador**: um dado que o contador em vigor não tem (por exemplo, a tensão da fase 2 num monofásico). Não é ausência de valor: é uma linha que não se aplica. A dona marca-o (`naoExisteNoContador`), e os canais escondem-no se a linha pedir (`.mostrar`).
+- 3.18.1. **Não existe no contador**: um dado que o contador em vigor não tem (por exemplo, a tensão da fase 2 num monofásico). Não é ausência de valor: é uma linha que não se aplica. A dona marca-o (`naoExisteNoContador`). Mostra-se na mesma, e esconde-o quem pede (`ocultar=1` na consola).
 
 3.19. **Instante**: um `agoraEmMs()`, guardado num `int64_t`. É sempre no relógio interno do Mostrador, e pode ser negativo (uma leitura de antes do arranque); a tarefa relogio converte-o em hora UTC/ISO.
 - 3.19.1. **Dado de tempo**: um dado cujo valor é tempo — um instante (de uma coisa que já aconteceu, ou marcada para depois), um UTC, ou uma duração. A propriedade `.tempo` diz como se mostra (6.2.9).
@@ -76,7 +76,7 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 - 3.19.3. A **idade** é `agora − instante`, calculada na hora em que se mostra: "há x" se já passou, "daqui a x" se ainda não chegou. Não se guarda.
 - 3.19.4. **Os nomes dizem a escala**: um instante do relógio interno acaba em `EmMs`; um valor em UTC (segundos desde 1970) acaba em `EmUtc`; uma duração em milissegundos acaba em `Ms` (`cadenciaMs`, `duracaoDoUltimoPedidoMs`).
 
-3.20. **Dado composto**: dado cujo tipo é uma estrutura, declarada ela própria por uma lista de `DADO`. Ainda não existe (ponto 20).
+3.20. **Dado composto**: um conjunto de dados com a mesma forma, repetido (os baldes da agregacao_energia: âmbito × série × conta × casa). Não é um tipo novo: declara-se por macros na lista da dona, que se expandem em linhas `DADO` comuns, com nomes colados (`faturaExcedentePontaSemanalL2`) e números por uma fórmula do `vocabulario.h` (`numeroDaEnergia`). Cada linha passa pelas verificações de todas.
 
 3.21. **Contrato**: o `<tarefa>.h` de uma tarefa. Diz o que as outras podem usar dela: os tipos, as funções e, se a tarefa tiver dados, o estado.
 
@@ -132,6 +132,8 @@ mostrador/
 ├── relogio.h / relogio.cpp / relogio_dados.h   ← a hora, e todas as conversões de horas
 ├── erse.h / erse.cpp / erse_dados.h            ← os períodos horários da ERSE
 ├── sistema.h / sistema.cpp / sistema_dados.h   ← o reinício, os arranques e a memória
+├── agregacao_energia.h / .cpp / _dados.h        ← a energia por quarto, nos baldes e no anel
+├── motor_de_energia.h / .cpp                    ← o método da energia, puro (sem Arduino)
 ├── tabela_erse.h          ← a tabela da ERSE do código, em JSON
 ├── opcoes_partilhadas.h   ← as listas de opções que servem mais de uma tarefa
 ├── modbus.h               ← as tramas Modbus do contador, validadas
@@ -195,7 +197,6 @@ mostrador/
 | 6.2.13 | `.hexadecimal` | `HEXADECIMAL_NAO` | mostra um inteiro em hexadecimal, em maiúsculas: `HEXADECIMAL_SEPARADO`, os elementos de uma lista separados por `:` (um BSSID, `64:66:24:56:E2:C9`); `HEXADECIMAL_JUNTO`, `0x` e os elementos colados (`0x1332`, ou os doze bytes do relógio do contador) |
 | 6.2.14 | `.ofuscar` | `0` | canais onde o dado aparece ofuscado; tem de estar contido na `.leitura` (ponto 10.3) |
 | 6.2.15 | `.nascimento` | `false` | o dado guarda o seu nascimento (3.19.2), que se escreve com o valor: `d.tensaoL1.definir(2301, nascimento)`. Na consola sai à frente do valor, pela idade |
-| 6.2.16 | `.mostrar` | `MOSTRAR_SEMPRE` | `MOSTRAR_SO_SE_EXISTIR` esconde o dado em todos os canais enquanto a dona disser que o contador em vigor não o tem (6.6.4) |
 
 6.2.17. **Que forma de `.tempo`**: um acontecimento passado vai em `TEMPO_ISO` (diz quando foi); o que se repete a cada passagem ou quase (a atualização do estado, a última resposta e o último pedido da base) vai em `TEMPO_IDADE`, porque o que diz é se aquilo está vivo; uma coisa marcada para depois vai em `TEMPO_IDADE` ("daqui a x") se o instante varia, e em `TEMPO_ISO` se é a uma hora fixa (a revisão diária); as durações vão em `TEMPO_DURACAO`.
 
@@ -241,7 +242,7 @@ OPCOES_LISTA(CaminhoParaABase,
 - 6.6.1. `valor`, o valor;
 - 6.6.2. `valorJaExiste`, se o valor já chegou. Sem ele, a consola mostra `—` e a API mostrará `null`. A lista não declara nada para isso, e não há booleanos de ausência;
 - 6.6.3. o `nascimento`, só nas linhas com `.nascimento` (numa linha sem a propriedade o campo não existe e não ocupa nada). Sem valor, o nascimento vai com ele;
-- 6.6.4. `naoExisteNoContador`, a falso de origem: a dona chama `d.x.definirExisteNoContador(false)` nos dados que o contador em vigor não tem. Não é ausência de valor (3.18.1), e só esconde o dado onde a linha pedir `.mostrar = MOSTRAR_SO_SE_EXISTIR`;
+- 6.6.4. `naoExisteNoContador`, a falso de origem: a dona chama `d.x.definirExisteNoContador(false)` nos dados que o contador em vigor não tem. Não é ausência de valor (3.18.1): o dado mostra-se, e só se esconde quando quem pede o diz (`ocultar=1`);
 - 6.6.5. as funções levam `Funcao` no nome, porque o campo já tem o nome curto: `valorJaExisteFuncao()` e `existeNoContadorFuncao()`.
 - 6.6.6. Na tarefa dona:
   ```cpp
@@ -267,10 +268,10 @@ OPCOES_LISTA(CaminhoParaABase,
 7.2. Blocos:
 - 7.2.1. o codec_mundo tem os blocos 0 a 2 (0–2999): as grandezas primárias no 0, com o número igual ao endereço do registo Modbus; as derivadas no 1, a partir de 1001; os dados da tarefa no 2, a partir de 2001. Uma tarefa com mais de um bloco define `BLOCOS_DA_TAREFA` antes do `gerar_tabela.h`;
 - 7.2.2. a rede tem o 4000;
-- 7.2.3. as outras tarefas, pela ordem em que entrarem: as que já entraram têm o 3000 (a relogio), o 5000 a 9000 e o 10000 (a erse); as seguintes ficam com o 11000 para cima. A lista é a das constantes no `vocabulario.h`, e não se repete em mais lado nenhum;
+- 7.2.3. as outras tarefas, pela ordem em que entrarem: as que já entraram têm o 3000 (a relogio), o 5000 a 9000, o 10000 (a erse) e o 11000 a 13999 (a agregacao_energia, com três blocos); as seguintes ficam com o 14000 para cima. A lista é a das constantes no `vocabulario.h`, e não se repete em mais lado nenhum;
 - 7.2.4. o arranque, que não é tarefa nem tem dados, tem o último bloco (`BLOCO_DO_ARRANQUE = 65000`), para os logs dele ficarem no fim e não parecerem do codec_mundo.
 
-7.3. **Onde se escreve o número**: na própria linha, como `BLOCO_DA_REDE + 5`. Só quando outro código precisa de pedir um dado pelo número (por exemplo, o ecrã) é que o número passa a uma constante no `vocabulario.h`, e a linha passa a usar essa constante. Hoje: `NUMERO_DA_REGIAO` (3006) e `NUMERO_DO_CICLO_HORARIO` (9006), que a erse pede para os textos e os rótulos das opções, e `NUMERO_DA_RAZAO_DO_RESET` (8003), que o `mostrador.ino` pede para o rótulo do log do arranque.
+7.3. **Onde se escreve o número**: na própria linha, como `BLOCO_DA_REDE + 5`. Só quando outro código precisa de pedir um dado pelo número (por exemplo, o ecrã) é que o número passa a uma constante no `vocabulario.h`, e a linha passa a usar essa constante. Hoje: `NUMERO_DA_REGIAO` (3006) e `NUMERO_DO_CICLO_HORARIO` (9006), que a erse pede para os textos e os rótulos das opções, e `NUMERO_DA_RAZAO_DO_RESET` (8003), que o `mostrador.ino` pede para o rótulo do log do arranque. As grandezas da agregacao_energia numeram-se pela `numeroDaEnergia` (ponto 20.2).
 
 7.4. Em desenvolvimento podem renumerar-se à vontade. Quando houver produto em campo, os números ficam gravados nos ficheiros e na configuração dos ecrãs, e deixam de se renumerar ou reutilizar.
 
@@ -324,7 +325,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 10.1. **Consola** (`SERIE`):
 - 10.1.1. `estados` mostra todas as tarefas registadas; `estados rede` (ou `estados tarefa=rede`) mostra uma.
-- 10.1.2. Cada tarefa sai agrupada pelo `.grupo`, pela ordem em que cada grupo aparece na lista. Só saem os dados com `SERIE` na `.leitura`.
+- 10.1.2. Cada tarefa sai agrupada pelo `.grupo`, pela ordem em que cada grupo aparece na lista. Só saem os dados com `SERIE` na `.leitura`. Com `ocultar=1` saem só os que existem no contador em vigor (por omissão, `0`, sai tudo); com `grupo=texto`, só os grupos cujo nome começa por esse texto (`grupo=hoje` dá o `hoje` e o `hoje_l1` a `hoje_l3`).
 - 10.1.3. Cada linha tem o número, o nome e o valor; um valor de tempo sai pela forma da linha (`.tempo`). Nos dados com nascimento, a idade dele sai à frente do valor. Um `*` a seguir ao número marca os dados com `.ficheiro`:
   ```
       4009* nomeDaRede                  : Lote10
@@ -361,7 +362,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 11.4. **Dados com `.ficheiro`**: gravam-se todos no ficheiro, ou nenhum, e o produto reinicia depois da espera mínima do sistema (5 s, ponto 19.2), para quem pediu ter tempo de responder. No arranque seguinte, cada dona recebe os valores gravados.
 
-11.5. **Dados sem `.ficheiro`**: o valor seria entregue à tarefa dona, que o aplicaria debaixo da sua tranca. Ainda não existe (ponto 20).
+11.5. **Dados sem `.ficheiro`**: o valor seria entregue à tarefa dona, que o aplicaria debaixo da sua tranca. Ainda não existe (ponto 21).
 
 11.6. Na consola: `configurar rede nomeDaRede="A Minha Casa" passwordDaRede=xyz`, ou `configurar 4009=Casa`. Um valor com espaços vai entre aspas. Um número aceita as casas decimais da linha (`23.5` num dado com 1 casa é 235).
 
@@ -389,19 +390,19 @@ OPCOES_LISTA(CaminhoParaABase,
 | `REPOR_CONFIGURACAO` | o ficheiro apaga-se |
 | `REPOR_TUDO` | a flash é formatada pelo armazenamento, antes de montar |
 
-12.7. A reposição pede-se pela consola (`repor ambito=rede|configuracao|total`) ou pelo botão (3 s, 10 s e 20 s premido, com confirmação para o total). O pino do botão ainda não está definido (ponto 20).
+12.7. A reposição pede-se pela consola (`repor ambito=rede|configuracao|total`) ou pelo botão (3 s, 10 s e 20 s premido, com confirmação para o total). O pino do botão ainda não está definido (ponto 21).
 
 ## 13. Contratos com implementação mínima
 
 13.1. **logs** (`logs.h`): `registarLog`, `logsRegistarTradutor`, `logsPercorrer` e `logsFormatarMensagem`. Hoje as entradas guardam-se num anel de 128 em RAM, com as repetições seguidas fundidas, e só se veem pelo comando `logs`. Cada entrada leva o UTC do evento, carimbado ao registar; sem hora fica sem ele para sempre, porque não havia hora. A linha sai `[hora legal] [duração]`, com a primeira coluna em branco sem hora. Falta: os ficheiros e as sessões.
 
-13.2. **armazenamento** (`armazenamento.h`): `armazenamentoMontagem`, ler, gravar (atómico, por temporário e troca) e apagar ficheiros. Hoje monta no `setup()`, e formata quando a reposição o pede ou quando a flash não monta (primeiro arranque). Falta: os ficheiros de dados, a fila de gravação e as quarentenas.
+13.2. **armazenamento** (`armazenamento.h`): `armazenamentoMontagem`, ler, gravar (atómico, por temporário e troca) e apagar ficheiros. Hoje monta no `setup()`, e formata quando a reposição o pede ou quando a flash não monta (primeiro arranque). O contrato já tem os registos das agregações (`FamiliaDeRegisto`, `armazenamentoGravarRegisto`, `armazenamentoLerRegistos`, `armazenamentoGuardaRegistos`), que hoje recusam. Falta: os ficheiros de dados, a fila de gravação e as quarentenas.
 
 13.3. A consola e a configuracao ainda não têm dados próprios (por exemplo, a flash montada, ou os comandos atendidos). Ganham-nos quando se trabalhar nelas como tarefas.
 
 ## 14. A consola
 
-14.1. Comandos: `ajuda`, `estados` (com `tempo=`, 10.1.6), `configurar`, `repor`, `reiniciar autorizado=1` e `logs`. A versão do firmware vê-se em `estados sistema` (ponto 19.5).
+14.1. Comandos: `ajuda`, `estados` (com `tempo=`, 10.1.6, `ocultar=` e `grupo=`, 10.1.2), `configurar`, `repor`, `reiniciar autorizado=1` e `logs`. Uma tarefa pode registar um comando seu, para o que não é dado (`consolaRegistarComando`, no `consola.h`): hoje o `anel` da agregacao_energia. A versão do firmware vê-se em `estados sistema` (ponto 19.5).
 
 14.2. `logs` mostra do mais recente para trás: `logs quantos=50`, `logs desde=100 quantos=200`, `logs nivel=aviso`. No máximo 300 por pedido.
 
@@ -418,7 +419,7 @@ OPCOES_LISTA(CaminhoParaABase,
 | 15.1.3 | `cadenciaMs` | `int64_t` | a espera da passagem atual; numa tarefa que dorme à espera de um evento, a espera máxima | `TEMPO_DURACAO` |
 | 15.1.4 | `estadoAtualizadoEmMs` | `int64_t` | o `agoraEmMs()` da última atualização do estado | `TEMPO_IDADE` |
 
-15.2. Um dado só tem nascimento quando nenhum outro dado da tarefa diz quando o valor foi obtido. Os valores que a tarefa lê de novo em cada passagem têm a idade da atualização, e essa já se vê no `estadoAtualizadoEmMs`. Os de um retrato ou de um pedido têm o instante deste noutro dado (o `apuradoEmMs`, o `ultimoPedidoEmMs`, a `ultimaLeituraAceiteEmMs`). O caso que fica é o do codec_mundo: cada grandeza tem, no próprio dado, o instante em que a Base a leu, que pode ser bem mais antigo do que a atualização, e até anterior ao arranque.
+15.2. Um dado só tem nascimento quando nenhum outro dado da tarefa diz quando o valor foi obtido. Os valores que a tarefa lê de novo em cada passagem têm a idade da atualização, e essa já se vê no `estadoAtualizadoEmMs`. Os de um retrato ou de um pedido têm o instante deste noutro dado (o `apuradoEmMs`, o `ultimoPedidoEmMs`, a `ultimaLeituraAceiteEmMs`). Os casos que ficam: o do codec_mundo, em que cada grandeza tem, no próprio dado, o instante em que a Base a leu, que pode ser bem mais antigo do que a atualização, e até anterior ao arranque; e o das grandezas da agregacao_energia, que se leem sozinhas pelo número (o ecrã, a API) e levam consigo o instante da leitura mais recente que entrou no balde delas.
 
 15.3. A idade da atualização lê-se pela cadência: uma idade muito maior do que a cadência diz que a tarefa encravou.
 
@@ -519,25 +520,41 @@ OPCOES_LISTA(CaminhoParaABase,
 
 19.7. **A temperatura do chip**, pelo sensor interno do ESP32-S3, em décimas de grau, na amostra de cada segundo. É a do chip e não a do ar: diz se o aparelho aquece dentro da caixa.
 
-## 20. Pendências
+## 20. A agregação de energia
 
-20.1. Marcadas no código com `>>> AQUI`:
+20.1. As três peças saem dos quartos de hora com as três contas (consumo, excedente e cancelado), uma por série:
+
+| N.º | Peça | O que é | Para que serve | Publica-se |
+|---|---|---|---|---|
+| 20.1.1 | anel | os quartos de hoje e dos 7 dias anteriores, em PSRAM | a fonte da média e do perfil; o ponto onde um quarto fecha (os avisos à dinheiro) | não: só a pedido, por função e comando da consola |
+| 20.1.2 | média | um dia médio, por período, dos 7 dias completos antes de hoje | a estimativa do fim da fatura; o gasto médio por dia | sim, como âmbito |
+| 20.1.3 | perfil | a potência média de cada hora do dia, nos 7 dias completos antes da lacuna | repartir uma lacuna (a Base em falta) pela forma do dia, e não por igual | sim, em listas de 24 |
+
+20.2. **As grandezas**: `número = 11200 + âmbito × 400 + série × 100 + conta × 20 + casa` (`numeroDaEnergia`, no `vocabulario.h`). Âmbitos: hoje, fatura em curso, média diária, estimativa, e lugar para mais três. Séries: o total (os agregados, o que se fatura) e L1 a L3, que não lhe somam. Contas: consumo, excedente, cancelado, e lugar para uma quarta. Casas: 0 o simples; o período (1 vazio, 2 ponta, 3 cheia, 4 a 8 reservados, 9 fora de vazio) no ciclo diário, e 10 + o período no semanal. De 80 a 99 de cada série, os indicadores: a energia conhecida, o período certo e o tempo conhecido. Cada grandeza tem o seu nascimento (15.2).
+
+20.3. **O motor** (`motor_de_energia.h`) é puro: o que precisa de fora entra pelas ligações (a hora legal, os períodos, para onde vai a energia, ceder o processador), para correr também no browser (21.2.11). Há um por série, e o único ponto por onde passa a energia que se conta é a `motorSomarPeca`.
+
+## 21. Pendências
+
+21.1. Marcadas no código com `>>> AQUI`:
 
 | N.º | Onde | O quê |
 |---|---|---|
-| 20.1.1 | `rede.cpp`, `redeConfirmarQueEBase` | confirmar a identidade da Base quando ela tiver a rota de identidade |
-| 20.1.2 | `rede.cpp`, a sonda | o código de emparelhamento entre o Mostrador e a sua Base |
-| 20.1.3 | `rede_dados.h`, `passwordDoAp` | a password do AP aleatória, gerada no fabrico, antes de haver produto em clientes |
-| 20.1.4 | `escrita.cpp`, `escritaAplicar` | a escrita de um dado sem ficheiro, entregue à tarefa dona por uma fila no registo |
-| 20.1.6 | `configuracao.cpp` | o pino do botão, e o ecrã a dizer o que acontece se se largar o botão agora |
+| 21.1.1 | `rede.cpp`, `redeConfirmarQueEBase` | confirmar a identidade da Base quando ela tiver a rota de identidade |
+| 21.1.2 | `rede.cpp`, a sonda | o código de emparelhamento entre o Mostrador e a sua Base |
+| 21.1.3 | `rede_dados.h`, `passwordDoAp` | a password do AP aleatória, gerada no fabrico, antes de haver produto em clientes |
+| 21.1.4 | `escrita.cpp`, `escritaAplicar` | a escrita de um dado sem ficheiro, entregue à tarefa dona por uma fila no registo |
+| 21.1.6 | `configuracao.cpp` | o pino do botão, e o ecrã a dizer o que acontece se se largar o botão agora |
+| 21.1.7 | `armazenamento.h` e `.cpp`, os registos | os ficheiros de registos de 5 min (energia e tri-energia) e a fila de gravação; a agregacao_energia já entrega e já pede, e a reconstrução no arranque passa a ler sem mudar |
+| 21.1.8 | `motor_de_energia.cpp`, `motorSomarPeca` | os avisos quarto a quarto à dinheiro, para as tarifas indexadas: o quarto e as três contas, também quando uma lacuna se reparte para trás |
 
-20.2. Por decidir ou por fazer, sem marcador no código:
-- 20.2.1. o publicador JSON da API, compacto e descritivo, e os nomes dos parâmetros do pedido; entra com a ligacao_local. Sai tudo: os tempos (os valores de tempo e os nascimentos) vão em instante cru e em hora ISO, com a ISO a `null` quando não há hora legal; um dado que não existe no contador distingue-se de um sem valor;
-- 20.2.2. os dados compostos, e como se numeram os campos de uma estrutura usada mais do que uma vez (por exemplo, o balde de hoje e o do mês); decide-se quando se migrar a agregacao_energia;
-- 20.2.3. a configuração dos ecrãs ativos e da sua ordem, como lista de números guardada em ficheiro; trata-se quando se migrar o ecrã;
-- 20.2.4. as rotas binárias (descarregar, ler, ficheiro), que servem bytes de ficheiros e não dados: não passam pelas tabelas, e entram com a ligacao_local;
-- 20.2.5. esconder as grandezas que não existem no mundo: hoje todas as linhas do codec_mundo estão em `MOSTRAR_SEMPRE`; quando tudo estiver a funcionar, as que dependem do mundo passam a `MOSTRAR_SO_SE_EXISTIR`;
-- 20.2.7. os mundos trifásicos do codec_mundo estão por validar em hardware: as tramas e o CRC estão conferidos, mas nenhuma resposta foi vista;
-- 20.2.8. a tabela da ERSE como documento: a ligacao_local serve-a em JSON (ver num site, descarregar), pela `erseTabelaEmUso`, e no futuro aceita uma tabela nova, que se grava em `FICHEIRO_DA_TABELA_ERSE` e entra no arranque seguinte se for mais recente do que a do código;
-- 20.2.9. o sistema espera por quem salva: o `armazenamentoJaSalvou()` (a fila de gravação vazia) e o `logsJaSalvou()` (o anel todo nos ficheiros) entram na `sistemaReinicioTodosJaSalvaram()` quando o armazenamento e a logs migrarem; com os logs em ficheiro, a linha de log que o `pedirReinicioComLog` guarda na RTC pode sair. O `REINICIO_POR_OTA` usa-se quando a ota migrar;
-- 20.2.10. com a ota, o sistema ganha a partição em execução (`app0` ou `app1`), o estado da imagem (por confirmar ou válida) e o espaço livre para uma imagem nova.
+21.2. Por decidir ou por fazer, sem marcador no código:
+- 21.2.1. o publicador JSON da API, compacto e descritivo, e os nomes dos parâmetros do pedido; entra com a ligacao_local. Sai tudo: os tempos (os valores de tempo e os nascimentos) vão em instante cru e em hora ISO, com a ISO a `null` quando não há hora legal; um dado que não existe no contador distingue-se de um sem valor;
+- 21.2.3. a configuração dos ecrãs ativos e da sua ordem, como lista de números guardada em ficheiro; trata-se quando se migrar o ecrã;
+- 21.2.4. as rotas binárias (descarregar, ler, ficheiro), que servem bytes de ficheiros e não dados: não passam pelas tabelas, e entram com a ligacao_local;
+- 21.2.7. os mundos trifásicos do codec_mundo estão por validar em hardware: as tramas e o CRC estão conferidos, mas nenhuma resposta foi vista. Com eles, as séries por fase da agregacao_energia, e a comparação do ΔA+ total com a soma dos ΔA+ das fases, para saber como o contador agrega;
+- 21.2.8. a tabela da ERSE como documento: a ligacao_local serve-a em JSON (ver num site, descarregar), pela `erseTabelaEmUso`, e no futuro aceita uma tabela nova, que se grava em `FICHEIRO_DA_TABELA_ERSE` e entra no arranque seguinte se for mais recente do que a do código;
+- 21.2.9. o sistema espera por quem salva: o `armazenamentoJaSalvou()` (a fila de gravação vazia) e o `logsJaSalvou()` (o anel todo nos ficheiros) entram na `sistemaReinicioTodosJaSalvaram()` quando o armazenamento e a logs migrarem; com os logs em ficheiro, a linha de log que o `pedirReinicioComLog` guarda na RTC pode sair. O `REINICIO_POR_OTA` usa-se quando a ota migrar;
+- 21.2.10. com a ota, o sistema ganha a partição em execução (`app0` ou `app1`), o estado da imagem (por confirmar ou válida) e o espaço livre para uma imagem nova;
+- 21.2.11. o motor de energia em WebAssembly, para a página reconstruir um intervalo qualquer no browser, num Web Worker: compila-se o mesmo `motor_de_energia.cpp` (clang, alvo `wasm32`), embute-se num `.h` servido da flash, e confere-se a `VERSAO_DO_MOTOR_DE_ENERGIA` dos dois lados em compilação. A conversão para hora legal (a da relogio) tem de passar a pura também, para ir no mesmo módulo. Entra com a ligacao_local;
+- 21.2.12. por validar em bancada na agregacao_energia: uma lacuna repartida (a Base desligada mais de 10 min), o perfil, a média e a estimativa (pedem dias anteriores no anel, que hoje se perde a cada arranque), e a reconstrução, quando o armazenamento guardar registos.

@@ -29,6 +29,7 @@
 #include "codec_mundo.h"
 #include "relogio.h"
 #include "erse.h"
+#include "agregacao_energia.h"
 #include "consola.h"
 #include "registo.h"
 
@@ -53,6 +54,7 @@ static const DescritorDeTarefa TAREFAS[] = {
     {"codec_mundo",    codecMundoIniciar},
     {"relogio",        relogioIniciar},
     {"erse",           erseIniciar},
+    {"agregacao_energia", agregacaoEnergiaIniciar},
     {"consola",        consolaIniciar}};
 
 static const uint8_t NUMERO_DE_TAREFAS = sizeof(TAREFAS) / sizeof(TAREFAS[0]);

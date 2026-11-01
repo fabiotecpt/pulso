@@ -111,3 +111,18 @@ bool armazenamentoApagarFicheiro(const char* nome) {
   if (!LittleFS.exists(nome)) return true;
   return LittleFS.remove(nome);
 }
+
+// ---------------------------------------------------------------------------
+//  Os registos das agregações
+// ---------------------------------------------------------------------------
+//  >>> AQUI os ficheiros de registos e a fila de gravação entram com a tarefa
+//  armazenamento. Até lá, nada se guarda e nada se lê.
+
+bool armazenamentoGuardaRegistos() { return false; }
+
+bool armazenamentoGravarRegisto(FamiliaDeRegisto, int64_t, const uint8_t*, uint8_t) { return false; }
+
+bool armazenamentoLerRegistos(FamiliaDeRegisto, int64_t, uint16_t, uint8_t*, size_t, uint16_t& lidos) {
+  lidos = 0;
+  return false;
+}

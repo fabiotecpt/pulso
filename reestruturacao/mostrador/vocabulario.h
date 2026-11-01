@@ -78,6 +78,12 @@ static const uint32_t PILHA_DA_ERSE                = 6144;
 static const uint8_t  PRIORIDADE_DA_ERSE           = 1;
 static const uint8_t  NUCLEO_DA_ERSE               = 1;
 
+//  A reconstrução lê os registos aos blocos, para um buffer estático; na pilha
+//  ficam as classificações da erse e as contas de uma lacuna.
+static const uint32_t PILHA_DA_AGREGACAO_ENERGIA      = 8192;
+static const uint8_t  PRIORIDADE_DA_AGREGACAO_ENERGIA = 2;
+static const uint8_t  NUCLEO_DA_AGREGACAO_ENERGIA     = 1;
+
 // ============================================================================
 //  Blocos de números dos dados
 // ============================================================================
@@ -103,6 +109,11 @@ static const uint16_t BLOCO_DO_SISTEMA       = 8000;
 static const uint16_t BLOCO_DA_SONDAGEM_MUNDO = 9000;
 static const uint16_t BLOCO_DA_ERSE          = 10000;
 
+//  A agregacao_energia tem três blocos: os dados da tarefa nos primeiros 200
+//  números, e as grandezas a seguir, pela fórmula de baixo.
+static const uint16_t BLOCO_DA_AGREGACAO_ENERGIA  = 11000;
+static const uint8_t  BLOCOS_DA_AGREGACAO_ENERGIA = 3;
+
 //  O arranque não é uma tarefa nem tem dados. Fica com o último bloco, para os
 //  logs dele ficarem no fim e não parecerem do codec_mundo. Nenhuma tarefa usa
 //  este bloco.
@@ -116,6 +127,70 @@ static const uint8_t NUMERO_MAXIMO_DE_TAREFAS_REGISTADAS = 24;
 static const uint16_t NUMERO_DA_REGIAO        = BLOCO_DO_RELOGIO + 6;          // a erse, para o rótulo nos logs
 static const uint16_t NUMERO_DO_CICLO_HORARIO = BLOCO_DA_SONDAGEM_MUNDO + 6;   // a erse, para o rótulo nos logs
 static const uint16_t NUMERO_DA_RAZAO_DO_RESET = BLOCO_DO_SISTEMA + 3;         // o arranque, para o rótulo nos logs
+
+//  AS GRANDEZAS DA AGREGACAO_ENERGIA numeram-se por uma fórmula, com folga em
+//  cada dimensão que pode crescer:
+//
+//    número = início do âmbito + série × 100 + conta × 20 + casa
+//
+//    âmbito   400 números cada, a partir de BLOCO + 200: hoje, mês da fatura,
+//             média diária, estimativa; há lugar para mais três
+//    série    o total e as três fases; não cresce
+//    conta    consumo, excedente, cancelado; há lugar para uma quarta (60 a 79)
+//    casa     0 o simples; no ciclo diário, o número do período; no semanal,
+//             10 + o número do período. Os períodos são os da PeriodoHorario:
+//             1 vazio, 2 ponta, 3 cheia, 4 a 8 os restantes do contador, 9 o
+//             fora de vazio
+//    de 80 a 99 de cada série ficam os indicadores, INDICADOR_*
+enum AmbitoDaEnergia : uint8_t {
+  AMBITO_HOJE        = 0,
+  AMBITO_FATURA      = 1,   // o mês da fatura em curso
+  AMBITO_MEDIA       = 2,   // a média por dia dos sete dias completos antes de hoje
+  AMBITO_ESTIMATIVA  = 3    // a fatura até agora, mais a média pelo tempo que falta
+};
+static const uint8_t NUMERO_DE_AMBITOS_DA_ENERGIA = 4;
+
+enum SerieDaEnergia : uint8_t {
+  SERIE_TOTAL = 0,          // os totalizadores agregados: é o que se fatura
+  SERIE_L1    = 1,          // só no trifásico; não somam ao total
+  SERIE_L2    = 2,
+  SERIE_L3    = 3
+};
+static const uint8_t NUMERO_DE_SERIES_DA_ENERGIA = 4;
+
+enum ContaDaEnergia : uint8_t {
+  CONTA_CONSUMO   = 0,      // o que se importou para lá do que se exportou, no quarto
+  CONTA_EXCEDENTE = 1,      // o que se exportou para lá do que se importou, no quarto
+  CONTA_CANCELADO = 2       // o que se importou e exportou no mesmo quarto, e se anulou
+};
+static const uint8_t NUMERO_DE_CONTAS_DA_ENERGIA = 3;
+
+static const uint8_t CASA_DO_SIMPLES         = 0;
+static const uint8_t CASAS_DO_CICLO_DIARIO   = 0;    // + o número do período
+static const uint8_t CASAS_DO_CICLO_SEMANAL  = 10;   // + o número do período
+static const uint8_t CASA_DO_FORA_DE_VAZIO   = 9;    // dentro de cada ciclo
+static const uint8_t PERIODOS_POR_CICLO      = 9;    // de 1 a 9
+
+enum IndicadorDaEnergia : uint8_t {
+  INDICADOR_ENERGIA_CONHECIDA = 80,   // o tempo do âmbito com energia conhecida, em décimas de %
+  INDICADOR_PERIODO_CERTO     = 81,   // a energia com o período certo, em décimas de %
+  INDICADOR_TEMPO_CONHECIDO   = 82    // o tempo com energia conhecida, em ms
+};
+
+static const uint16_t INICIO_DAS_GRANDEZAS_DA_ENERGIA = BLOCO_DA_AGREGACAO_ENERGIA + 200;
+static const uint16_t NUMEROS_POR_AMBITO_DA_ENERGIA   = 400;
+static const uint16_t NUMEROS_POR_SERIE_DA_ENERGIA    = 100;
+static const uint16_t NUMEROS_POR_CONTA_DA_ENERGIA    = 20;
+
+constexpr uint16_t numeroDaEnergia(uint8_t ambito, uint8_t serie, uint8_t conta, uint8_t casa) {
+  return (uint16_t)(INICIO_DAS_GRANDEZAS_DA_ENERGIA + ambito * NUMEROS_POR_AMBITO_DA_ENERGIA +
+                    serie * NUMEROS_POR_SERIE_DA_ENERGIA + conta * NUMEROS_POR_CONTA_DA_ENERGIA + casa);
+}
+
+constexpr uint16_t numeroDoIndicadorDaEnergia(uint8_t ambito, uint8_t serie, uint8_t indicador) {
+  return (uint16_t)(INICIO_DAS_GRANDEZAS_DA_ENERGIA + ambito * NUMEROS_POR_AMBITO_DA_ENERGIA +
+                    serie * NUMEROS_POR_SERIE_DA_ENERGIA + indicador);
+}
 
 // ============================================================================
 //  A Base (contrato Base<->Mostrador)
@@ -232,6 +307,7 @@ static const uint16_t LOGS_DO_ARMAZENAMENTO = BLOCO_DO_ARMAZENAMENTO / 10;
 static const uint16_t LOGS_DO_SISTEMA       = BLOCO_DO_SISTEMA / 10;
 static const uint16_t LOGS_DA_SONDAGEM_MUNDO = BLOCO_DA_SONDAGEM_MUNDO / 10;
 static const uint16_t LOGS_DA_ERSE          = BLOCO_DA_ERSE / 10;
+static const uint16_t LOGS_DA_AGREGACAO_ENERGIA = BLOCO_DA_AGREGACAO_ENERGIA / 10;
 static const uint16_t LOGS_DO_ARRANQUE      = BLOCO_DO_ARRANQUE / 10;
 
 enum : uint16_t {
@@ -364,6 +440,18 @@ enum : uint16_t {
   LOG_TABELA_ERSE_DA_FLASH_RECUSADA   = LOGS_DA_ERSE + 11,   // valor = resultado da validação
   LOG_TABELA_ERSE_SEM_FLASH           = LOGS_DA_ERSE + 12,   // valor = montagem da flash
 
+  // --- a agregacao_energia --------------------------------------------------
+  //  Os saltos são só os da série total, que é a que se fatura: os das fases
+  //  contam-se e não vão ao registo. O valor é o salto em Wh, com sinal.
+  //  A lacuna repartida diz quanto tempo a Base faltou.
+  LOG_TOTALIZADOR_DESCONTINUO         = LOGS_DA_AGREGACAO_ENERGIA + 1,   // valor = salto do A+, Wh
+  LOG_TOTALIZADOR_EXPORTADO_DESCONTINUO = LOGS_DA_AGREGACAO_ENERGIA + 2, // valor = salto do A−, Wh
+  LOG_RECONSTRUCAO_INICIADA           = LOGS_DA_AGREGACAO_ENERGIA + 3,   // valor = dias a ler, ou 0 sem ficheiros
+  LOG_RECONSTRUCAO_CONCLUIDA          = LOGS_DA_AGREGACAO_ENERGIA + 4,   // valor = registos lidos
+  LOG_RECONSTRUCAO_SEM_DADOS          = LOGS_DA_AGREGACAO_ENERGIA + 5,   // valor = posições antes do primeiro poste
+  LOG_RECONSTRUCAO_COM_LACUNAS        = LOGS_DA_AGREGACAO_ENERGIA + 6,   // valor = posições em falta
+  LOG_LACUNA_REPARTIDA                = LOGS_DA_AGREGACAO_ENERGIA + 7,   // valor = segundos da lacuna
+
   // --- o arranque e as tarefas ----------------------------------------------
   LOG_ARRANQUE                        = LOGS_DO_ARRANQUE + 1,       // valor = razão do reset
   LOG_TAREFA_CRIADA                   = LOGS_DO_ARRANQUE + 2,
@@ -452,6 +540,14 @@ static const NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_TABELA_ERSE_DA_FLASH_RECUSADA, "Tabela ERSE da flash recusada"},
     {LOG_TABELA_ERSE_SEM_FLASH,     "Tabela ERSE sem flash"},
 
+    {LOG_TOTALIZADOR_DESCONTINUO,   "Totalizador A+ descontínuo"},
+    {LOG_TOTALIZADOR_EXPORTADO_DESCONTINUO, "Totalizador A− descontínuo"},
+    {LOG_RECONSTRUCAO_INICIADA,     "Reconstrução da energia iniciada"},
+    {LOG_RECONSTRUCAO_CONCLUIDA,    "Reconstrução da energia concluída"},
+    {LOG_RECONSTRUCAO_SEM_DADOS,    "Reconstrução sem dados no início"},
+    {LOG_RECONSTRUCAO_COM_LACUNAS,  "Reconstrução com lacunas"},
+    {LOG_LACUNA_REPARTIDA,          "Lacuna de energia repartida"},
+
     {LOG_ARRANQUE,                  "Arranque"},
     {LOG_TAREFA_CRIADA,             "Tarefa criada"},
     {LOG_TAREFA_NAO_CRIADA,         "Tarefa não criada"},
@@ -487,7 +583,7 @@ static const uint8_t TAMANHO_DO_TEXTO_DO_LOG   = 192;
 
 //  A largura da coluna do nome de um dado na consola. Um nome mais comprido
 //  sai inteiro, e só essa linha desalinha.
-static const uint8_t LARGURA_DO_NOME = 28;
+static const uint8_t LARGURA_DO_NOME = 36;
 
 //  A largura da coluna do valor, antes da idade.
 static const uint8_t LARGURA_DO_VALOR = 26;

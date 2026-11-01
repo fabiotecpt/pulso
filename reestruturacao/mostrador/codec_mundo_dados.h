@@ -18,9 +18,8 @@
 //  antes de o Mostrador arrancar. Um valor expira pela validade da trama que o
 //  traz, e fica sem valor; o nascimento vai com ele.
 //
-//  O QUE O MUNDO NÃO TEM fica com a marca naoExisteNoContador. Hoje mostra-se tudo
-//  (MOSTRAR_SEMPRE); esconder passa a ser trocar a linha para
-//  MOSTRAR_SO_SE_EXISTIR.
+//  O QUE O MUNDO NÃO TEM fica com a marca naoExisteNoContador. Mostra-se na
+//  mesma; esconde-o quem pede (estados ... ocultar=1 na consola).
 // ============================================================================
 
 // ============================================================================

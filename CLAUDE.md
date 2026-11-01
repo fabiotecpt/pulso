@@ -8,16 +8,16 @@ Projeto ESP32 em Arduino: migração do Mostrador antigo, tarefa a tarefa, para 
 
 1.2. **`reestruturacao\mostrador`**: o projeto novo, onde se altera e compila. O que uma tarefa expõe às outras vive nos comuns desta pasta (`vocabulario.h`, `comum.h`, `modbus.h`, …) e no `.h` dela.
 
-1.3. **`arquitetura.md`** é o documento vivo durante a migração. As pendências registadas nele (ponto 20) contam como autorizadas. O `esquema.md` antigo é só referência.
+1.3. **`arquitetura.md`** é o documento vivo durante a migração. As pendências registadas nele (ponto 21) contam como autorizadas. O `esquema.md` antigo é só referência.
 
 1.4. **A unidade de trabalho é a tarefa**: a tarefa do projeto antigo migra para o projeto novo de acordo com o `arquitetura.md`. Estado atual:
 
 | N.º | Estado | Tarefas |
 |---|---|---|
-| 1.4.1 | Completas | `rede`, `base`, `sondagem_mundo`, `codec_mundo`, `relogio`, `erse`, `sistema` |
+| 1.4.1 | Completas | `rede`, `base`, `sondagem_mundo`, `codec_mundo`, `relogio`, `erse`, `sistema`, `agregacao_energia` |
 | 1.4.2 | Infraestrutura migrada, sem dados próprios | `configuracao`, `consola` |
 | 1.4.3 | Implementação mínima | `logs`, `armazenamento` |
-| 1.4.4 | Por migrar | `agregacao_energia`, `agregacao_eletrica`, `ecra`, `ligacao_local`, `ligacao_remota`, `ota` |
+| 1.4.4 | Por migrar | `agregacao_eletrica`, `ecra`, `ligacao_local`, `ligacao_remota`, `ota` |
 
 A `rotas.ino` antiga não é tarefa: reparte-se pelas tarefas que a usam. Esta tabela atualiza-se no fim de cada tarefa.
 
@@ -57,6 +57,8 @@ esp32:esp32:esp32s3:UploadSpeed=921600,USBMode=hwcdc,CDCOnBoot=cdc,MSCOnBoot=def
 3.4. **Explicar com clareza**: primeiro o que é, depois porquê.
 
 3.5. **Nenhuma regra é imutável**, nem estas nem as do `arquitetura.md`. Se uma regra não fizer sentido face ao que se for encontrando, não se bloqueia nem se segue às cegas: aponta-se o problema, explica-se porquê e propõe-se a alteração, para o utilizador decidir.
+
+3.6. **As perguntas ficam no ponto onde nascem.** Não se acrescenta, no fim de uma resposta, uma lista de pendências ou perguntas se todas já foram especificadas em pontos anteriores.
 
 ## 4. Como se migra uma tarefa
 

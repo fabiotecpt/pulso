@@ -1,0 +1,362 @@
+// ============================================================================
+//  agregacao_energia_dados.h — Os dados da tarefa agregacao_energia
+//
+//  O ÚNICO sítio onde um dado da agregacao_energia é declarado.
+//
+//  NÃO LEVA #pragma once: é incluído várias vezes, pelo gerar_estado.h, pelo
+//  gerar_tabela.h e pelo dados.h, com a macro DADO definida de cada vez de
+//  forma diferente.
+//
+//  TRÊS BLOCOS (vocabulario.h)
+//    11000 a 11199   os dados da tarefa: parâmetros, situação, motor, anel,
+//                    reconstrução, ficheiro, perfil e os quatro comuns
+//    11200 a 13999   as grandezas, pela fórmula numeroDaEnergia: âmbito ×
+//                    série × conta × casa, cada uma com folga
+//
+//  AS GRANDEZAS declaram-se por macros (AE_AMBITO e as de dentro), que se
+//  expandem em linhas DADO: cada uma é um DADO como os outros, com nome,
+//  número, rótulo e propriedades, e passa pelas mesmas verificações. Um
+//  âmbito são 120 linhas: 4 séries × (3 contas × 9 casas + 3 indicadores).
+//
+//  CADA GRANDEZA TEM O SEU NASCIMENTO: o instante da leitura mais recente que
+//  entrou no balde dela. É lida sozinha, pelo número, pelo ecrã e pela API, e
+//  leva a idade consigo.
+//
+//  O QUE O CONTADOR NÃO TEM fica com a marca naoExisteNoContador: as fases num
+//  monofásico, o excedente e o cancelado sem exportação.
+//
+//  O TOTAL NÃO É A SOMA DAS FASES: o total vem dos totalizadores agregados, que
+//  são os que se faturam; as fases são o diagnóstico de cada uma.
+// ============================================================================
+
+// ============================================================================
+//  As opções
+// ============================================================================
+
+//  Como se reparte uma lacuna (a energia que a Base não leu enquanto faltou,
+//  conhecida só no fim, pela diferença dos totalizadores).
+OPCOES_LISTA(MetodoDasLacunas,
+             OPCAO(LACUNAS_PELO_PERFIL,          "perfil",             "Pelo perfil de consumo"),
+             OPCAO(LACUNAS_A_POTENCIA_CONSTANTE, "potencia_constante", "A potência constante"))
+
+//  O que a tarefa está a fazer, pela ordem em que se espera.
+//    à espera do mundo     a sondagem_mundo ainda não apurou o contador
+//    à espera da hora      a relogio ainda não tem hora
+//    à espera da ERSE      a erse ainda não classifica
+//    à espera das leituras o A+ (e o A−, com exportação) ainda não chegaram frescos
+//    a reconstruir         a ler os ficheiros de energia
+//    em regime             a agregar
+//    parada                o mundo foi retirado em regime: vem aí um reinício
+OPCOES_LISTA(SituacaoDaAgregacaoEnergia,
+             OPCAO(AGREGACAO_A_ESPERA_DO_MUNDO,     "a_espera_do_mundo",     "À espera do mundo"),
+             OPCAO(AGREGACAO_A_ESPERA_DA_HORA,      "a_espera_da_hora",      "À espera da hora"),
+             OPCAO(AGREGACAO_A_ESPERA_DA_ERSE,      "a_espera_da_erse",      "À espera da ERSE"),
+             OPCAO(AGREGACAO_A_ESPERA_DAS_LEITURAS, "a_espera_das_leituras", "À espera das leituras"),
+             OPCAO(AGREGACAO_A_RECONSTRUIR,         "a_reconstruir",         "A reconstruir"),
+             OPCAO(AGREGACAO_EM_REGIME,             "em_regime",             "Em regime"),
+             OPCAO(AGREGACAO_PARADA,                "parada",                "Parada, a reiniciar"))
+
+//  Como acabou a reconstrução do arranque.
+//    sem ficheiros   o armazenamento ainda não guarda registos de energia
+//    concluída       leu até ao fim
+//    leitura falhou  a leitura parou a meio; o que se leu até aí conta
+OPCOES_LISTA(ResultadoDaReconstrucao,
+             OPCAO(RECONSTRUCAO_SEM_FICHEIROS,   "sem_ficheiros",   "Sem ficheiros"),
+             OPCAO(RECONSTRUCAO_CONCLUIDA,       "concluida",       "Concluída"),
+             OPCAO(RECONSTRUCAO_LEITURA_FALHOU,  "leitura_falhou",  "A leitura falhou"))
+
+// ============================================================================
+//  Os parâmetros
+// ============================================================================
+
+DADO(uint8_t, diaDeFaturacao, BLOCO_DA_AGREGACAO_ENERGIA + 1, 1, 1,
+     .rotulo = "Dia de faturação", .restricao = intervalo(1, 28),
+     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "parametros",
+     .ajuda = "O dia do mês em que começa cada fatura, à meia-noite legal; de 1 a 28, "
+              "para existir em todos os meses.")
+
+DADO(MetodoDasLacunas, metodoDasLacunas, BLOCO_DA_AGREGACAO_ENERGIA + 2, 1, LACUNAS_PELO_PERFIL,
+     .rotulo = "Repartição das lacunas", .leitura = CANAIS_DE_CONFIGURACAO,
+     .escrita = CANAIS_DE_CONFIGURACAO, .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "parametros",
+     .ajuda = "Como se reparte pelos quartos a energia de quando a Base faltou: pela forma "
+              "do consumo dos últimos sete dias, ou por igual no tempo.")
+
+//  Em décimas: 20 é 2,0 vezes a potência contratada.
+DADO(uint8_t, fatorDeImportacao, BLOCO_DA_AGREGACAO_ENERGIA + 3, 1, 20,
+     .rotulo = "Salto máximo do A+", .unidade = "×", .decimais = 1, .restricao = intervalo(10, 100),
+     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "parametros",
+     .ajuda = "Um A+ que sobe mais do que isto vezes a potência contratada, no tempo entre "
+              "dois registos, é um corte, e não energia.")
+
+DADO(uint8_t, fatorDeExportacao, BLOCO_DA_AGREGACAO_ENERGIA + 4, 1, 20,
+     .rotulo = "Salto máximo do A−", .unidade = "×", .decimais = 1, .restricao = intervalo(10, 100),
+     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "parametros",
+     .ajuda = "Um A− que sobe mais do que isto vezes a potência contratada, no tempo entre "
+              "dois registos, é um corte, e não energia.")
+
+// ============================================================================
+//  A situação
+// ============================================================================
+
+DADO(SituacaoDaAgregacaoEnergia, situacao, BLOCO_DA_AGREGACAO_ENERGIA + 10, 1,
+     AGREGACAO_A_ESPERA_DO_MUNDO,
+     .rotulo = "Situação", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "situacao")
+
+//  Os inícios dos âmbitos, à meia-noite legal, e o fim da fatura, que é até
+//  onde vai a estimativa.
+DADO(int64_t, inicioDeHojeEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 11, 1, SEM_VALOR,
+     .rotulo = "Início de hoje", .leitura = CANAIS_DE_CONSULTA, .grupo = "situacao",
+     .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(int64_t, inicioDaFaturaEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 12, 1, SEM_VALOR,
+     .rotulo = "Início da fatura", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "situacao",
+     .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(int64_t, fimDaFaturaEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 13, 1, SEM_VALOR,
+     .rotulo = "Fim da fatura", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "situacao",
+     .tempo = TEMPO_ISO_DE_UTC)
+
+//  O quarto em vigor, cuja parte medida entra nos âmbitos como provisória.
+DADO(int64_t, quartoEmVigorEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 14, 1, SEM_VALOR,
+     .rotulo = "Quarto em vigor", .leitura = CANAIS_DE_CONSULTA, .grupo = "situacao",
+     .tempo = TEMPO_ISO_DE_UTC)
+
+//  A média refaz-se quando o dia muda ou entra energia num dia anterior a
+//  hoje.
+DADO(int64_t, mediaRefeitaEmMs, BLOCO_DA_AGREGACAO_ENERGIA + 15, 1, SEM_VALOR,
+     .rotulo = "Média refeita", .leitura = CANAIS_DE_CONSULTA, .grupo = "situacao",
+     .tempo = TEMPO_ISO)
+
+// ============================================================================
+//  O motor da série total
+// ============================================================================
+//  As fases têm cada uma o seu motor, com os mesmos contadores; publicam-se
+//  só os do total, que é o que se fatura, e os saltos das fases somados.
+
+DADO(int64_t, ultimoPosteEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 30, 1, SEM_VALOR,
+     .rotulo = "Último poste", .leitura = CANAIS_DE_CONSULTA, .grupo = "motor",
+     .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(bool, lacunaAberta, BLOCO_DA_AGREGACAO_ENERGIA + 31, 1, false,
+     .rotulo = "Lacuna aberta", .leitura = CANAIS_DE_CONSULTA, .grupo = "motor")
+
+//  O último poste antes da lacuna aberta; sem valor sem ela.
+DADO(int64_t, lacunaDesdeEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 32, 1, SEM_VALOR,
+     .rotulo = "Lacuna desde", .leitura = CANAIS_DE_CONSULTA, .grupo = "motor",
+     .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(uint32_t, registosSemPoste, BLOCO_DA_AGREGACAO_ENERGIA + 33, 1, 0,
+     .rotulo = "Posições antes do primeiro poste", .leitura = CANAIS_DE_CONSULTA, .grupo = "motor")
+
+DADO(uint32_t, registosEmFalta, BLOCO_DA_AGREGACAO_ENERGIA + 34, 1, 0,
+     .rotulo = "Posições em falta", .leitura = CANAIS_DE_CONSULTA, .grupo = "motor")
+
+DADO(uint32_t, quartosMedidos, BLOCO_DA_AGREGACAO_ENERGIA + 35, 1, 0,
+     .rotulo = "Quartos medidos", .leitura = CANAIS_DE_CONSULTA, .grupo = "motor")
+
+DADO(uint32_t, interpolacoes, BLOCO_DA_AGREGACAO_ENERGIA + 36, 1, 0,
+     .rotulo = "Interpolações", .leitura = CANAIS_DE_CONSULTA, .grupo = "motor")
+
+DADO(uint32_t, lacunasRepartidas, BLOCO_DA_AGREGACAO_ENERGIA + 37, 1, 0,
+     .rotulo = "Lacunas repartidas", .leitura = CANAIS_DE_CONSULTA, .grupo = "motor")
+
+DADO(uint32_t, lacunasPeloPerfil, BLOCO_DA_AGREGACAO_ENERGIA + 38, 1, 0,
+     .rotulo = "Lacunas pelo perfil", .leitura = CANAIS_DE_CONSULTA, .grupo = "motor")
+
+DADO(uint32_t, lacunasAPotenciaConstante, BLOCO_DA_AGREGACAO_ENERGIA + 39, 1, 0,
+     .rotulo = "Lacunas a potência constante", .leitura = CANAIS_DE_CONSULTA, .grupo = "motor")
+
+DADO(uint32_t, cortes, BLOCO_DA_AGREGACAO_ENERGIA + 40, 1, 0,
+     .rotulo = "Cortes", .leitura = CANAIS_DE_CONSULTA, .grupo = "motor")
+
+DADO(uint32_t, descontinuidades, BLOCO_DA_AGREGACAO_ENERGIA + 41, 1, 0,
+     .rotulo = "Descontinuidades", .leitura = CANAIS_DE_CONSULTA, .grupo = "motor")
+
+DADO(uint32_t, descontinuidadesNasFases, BLOCO_DA_AGREGACAO_ENERGIA + 42, 1, 0,
+     .rotulo = "Descontinuidades nas fases", .leitura = CANAIS_DE_CONSULTA, .grupo = "motor")
+
+//  Leituras que chegaram velhas demais para entrar em limite nenhum.
+DADO(uint32_t, amostrasIgnoradas, BLOCO_DA_AGREGACAO_ENERGIA + 43, 1, 0,
+     .rotulo = "Leituras ignoradas", .leitura = CANAIS_DE_CONSULTA, .grupo = "motor")
+
+// ============================================================================
+//  O anel, visto de fora
+// ============================================================================
+//  O anel não é dado: vê-se pelo comando anel da consola. Aqui fica só se
+//  existe, até onde está em dia e quantas casas têm energia, na série total.
+
+DADO(bool, anelEmMemoria, BLOCO_DA_AGREGACAO_ENERGIA + 50, 1, false,
+     .rotulo = "Anel em memória", .leitura = CANAIS_DE_CONSULTA, .grupo = "anel")
+
+DADO(int64_t, anelAteAoQuartoEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 51, 1, SEM_VALOR,
+     .rotulo = "Anel até ao quarto", .leitura = CANAIS_DE_CONSULTA, .grupo = "anel",
+     .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(uint16_t, casasDoAnelComEnergia, BLOCO_DA_AGREGACAO_ENERGIA + 52, 1, SEM_VALOR,
+     .rotulo = "Casas com energia", .leitura = CANAIS_DE_CONSULTA, .grupo = "anel")
+
+// ============================================================================
+//  A reconstrução
+// ============================================================================
+
+DADO(ResultadoDaReconstrucao, resultadoDaReconstrucao, BLOCO_DA_AGREGACAO_ENERGIA + 60, 1, SEM_VALOR,
+     .rotulo = "Reconstrução", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao")
+
+DADO(int64_t, reconstrucaoIniciadaEmMs, BLOCO_DA_AGREGACAO_ENERGIA + 61, 1, SEM_VALOR,
+     .rotulo = "Reconstrução iniciada", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao",
+     .tempo = TEMPO_ISO)
+
+DADO(int64_t, reconstrucaoConcluidaEmMs, BLOCO_DA_AGREGACAO_ENERGIA + 62, 1, SEM_VALOR,
+     .rotulo = "Reconstrução concluída", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao",
+     .tempo = TEMPO_ISO)
+
+//  De onde se começou a ler: sete dias antes do primeiro poste, para haver
+//  perfil.
+DADO(int64_t, reconstrucaoDesdeEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 63, 1, SEM_VALOR,
+     .rotulo = "Reconstrução desde", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao",
+     .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(uint32_t, registosLidosNaReconstrucao, BLOCO_DA_AGREGACAO_ENERGIA + 64, 1, 0,
+     .rotulo = "Registos lidos", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao")
+
+// ============================================================================
+//  O ficheiro de energia
+// ============================================================================
+//  Um registo de 5 min por limite decidido: o do total no ficheiro de
+//  energia, e o das três fases juntas no tri-energia.
+
+DADO(uint32_t, registosEntregues, BLOCO_DA_AGREGACAO_ENERGIA + 70, 1, 0,
+     .rotulo = "Registos entregues", .leitura = CANAIS_DE_CONSULTA, .grupo = "ficheiro")
+
+DADO(uint32_t, registosRecusados, BLOCO_DA_AGREGACAO_ENERGIA + 71, 1, 0,
+     .rotulo = "Registos recusados", .leitura = CANAIS_DE_CONSULTA, .grupo = "ficheiro")
+
+DADO(int64_t, ultimoRegistoEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 72, 1, SEM_VALOR,
+     .rotulo = "Último registo", .leitura = CANAIS_DE_CONSULTA, .grupo = "ficheiro",
+     .tempo = TEMPO_ISO_DE_UTC)
+
+// ============================================================================
+//  O perfil da última lacuna, por série
+// ============================================================================
+//  A potência média de cada hora legal (0 a 23), em W, por conta, com que se
+//  repartiu a última lacuna, e as horas que valiam. Sem valor antes da
+//  primeira lacuna.
+
+#ifndef AE_PERFIL
+#define AE_PERFIL(S_NOME, S_I, S_R, G)                                                            \
+  DADO(uint32_t, perfilDoConsumo##S_NOME, BLOCO_DA_AGREGACAO_ENERGIA + 100 + (S_I) * 10, 24,      \
+       SEM_VALOR, .rotulo = "Perfil do consumo" S_R, .unidade = "W",                              \
+       .leitura = CANAIS_DE_CONSULTA, .grupo = G)                                                 \
+  DADO(uint32_t, perfilDoExcedente##S_NOME, BLOCO_DA_AGREGACAO_ENERGIA + 101 + (S_I) * 10, 24,    \
+       SEM_VALOR, .rotulo = "Perfil do excedente" S_R, .unidade = "W",                            \
+       .leitura = CANAIS_DE_CONSULTA, .grupo = G)                                                 \
+  DADO(uint32_t, perfilDoCancelado##S_NOME, BLOCO_DA_AGREGACAO_ENERGIA + 102 + (S_I) * 10, 24,    \
+       SEM_VALOR, .rotulo = "Perfil do cancelado" S_R, .unidade = "W",                            \
+       .leitura = CANAIS_DE_CONSULTA, .grupo = G)                                                 \
+  DADO(bool, perfilHorasValidas##S_NOME, BLOCO_DA_AGREGACAO_ENERGIA + 103 + (S_I) * 10, 24,       \
+       SEM_VALOR, .rotulo = "Perfil, horas válidas" S_R, .leitura = CANAIS_DE_CONSULTA,           \
+       .grupo = G)                                                                                \
+  DADO(int64_t, perfilDaLacuna##S_NOME##EmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 104 + (S_I) * 10, 1,  \
+       SEM_VALOR, .rotulo = "Perfil: início da lacuna" S_R, .leitura = CANAIS_DE_CONSULTA,        \
+       .grupo = G, .tempo = TEMPO_ISO_DE_UTC)
+#endif
+
+AE_PERFIL(, SERIE_TOTAL, "", "perfil")
+AE_PERFIL(L1, SERIE_L1, " (L1)", "perfil_l1")
+AE_PERFIL(L2, SERIE_L2, " (L2)", "perfil_l2")
+AE_PERFIL(L3, SERIE_L3, " (L3)", "perfil_l3")
+
+// ============================================================================
+//  As grandezas
+// ============================================================================
+//  Em Wh, mostradas em kWh. Por âmbito e por série:
+//    simples       a conta toda, com a energia por classificar
+//    em cada ciclo vazio, ponta, cheia e fora de vazio (a cheia mais a ponta)
+//  e os indicadores:
+//    energia conhecida   o tempo do âmbito com energia conhecida
+//    período certo       a energia que não veio de uma lacuna a cavalo de dois
+//                        períodos ou dois dias
+//    tempo conhecido     o tempo com energia conhecida, em ms
+//
+//  Na média, as grandezas são por dia; na estimativa, até ao fim da fatura.
+//  Os indicadores da estimativa são os mais fracos da fatura e da média, e o
+//  tempo conhecido dela fica sem valor: não é um tempo medido.
+
+#ifndef AE_GRANDEZA
+#define AE_GRANDEZA(NOME, A_I, S_I, C_I, CASA, R, G)                                             \
+  DADO(int64_t, NOME, numeroDaEnergia(A_I, S_I, C_I, CASA), 1, SEM_VALOR, .rotulo = R,            \
+       .unidade = "kWh", .decimais = 3, .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G,         \
+       .nascimento = true)
+
+#define AE_CICLO(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R, K_NOME, K_BASE, K_R)    \
+  AE_GRANDEZA(A_NOME##C_NOME##Vazio##K_NOME##S_NOME, A_I, S_I, C_I, (K_BASE) + PERIODO_VAZIO,     \
+              A_R ": " C_R " em vazio, ciclo " K_R S_R, G)                                        \
+  AE_GRANDEZA(A_NOME##C_NOME##Ponta##K_NOME##S_NOME, A_I, S_I, C_I, (K_BASE) + PERIODO_PONTA,     \
+              A_R ": " C_R " em ponta, ciclo " K_R S_R, G)                                        \
+  AE_GRANDEZA(A_NOME##C_NOME##Cheia##K_NOME##S_NOME, A_I, S_I, C_I, (K_BASE) + PERIODO_CHEIA,     \
+              A_R ": " C_R " em cheia, ciclo " K_R S_R, G)                                        \
+  AE_GRANDEZA(A_NOME##C_NOME##ForaDeVazio##K_NOME##S_NOME, A_I, S_I, C_I,                         \
+              (K_BASE) + CASA_DO_FORA_DE_VAZIO, A_R ": " C_R " fora de vazio, ciclo " K_R S_R, G)
+
+#define AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R)                         \
+  AE_GRANDEZA(A_NOME##C_NOME##Simples##S_NOME, A_I, S_I, C_I, CASA_DO_SIMPLES,                    \
+              A_R ": " C_R " simples" S_R, G)                                                     \
+  AE_CICLO(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R, Diario,                       \
+           CASAS_DO_CICLO_DIARIO, "diário")                                                       \
+  AE_CICLO(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R, Semanal,                      \
+           CASAS_DO_CICLO_SEMANAL, "semanal")
+
+#define AE_INDICADORES(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G)                                     \
+  DADO(uint16_t, A_NOME##EnergiaConhecida##S_NOME,                                                \
+       numeroDoIndicadorDaEnergia(A_I, S_I, INDICADOR_ENERGIA_CONHECIDA), 1, SEM_VALOR,           \
+       .rotulo = A_R ": energia conhecida" S_R, .unidade = "%", .decimais = 1,                    \
+       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G)                                          \
+  DADO(uint16_t, A_NOME##PeriodoCerto##S_NOME,                                                    \
+       numeroDoIndicadorDaEnergia(A_I, S_I, INDICADOR_PERIODO_CERTO), 1, SEM_VALOR,               \
+       .rotulo = A_R ": período certo" S_R, .unidade = "%", .decimais = 1,                        \
+       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G)                                          \
+  DADO(int64_t, A_NOME##TempoConhecido##S_NOME##Ms,                                               \
+       numeroDoIndicadorDaEnergia(A_I, S_I, INDICADOR_TEMPO_CONHECIDO), 1, SEM_VALOR,             \
+       .rotulo = A_R ": tempo com energia conhecida" S_R, .leitura = CANAIS_DE_CONSULTA,          \
+       .grupo = G, .tempo = TEMPO_DURACAO)
+
+#define AE_SERIE(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G)                                           \
+  AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, Consumo, CONTA_CONSUMO, "consumo")              \
+  AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, Excedente, CONTA_EXCEDENTE, "excedente")        \
+  AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, Cancelado, CONTA_CANCELADO, "cancelado")        \
+  AE_INDICADORES(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G)
+
+#define AE_AMBITO(A_NOME, A_I, A_R, G)                                                            \
+  AE_SERIE(A_NOME, A_I, A_R, , SERIE_TOTAL, "", G)                                                \
+  AE_SERIE(A_NOME, A_I, A_R, L1, SERIE_L1, " (L1)", G "_l1")                                      \
+  AE_SERIE(A_NOME, A_I, A_R, L2, SERIE_L2, " (L2)", G "_l2")                                      \
+  AE_SERIE(A_NOME, A_I, A_R, L3, SERIE_L3, " (L3)", G "_l3")
+#endif
+
+AE_AMBITO(hoje,       AMBITO_HOJE,       "Hoje",                 "hoje")
+AE_AMBITO(fatura,     AMBITO_FATURA,     "Fatura em curso",      "fatura")
+AE_AMBITO(media,      AMBITO_MEDIA,      "Média diária",         "media")
+AE_AMBITO(estimativa, AMBITO_ESTIMATIVA, "Estimativa da fatura", "estimativa")
+
+// ============================================================================
+//  A tarefa
+// ============================================================================
+//  Os quatro dados que todas as tarefas têm (arquitetura.md).
+
+DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_AGREGACAO_ENERGIA + 196, 1, SEM_VALOR,
+     .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "tarefa")
+
+DADO(uint32_t, pilhaTotal, BLOCO_DA_AGREGACAO_ENERGIA + 197, 1, PILHA_DA_AGREGACAO_ENERGIA,
+     .rotulo = "Pilha", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
+
+//  500 ms em regime, 1 s à espera.
+DADO(int64_t, cadenciaMs, BLOCO_DA_AGREGACAO_ENERGIA + 198, 1, SEM_VALOR,
+     .rotulo = "Cadência", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa", .tempo = TEMPO_DURACAO)
+
+DADO(int64_t, estadoAtualizadoEmMs, BLOCO_DA_AGREGACAO_ENERGIA + 199, 1, SEM_VALOR,
+     .rotulo = "Estado atualizado", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa",
+     .tempo = TEMPO_IDADE)
