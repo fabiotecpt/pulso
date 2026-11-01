@@ -4,7 +4,8 @@
 //  PAPEL
 //    Duas coisas, e são a mesma: o aparelho REINICIAR BEM e o aparelho SABER
 //    COMO REINICIOU DA ÚLTIMA VEZ. Ganha-se ainda o ciclo que amostra a
-//    memória livre, uma vez por segundo.
+//    memória livre e a temperatura do chip, uma vez por segundo, e o estado
+//    diz também que firmware está a correr.
 //
 //  O REINÍCIO
 //    Recebe pedidos de quem os quiser fazer, e liberta quem pediu de imediato:
@@ -91,6 +92,9 @@ static volatile bool sistemaReinicioAnunciado = false;
 //  Sem PSRAM, os dados dela ficam sem valor.
 static bool sistemaTemPsram = false;
 
+//  As vidas dos arranques anteriores, colhidas da RTC no arranque.
+static int64_t sistemaVidasAnterioresMs = 0;
+
 //  Como acabou o arranque anterior, colhido no sistemaIniciar(). Fica para o
 //  registo no log; o que se mostra está no estado.
 static bool     sistemaConheceOArranqueAnterior = false;
@@ -115,13 +119,17 @@ static int32_t  sistemaValorDoLogAnterior       = 0;
 //
 //  Só esta tarefa lhes toca, e o arranque seguinte lê-os antes de haver outras
 //  tarefas: não precisam de tranca.
-static const uint32_t SISTEMA_ASSINATURA_DA_MARCA = 0x53495331UL;   // "SIS1"
+static const uint32_t SISTEMA_ASSINATURA_DA_MARCA = 0x53495332UL;   // "SIS2"
 
 static RTC_NOINIT_ATTR uint32_t sistemaAssinaturaEmRtc;
 static RTC_NOINIT_ATTR uint32_t sistemaArranquesEmRtc;
 static RTC_NOINIT_ATTR uint32_t sistemaReinicioPedidoEmRtc;   // 0 ou 1
 static RTC_NOINIT_ATTR uint32_t sistemaMotivoDoReinicioEmRtc;
 static RTC_NOINIT_ATTR int64_t  sistemaVidaEmRtc;             // agoraEmMs() deste arranque
+
+//  A soma das vidas dos arranques anteriores a este, desde a última falta de
+//  energia. Somada à vida deste, dá o tempo desde a energia.
+static RTC_NOINIT_ATTR int64_t  sistemaVidasAnterioresEmRtc;
 
 //  A linha de log que quem pediu deixou para depois do reinício. Só vale com o
 //  reinício pedido.
@@ -169,9 +177,11 @@ static void sistemaColherAMarcaDoReinicio(EstadoSistema& d) {
   d.razaoDoReset.definir((RazaoDoReset)esp_reset_reason());
 
   uint32_t arranques = 1;
+  sistemaVidasAnterioresMs        = 0;
   sistemaConheceOArranqueAnterior = (sistemaAssinaturaEmRtc == SISTEMA_ASSINATURA_DA_MARCA);
   if (sistemaConheceOArranqueAnterior) {
-    arranques = sistemaArranquesEmRtc + 1;
+    arranques                = sistemaArranquesEmRtc + 1;
+    sistemaVidasAnterioresMs = sistemaVidasAnterioresEmRtc + sistemaVidaEmRtc;
     const bool pedido = (sistemaReinicioPedidoEmRtc != 0);
     d.reinicioAnteriorPedido.definir(pedido);
     d.vidaDoArranqueAnteriorMs.definir(sistemaVidaEmRtc);
@@ -184,6 +194,7 @@ static void sistemaColherAMarcaDoReinicio(EstadoSistema& d) {
   d.arranquesSemFaltarEnergia.definir(arranques);
 
   sistemaArranquesEmRtc        = arranques;
+  sistemaVidasAnterioresEmRtc  = sistemaVidasAnterioresMs;
   sistemaReinicioPedidoEmRtc   = 0;
   sistemaMotivoDoReinicioEmRtc = 0;
   sistemaCodigoDoLogEmRtc      = 0;
@@ -242,6 +253,14 @@ static void sistemaAmostrarMemoria(EstadoSistema& d, int64_t agora) {
   d.psramMaiorBloco.definir((uint32_t)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
   d.psramMinimaExata.definir((uint32_t)heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM));
   sistemaAmostrarMinima(d.psramMinimaVista, d.psramMinimaVistaEmMs, psram, agora);
+}
+
+//  O sensor dá graus em vírgula flutuante, e NAN quando não responde; guarda-se
+//  em décimas, como todos os valores escalados.
+static void sistemaAmostrarTemperatura(EstadoSistema& d) {
+  const float graus = temperatureRead();
+  if (isnan(graus)) d.temperaturaDoChip.semValor();
+  else              d.temperaturaDoChip.definir((int16_t)lroundf(graus * 10.0f));
 }
 
 // ---------------------------------------------------------------------------
@@ -315,8 +334,10 @@ static void sistemaPassagem() {
 
   sistemaVidaEmRtc = agora;
 
-  d.tempoLigadoMs.definir(agora);
+  d.tempoDesdeOArranqueMs.definir(agora);
+  d.tempoDesdeAEnergiaMs.definir(sistemaVidasAnterioresMs + agora);
   sistemaAmostrarMemoria(d, agora);
+  sistemaAmostrarTemperatura(d);
 
   d.pilhaMinimaLivre.definir(pilhaMinimaLivreDestaTarefa());
   d.pilhaTotal.definir(PILHA_DO_SISTEMA);
@@ -393,7 +414,12 @@ void sistemaIniciar() {
   sistemaColherAMarcaDoReinicio(sistemaTrabalho);
   sistemaRegistarOReinicioAnterior(sistemaTrabalho);
 
-  sistemaTemPsram = (heap_caps_get_total_size(MALLOC_CAP_SPIRAM) > 0);
+  //  Os totais não mudam num arranque.
+  sistemaTrabalho.ramInternaTotal.definir(
+      (uint32_t)heap_caps_get_total_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+  const uint32_t psramTotal = (uint32_t)heap_caps_get_total_size(MALLOC_CAP_SPIRAM);
+  sistemaTemPsram = (psramTotal > 0);
+  if (sistemaTemPsram) sistemaTrabalho.psramTotal.definir(psramTotal);
 
   sistemaFila = xQueueCreate(SISTEMA_LUGARES_DA_FILA, sizeof(PedidoDeReinicio));
 

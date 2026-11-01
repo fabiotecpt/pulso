@@ -401,7 +401,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 ## 14. A consola
 
-14.1. Comandos: `ajuda`, `estados` (com `tempo=`, 10.1.6), `configurar`, `repor`, `reiniciar autorizado=1`, `logs` e `versao`.
+14.1. Comandos: `ajuda`, `estados` (com `tempo=`, 10.1.6), `configurar`, `repor`, `reiniciar autorizado=1` e `logs`. A versão do firmware vê-se em `estados sistema` (ponto 19.5).
 
 14.2. `logs` mostra do mais recente para trás: `logs quantos=50`, `logs desde=100 quantos=200`, `logs nivel=aviso`. No máximo 300 por pedido.
 
@@ -498,7 +498,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 ## 19. O sistema
 
-19.1. **O sistema é o ciclo de vida e a saúde do produto** (`sistema.h`): o aparelho reiniciar bem e saber como reiniciou da última vez. Foi a reiniciar do projeto antigo; mudou de nome porque também mostra a saúde do sistema. Tudo o que é do reinício diz "reinício" no nome: `pedirReinicio(motivo)`, `pedirReinicioComLog(motivo, código, valor)`, `vaiReiniciar()` e `sistemaNomeDoMotivoDoReinicio`. Os motivos (`MotivoDoReinicio`) e as razões do reset (`RazaoDoReset`) são listas de opções da `sistema_dados.h`.
+19.1. **O sistema é o ciclo de vida e a saúde do produto** (`sistema.h`): o aparelho reiniciar bem e saber como reiniciou da última vez, a memória, a temperatura do chip e o firmware que está a correr. Foi a reiniciar do projeto antigo; mudou de nome porque também mostra a saúde do sistema. Tudo o que é do reinício diz "reinício" no nome: `pedirReinicio(motivo)`, `pedirReinicioComLog(motivo, código, valor)`, `vaiReiniciar()` e `sistemaNomeDoMotivoDoReinicio`. Os motivos (`MotivoDoReinicio`) e as razões do reset (`RazaoDoReset`) são listas de opções da `sistema_dados.h`.
 
 19.2. **O reinício**: quem pede entrega e continua. O sistema regista o pedido, anuncia-o (`vaiReiniciar()`, e no estado o `reinicioAnunciadoEmMs`, o motivo, o `reinicioNaoAntesDeEmMs` e o `reinicioNoMaximoEmMs`, pela idade) e espera:
 - 19.2.1. a **mínima** (5 s, `esperaMinimaDoReinicioMs`) cumpre-se sempre: dá a cada tarefa tempo de ler o anúncio na sua cadência, e a quem pediu tempo de responder;
@@ -511,7 +511,13 @@ OPCOES_LISTA(CaminhoParaABase,
 - 19.3.3. sem a marca, regista o aviso "Reinício não anunciado" (com a razão do reset): watchdog, pânico, um `esp_restart()` de fora do sistema, ou a gravação de firmware (o reset pelo USB, que também acontece ao fechar a porta série);
 - 19.3.4. em ambos os casos, "Vida do arranque anterior".
 
-19.4. **A memória**: interna e PSRAM separadas, cada uma com o livre, o maior bloco livre, a mínima exata (a do sistema, que não sabe quando) e a mínima vista (a da amostra de cada segundo, com o instante em `TEMPO_ISO`).
+19.4. **Dois tempos**: o `tempoDesdeOArranqueMs` é o `agoraEmMs()`, e volta a zero em qualquer reinício; o `tempoDesdeAEnergiaMs` é a soma, guardada na RTC, das vidas dos arranques desde a última falta de energia, mais a deste. Com os `arranquesSemFaltarEnergia`, leem-se juntos: "desde o arranque, 22 min; com energia, 6 h; 4 arranques" são três reinícios sem faltar a luz.
+
+19.5. **O firmware**: a `versaoDoFirmware` (`VERSAO_DO_FIRMWARE`) e o `compiladoEm`, o texto do `__DATE__` e do `__TIME__` tal como o compilador o dá, porque é a hora local do PC que compilou, sem fuso.
+
+19.6. **A memória**: interna e PSRAM separadas, cada uma com o total (para ler o livre contra ele), o livre, o maior bloco livre, a mínima exata (a do sistema, que não sabe quando) e a mínima vista (a da amostra de cada segundo, com o instante em `TEMPO_ISO`).
+
+19.7. **A temperatura do chip**, pelo sensor interno do ESP32-S3, em décimas de grau, na amostra de cada segundo. É a do chip e não a do ar: diz se o aparelho aquece dentro da caixa.
 
 ## 20. Pendências
 
@@ -533,4 +539,5 @@ OPCOES_LISTA(CaminhoParaABase,
 - 20.2.5. esconder as grandezas que não existem no mundo: hoje todas as linhas do codec_mundo estão em `MOSTRAR_SEMPRE`; quando tudo estiver a funcionar, as que dependem do mundo passam a `MOSTRAR_SO_SE_EXISTIR`;
 - 20.2.7. os mundos trifásicos do codec_mundo estão por validar em hardware: as tramas e o CRC estão conferidos, mas nenhuma resposta foi vista;
 - 20.2.8. a tabela da ERSE como documento: a ligacao_local serve-a em JSON (ver num site, descarregar), pela `erseTabelaEmUso`, e no futuro aceita uma tabela nova, que se grava em `FICHEIRO_DA_TABELA_ERSE` e entra no arranque seguinte se for mais recente do que a do código;
-- 20.2.9. o sistema espera por quem salva: o `armazenamentoJaSalvou()` (a fila de gravação vazia) e o `logsJaSalvou()` (o anel todo nos ficheiros) entram na `sistemaReinicioTodosJaSalvaram()` quando o armazenamento e a logs migrarem; com os logs em ficheiro, a linha de log que o `pedirReinicioComLog` guarda na RTC pode sair. O `REINICIO_POR_OTA` usa-se quando a ota migrar.
+- 20.2.9. o sistema espera por quem salva: o `armazenamentoJaSalvou()` (a fila de gravação vazia) e o `logsJaSalvou()` (o anel todo nos ficheiros) entram na `sistemaReinicioTodosJaSalvaram()` quando o armazenamento e a logs migrarem; com os logs em ficheiro, a linha de log que o `pedirReinicioComLog` guarda na RTC pode sair. O `REINICIO_POR_OTA` usa-se quando a ota migrar;
+- 20.2.10. com a ota, o sistema ganha a partição em execução (`app0` ou `app1`), o estado da imagem (por confirmar ou válida) e o espaço livre para uma imagem nova.

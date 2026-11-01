@@ -434,21 +434,13 @@ static void consolaComandoLogs(char** argumentos, uint8_t quantos) {
   if (entrega.mostradas == 0) Serial.println(F("sem entradas"));
 }
 
-static void consolaComandoVersao(char**, uint8_t) {
-  Serial.print(F("Mostrador "));
-  Serial.print(F(VERSAO_DO_FIRMWARE));
-  Serial.print(F(", compilado a "));
-  Serial.println(F(DATA_DA_COMPILACAO));
-}
-
 static const ComandoDaConsola CONSOLA_COMANDOS[] = {
     {"ajuda",      consolaComandoAjuda,      false, "esta lista"},
     {"estados",    consolaComandoEstados,    false, "os dados de cada tarefa (estados rede, ou estados tarefa=rede); tempo=idade|instante|iso muda os nascimentos"},
     {"configurar", consolaComandoConfigurar, true,  "altera dados: configurar rede nome=valor ..., ou número=valor"},
     {"repor",      consolaComandoRepor,      true,  "repõe: repor ambito=rede|configuracao|total"},
     {"logs",       consolaComandoLogs,       false, "registo de eventos, do mais recente para trás: desde=N quantos=N (até " CONSOLA_EM_TEXTO(CONSOLA_LOGS_MAXIMO_POR_PEDIDO) ") nivel=detalhe|nota|aviso|falha|evento"},
-    {"reiniciar",  consolaComandoReiniciar,  false, "reinicia o produto: reiniciar autorizado=1"},
-    {"versao",     consolaComandoVersao,     false, "a versão do firmware"}};
+    {"reiniciar",  consolaComandoReiniciar,  false, "reinicia o produto: reiniciar autorizado=1"}};
 
 static const uint8_t CONSOLA_NUMERO_DE_COMANDOS =
     sizeof(CONSOLA_COMANDOS) / sizeof(CONSOLA_COMANDOS[0]);
