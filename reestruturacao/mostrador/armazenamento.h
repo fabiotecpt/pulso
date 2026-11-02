@@ -83,6 +83,25 @@ bool armazenamentoGravarFicheiro(const char* nome, const uint8_t* dados, size_t 
 //  Verdadeiro se, à saída, o ficheiro não existe.
 bool armazenamentoApagarFicheiro(const char* nome);
 
+//  Para ficheiros que crescem aos bocados, lidos aos pedaços: os da logs.
+
+//  Acrescenta ao fim, e cria o ficheiro se não existir. Uma abertura, uma
+//  escrita e um fecho: o LittleFS só dá os bytes novos como do ficheiro no
+//  fecho, e por isso um corte de energia ou uma escrita falhada deixam o
+//  ficheiro como estava — nunca meio acrescento.
+bool armazenamentoAcrescentarAoFicheiro(const char* nome, const uint8_t* dados, size_t tamanho);
+
+//  Até "capacidade" bytes a partir da posição; o lidos diz quantos vieram, e o
+//  tamanho, quanto tem o ficheiro inteiro. Falso se não existir ou não abrir.
+bool armazenamentoLerPedaco(const char* nome, uint32_t posicao, uint8_t* destino,
+                            size_t capacidade, size_t& lidos, uint32_t& tamanhoDoFicheiro);
+
+//  Os ficheiros "/" + prefixo + "-NNNNNN.bin" da raiz: o menor e o maior
+//  número, e quantos são. Falso sem flash; com zero ficheiros devolve
+//  verdadeiro, com o quantos a zero.
+bool armazenamentoProcurarNumerados(const char* prefixo, uint32_t& menor, uint32_t& maior,
+                                    uint16_t& quantos);
+
 // ============================================================================
 //  Os registos das agregações
 // ============================================================================

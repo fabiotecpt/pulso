@@ -16,11 +16,11 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 
 2.1. É o Mostrador do Contador Inteligente: ESP32-S3, Arduino IDE, pacote ESP32 da Espressif 3.3.11, compilado em C++20 (`-std=gnu++2a`). Usa a biblioteca ArduinoJson 7.
 
-2.2. É um projeto novo, começado de raiz. Tem nove tarefas completas, a rede, a base, a sondagem_mundo, o codec_mundo, a relogio, a erse, o sistema, a agregacao_energia e o armazenamento. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
+2.2. É um projeto novo, começado de raiz. Tem dez tarefas completas, a rede, a base, a sondagem_mundo, o codec_mundo, a relogio, a erse, o sistema, a agregacao_energia, o armazenamento e a logs. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
 
 2.3. O projeto está em desenvolvimento. Nada está em campo: os números dos dados, os ficheiros e os formatos podem mudar à vontade. Passam a ser contrato quando houver produto em casa de clientes.
 
-2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo`, `estados codec_mundo`, `estados relogio` (com `tempo=idade|instante|iso` nos nascimentos), `estados erse`, `estados sistema` (com o reinício pedido e o não anunciado), `estados agregacao_energia` (com `ocultar=1` e `grupo=`), `estados armazenamento` (o primeiro registo gravado, o ficheiro do mês criado e enchido a 0xFF até à posição, e a reconstrução da agregacao_energia a ler-o depois de um reinício, que saiu na espera mínima com a fila vazia), os comandos `anel` e `ficheiros` e `logs` na consola, e a gravação da `regiao` e do `diaDeFaturacao`, com o reinício.
+2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo`, `estados codec_mundo`, `estados relogio` (com `tempo=idade|instante|iso` nos nascimentos), `estados erse`, `estados sistema` (com o reinício pedido e o não anunciado), `estados agregacao_energia` (com `ocultar=1` e `grupo=`), `estados armazenamento` (o primeiro registo gravado, o ficheiro do mês criado e enchido a 0xFF até à posição, e a reconstrução da agregacao_energia a ler-o depois de um reinício, que saiu na espera mínima com a fila vazia), `estados logs` (a gravação no arranque, o histórico a atravessar sessões, e a gravação antes de um reinício pedido), os comandos `anel` e `ficheiros` e `logs` na consola, e a gravação da `regiao` e do `diaDeFaturacao`, com o reinício.
 
 ## 3. Termos
 
@@ -80,7 +80,7 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 
 3.21. **Contrato**: o `<tarefa>.h` de uma tarefa. Diz o que as outras podem usar dela: os tipos, as funções e, se a tarefa tiver dados, o estado.
 
-3.22. **Implementação mínima**: um `<tarefa>.cpp` que cumpre o contrato de uma tarefa que ainda não entrou no projeto, só com o necessário para as outras funcionarem. Quando a tarefa entra, substitui-se o `.cpp` e o `.h` fica.
+3.22. **Implementação mínima**: um `<tarefa>.cpp` que cumpre o contrato de uma tarefa que ainda não entrou no projeto, só com o necessário para as outras funcionarem. Quando a tarefa entra, substitui-se o `.cpp` e o `.h` fica. Hoje não há nenhuma: a última foi a logs.
 
 3.23. **Módulos genéricos**: código escrito uma só vez, que trabalha só sobre as tabelas descritivas e não conhece tarefa nenhuma: `registo`, `valores`, `escrita`, `modbus`, a consola e a persistência na configuracao.
 
@@ -135,10 +135,10 @@ mostrador/
 ├── agregacao_energia.h / .cpp / _dados.h        ← a energia por quarto, nos baldes e no anel
 ├── motor_de_energia.h / .cpp                    ← o método da energia, puro (sem Arduino)
 ├── armazenamento.h / .cpp / _dados.h            ← a flash: a montagem, os ficheiros e os registos
+├── logs.h / logs.cpp / logs_dados.h            ← o registo de eventos: a fila, o anel e os ficheiros
 ├── tabela_erse.h          ← a tabela da ERSE do código, em JSON
 ├── opcoes_partilhadas.h   ← as listas de opções que servem mais de uma tarefa
-├── modbus.h               ← as tramas Modbus do contador, validadas
-└── logs.h / logs.cpp                    ← implementação mínima
+└── modbus.h               ← as tramas Modbus do contador, validadas
 ```
 
 5.1. **`mostrador.ino`**: tem uma tabela com o `<tarefa>Iniciar()` de cada tarefa e o `setup()` que a percorre. O `loop()` fica vazio. A ordem da tabela:
@@ -268,7 +268,7 @@ OPCOES_LISTA(CaminhoParaABase,
 7.2. Blocos:
 - 7.2.1. o codec_mundo tem os blocos 0 a 2 (0–2999): as grandezas primárias no 0, com o número igual ao endereço do registo Modbus; as derivadas no 1, a partir de 1001; os dados da tarefa no 2, a partir de 2001. Uma tarefa com mais de um bloco define `BLOCOS_DA_TAREFA` antes do `gerar_tabela.h`;
 - 7.2.2. a rede tem o 4000;
-- 7.2.3. as outras tarefas, pela ordem em que entrarem: as que já entraram têm o 3000 (a relogio), o 5000 a 9000, o 10000 (a erse) e o 11000 a 13999 (a agregacao_energia, com três blocos); as seguintes ficam com o 14000 para cima. A lista é a das constantes no `vocabulario.h`, e não se repete em mais lado nenhum;
+- 7.2.3. as outras tarefas, pela ordem em que entrarem: as que já entraram têm o 3000 (a relogio), o 5000 a 9000, o 10000 (a erse), o 11000 a 13999 (a agregacao_energia, com três blocos) e o 14000 (a logs); as seguintes ficam com o 15000 para cima. A lista é a das constantes no `vocabulario.h`, e não se repete em mais lado nenhum;
 - 7.2.4. o arranque, que não é tarefa nem tem dados, tem o último bloco (`BLOCO_DO_ARRANQUE = 65000`), para os logs dele ficarem no fim e não parecerem do codec_mundo.
 
 7.3. **Onde se escreve o número**: na própria linha, como `BLOCO_DA_REDE + 5`. Só quando outro código precisa de pedir um dado pelo número (por exemplo, o ecrã) é que o número passa a uma constante no `vocabulario.h`, e a linha passa a usar essa constante. Hoje: `NUMERO_DA_REGIAO` (3006) e `NUMERO_DO_CICLO_HORARIO` (9006), que a erse pede para os textos e os rótulos das opções, e `NUMERO_DA_RAZAO_DO_RESET` (8003), que o `mostrador.ino` pede para o rótulo do log do arranque. As grandezas da agregacao_energia numeram-se pela `numeroDaEnergia` (ponto 20.2).
@@ -395,17 +395,15 @@ OPCOES_LISTA(CaminhoParaABase,
 
 ## 13. Contratos com implementação mínima
 
-13.1. **logs** (`logs.h`): `registarLog`, `logsRegistarTradutor`, `logsPercorrer` e `logsFormatarMensagem`. Hoje as entradas guardam-se num anel de 128 em RAM, com as repetições seguidas fundidas, e só se veem pelo comando `logs`. Cada entrada leva o UTC do evento, carimbado ao registar; sem hora fica sem ele para sempre, porque não havia hora. A linha sai `[hora legal] [duração]`, com a primeira coluna em branco sem hora. Falta: os ficheiros e as sessões.
+13.1. Hoje não há nenhuma. A logs e o armazenamento tiveram-na até migrarem; hoje são tarefas completas (pontos 23 e 21).
 
-13.2. O **armazenamento** teve implementação mínima até migrar; hoje é uma tarefa completa (ponto 21).
-
-13.3. A consola e a configuracao ainda não têm dados próprios (por exemplo, a flash montada, ou os comandos atendidos). Ganham-nos quando se trabalhar nelas como tarefas.
+13.2. A consola e a configuracao ainda não têm dados próprios (por exemplo, a flash montada, ou os comandos atendidos). Ganham-nos quando se trabalhar nelas como tarefas.
 
 ## 14. A consola
 
 14.1. Comandos: `ajuda`, `estados` (com `tempo=`, 10.1.6, `ocultar=` e `grupo=`, 10.1.2), `configurar`, `repor`, `reiniciar autorizado=1` e `logs`. Uma tarefa pode registar um comando seu, para o que não é dado (`consolaRegistarComando`, no `consola.h`): hoje o `anel` da agregacao_energia e os `ficheiros` do armazenamento. A versão do firmware vê-se em `estados sistema` (ponto 19.5).
 
-14.2. `logs` mostra do mais recente para trás: `logs quantos=50`, `logs desde=100 quantos=200`, `logs nivel=aviso`. No máximo 300 por pedido.
+14.2. `logs` mostra do mais recente para trás. Sem argumentos, só a sessão atual; com qualquer filtro (`quantos=50`, `desde=100 quantos=200`, `nivel=aviso`) mandam os filtros, e percorrem-se todas as sessões. No máximo `MAXIMO_DE_LOGS_POR_PEDIDO` (300) por pedido. Os filtros são os da logs (`FiltroDeLogs`, ponto 23.6), iguais em todos os canais.
 
 14.3. Os comandos `configurar` e `repor` só existem com `FIRMWARE_EM_DESENVOLVIMENTO`. A escrita de cada dado continua a depender de `SERIE` estar na `.escrita` dele.
 
@@ -471,7 +469,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 17.7. **`mostrador.ino`**: mais uma linha na tabela, com o `<tarefa>Iniciar`, e o `#include` do `.h`.
 
-17.8. **Se a tarefa substituir uma implementação mínima** (hoje só a logs): o `.h` mantém o que já declara, e acrescenta o que for preciso. O `.cpp` mínimo é substituído.
+17.8. **Se a tarefa substituir uma implementação mínima** (hoje nenhuma): o `.h` mantém o que já declara, e acrescenta o que for preciso. O `.cpp` mínimo é substituído.
 
 17.9. **Validar**:
 - 17.9.1. a compilação;
@@ -505,7 +503,7 @@ OPCOES_LISTA(CaminhoParaABase,
 19.2. **O reinício**: quem pede entrega e continua. O sistema regista o pedido, anuncia-o (`vaiReiniciar()`, e no estado o `reinicioAnunciadoEmMs`, o motivo, o `reinicioNaoAntesDeEmMs` e o `reinicioNoMaximoEmMs`, pela idade) e espera:
 - 19.2.1. a **mínima** (5 s, `esperaMinimaDoReinicioMs`) cumpre-se sempre: dá a cada tarefa tempo de ler o anúncio na sua cadência, e a quem pediu tempo de responder;
 - 19.2.2. entre a mínima e a **máxima** (15 s, `esperaMaximaDoReinicioMs`) sai-se quando a `sistemaReinicioTodosJaSalvaram()` diz que sim; na máxima sai-se de qualquer maneira, e se alguém não tinha salvo fica um aviso, "Reinício forçado";
-- 19.2.3. hoje ninguém tem nada a salvar, e o reinício acontece na mínima.
+- 19.2.3. hoje salvam o armazenamento (a fila de gravação) e a logs (o anel todo nos ficheiros); com os dois salvos, o reinício acontece na mínima.
 
 19.3. **A marca na memória RTC**: com o anúncio, o sistema escreve na RTC que o reinício foi pedido, o motivo e a linha de log de quem pediu; a cada segundo, a vida deste arranque; e conta os arranques. A RTC sobrevive a um reinício e perde-se quando falta a energia. No arranque seguinte:
 - 19.3.1. sem assinatura, faltou a energia: os arranques voltam a 1, e o arranque anterior fica sem valor;
@@ -583,11 +581,37 @@ OPCOES_LISTA(CaminhoParaABase,
 - 22.2.4. as rotas binárias (descarregar, ler, ficheiro), que servem bytes de ficheiros e não dados: não passam pelas tabelas, e entram com a ligacao_local;
 - 22.2.7. os mundos trifásicos do codec_mundo estão por validar em hardware: as tramas e o CRC estão conferidos, mas nenhuma resposta foi vista. Com eles, as séries por fase da agregacao_energia, e a comparação do ΔA+ total com a soma dos ΔA+ das fases, para saber como o contador agrega;
 - 22.2.8. a tabela da ERSE como documento: a ligacao_local serve-a em JSON (ver num site, descarregar), pela `erseTabelaEmUso`, e no futuro aceita uma tabela nova, que se grava em `FICHEIRO_DA_TABELA_ERSE` e entra no arranque seguinte se for mais recente do que a do código;
-- 22.2.9. o sistema espera por quem salva: o `armazenamentoJaSalvou()` já entra na `sistemaReinicioTodosJaSalvaram()`; o `logsJaSalvou()` (o anel todo nos ficheiros) entra quando a logs migrar; com os logs em ficheiro, a linha de log que o `pedirReinicioComLog` guarda na RTC fica como reserva, mas o arranque seguinte só a volta a registar se a original não chegou ao ficheiro: o sistema marca na RTC, ao reiniciar, se a `logsJaSalvou()` dizia que sim. Assim não sai repetida, e sobrevive a um reinício forçado ou a uma flash que falhou. O `REINICIO_POR_OTA` usa-se quando a ota migrar;
+- 22.2.9. o `REINICIO_POR_OTA` usa-se quando a ota migrar. Por validar em bancada: a linha do `pedirReinicioComLog` só repetida quando não chegou ao ficheiro dos logs (23.7); os dois que a usam, a hora que saltou e o mundo que mudou, não se provocam na bancada;
 - 22.2.10. com a ota, o sistema ganha a partição em execução (`app0` ou `app1`), o estado da imagem (por confirmar ou válida) e o espaço livre para uma imagem nova;
 - 22.2.11. o motor de energia em WebAssembly, para a página reconstruir um intervalo qualquer no browser, num Web Worker: compila-se o mesmo `motor_de_energia.cpp` (clang, alvo `wasm32`), embute-se num `.h` servido da flash, e confere-se a `VERSAO_DO_MOTOR_DE_ENERGIA` dos dois lados em compilação. A conversão para hora legal (a da relogio) tem de passar a pura também, para ir no mesmo módulo. Entra com a ligacao_local;
 - 22.2.12. por validar em bancada na agregacao_energia: uma lacuna repartida (a Base desligada mais de 10 min), o perfil, a média e a estimativa (pedem dias anteriores no anel, que hoje se perde a cada arranque), e a reconstrução com dias de registos. A reconstrução a encontrar o primeiro poste nos ficheiros já foi vista;
 - 22.2.13. a RAM interna: mede-se a cada tarefa migrada (a memória livre e a mínima do sistema, a folga de pilha de cada tarefa). Se ficar crítica (com as ligações TLS e o ecrã, que a gastam mais), averigua-se mover partes para a PSRAM, a começar pelos estados grandes (as cópias de trabalho e publicada da agregacao_energia, uns 12 KB cada);
 - 22.2.14. a tabela de partições para a flash de 32 MB do produto, antes de haver produto em campo, porque mudar a tabela apaga a flash. Hoje ensaia-se numa de 16 MB, onde um trifásico não chega aos 12 meses de rotativos;
 - 22.2.15. por validar em bancada no armazenamento: a reposição total (formata, e apaga também as credenciais do Wi-Fi), uma quarentena, a rotação por idade e por espaço, e a falha da montagem;
-- 22.2.16. o que o armazenamento ganha com outras tarefas: as famílias do elétrico e dos extremos (os números 2 a 5) com a agregacao_eletrica; acrescentar ao fim de um ficheiro e os ficheiros numerados com a logs; a leitura aos pedaços e a lista dos ficheiros com a ligacao_local (22.2.4).
+- 22.2.16. o que o armazenamento ganha com outras tarefas: as famílias do elétrico e dos extremos (os números 2 a 5) com a agregacao_eletrica; a lista dos ficheiros com a ligacao_local (22.2.4). A leitura aos pedaços (`armazenamentoLerPedaco`) já existe, com a logs;
+- 22.2.17. por validar em bancada na logs: a rotação ao 17.º ficheiro, uma gravação falhada, as mensagens descartadas numa rajada, e uma falta de energia.
+
+## 23. Os logs
+
+23.1. **Três peças**, cada uma com o seu papel (`logs.cpp`):
+
+| N.º | Peça | O que guarda | Para que serve |
+|---|---|---|---|
+| 23.1.1 | fila (64) | as mensagens acabadas de chegar | quem regista (`registarLog`) entrega e continua, sem esperar; cheia, a mensagem perde-se, conta-se no `mensagensDescartadas`, e no fim da rajada regista-se "Mensagens de log descartadas" |
+| 23.1.2 | anel (128, RAM interna) | as últimas entradas, carimbadas com o UTC e fundidas | o que ainda não foi para a flash, e as entradas recentes sem ler a flash |
+| 23.1.3 | ficheiros (16 × 16 KB) | o histórico, de várias sessões | sobreviver à falta de energia |
+
+23.2. **Fundir**: uma mensagem igual à última entrada (código, valor e nível), a menos de 10 min dela, funde-se nela, e a entrada fica com a data da última. Só enquanto essa entrada não está gravada: depois, a repetição começa uma entrada nova.
+
+23.3. **A gravação**, aos lotes, pelas funções de ficheiro do armazenamento (`armazenamentoAcrescentarAoFicheiro`), com uma abertura, uma escrita e um fecho por ficheiro: o LittleFS só dá os bytes como do ficheiro no fecho, e por isso um corte ou uma falha deixam o ficheiro como estava.
+- 23.3.1. a FALHA e o EVENTO gravam-se logo (quando a rajada acaba, ou ao fim de 1 s, e nunca a menos de 1 s do imediato anterior), levando tudo o que estava pendente;
+- 23.3.2. o resto de 30 em 30 min; mais cedo com 96 entradas por gravar (3/4 do anel), e logo que o reinício é anunciado;
+- 23.3.3. uma falta de energia, ou um reset que ninguém anunciou, perde até 30 min de DETALHES, NOTAS e AVISOS: é o preço de não gastar a flash.
+
+23.4. **Os ficheiros** são `/logs-NNNNNN.bin`, numerados e não mensais (sem hora não há mês), e rodam só por tamanho: ao nascer o 17.º, sai o mais antigo. O teto de 256 KB fica fora da gestão de espaço do armazenamento, que não lhes toca. O formato é da logs, em big-endian: cabeçalho de 16 B (assinatura "LG", versão 2, tamanho do registo, número do ficheiro) e registos de 32 B (millis, UTC, valor, código, repetições, nível, sessão). Um ficheiro cujo cabeçalho não bata não se lê, e a rotação leva-o.
+
+23.5. **A sessão** é o número do arranque contado nos ficheiros: a do último registo gravado, mais um. Sobrevive à falta de energia, ao contrário dos arranques do sistema (19.3). Não se mostra na linha: a mudança de sessão vê-se na coluna da duração, que recomeça perto de zero, e na linha "Arranque".
+
+23.6. **Percorrer** (`logsPercorrer`, com um `FiltroDeLogs`): o anel e depois os ficheiros, do mais recente para trás. O filtro é igual em todos os canais: `desde`, `quantos`, o nível mínimo e só a sessão atual. O `desde` e o `quantos` contam-se depois do nível. Quem recebe o pedido só traduz os argumentos para o filtro.
+
+23.7. **O "já salvou"** (`logsJaSalvou`): a fila vazia e o anel todo nos ficheiros; sem flash, sim; com a montagem por decidir, não. Entra na `sistemaReinicioTodosJaSalvaram()`. O sistema marca na RTC, ao reiniciar, se os logs tinham salvo; a linha que o `pedirReinicioComLog` guarda na RTC só se volta a registar no arranque seguinte quando não tinham.

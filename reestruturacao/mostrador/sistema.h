@@ -34,8 +34,9 @@ void sistemaConsultar(void (*funcao)(const EstadoSistema& estado, void* contexto
 void pedirReinicio(MotivoDoReinicio motivo);
 
 //  O mesmo, com a linha de log que explica porquê. A linha regista-se já, e
-//  volta a registar-se no arranque seguinte, a partir da memória RTC, para não
-//  se perder com o anel dos logs. Código zero é nenhuma linha.
+//  fica também na memória RTC: se não chegar ao ficheiro dos logs antes do
+//  reinício, volta a registar-se no arranque seguinte. Código zero é nenhuma
+//  linha.
 void pedirReinicioComLog(MotivoDoReinicio motivo, uint16_t codigo, int32_t valor);
 
 //  Verdadeiro desde que um reinício foi pedido e aceite. Quem tem algo a

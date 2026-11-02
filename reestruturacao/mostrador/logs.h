@@ -1,20 +1,26 @@
 // ============================================================================
 //  logs.h — O contrato da tarefa logs
 //
-//  Quem regista entrega e continua: não há resultado para colher, e uma
-//  tarefa presa à espera de um log é pior do que um log perdido.
+//  Quem regista entrega e continua: a mensagem vai para uma fila, e não há
+//  resultado para colher. Uma tarefa presa à espera de um log é pior do que
+//  um log perdido; com a fila cheia, perde-se, e conta-se.
 //
 //  O SIGNIFICADO DO VALOR é de quem regista o código: escreve o tradutor, e
 //  entrega-o no seu Iniciar() pela LOGS_REGISTAR_TRADUTOR. A logs mostra o texto
 //  ao lado do número e não sabe o que nenhum dos dois quer dizer.
 //
-//  OS LOGS NÃO SE ESCREVEM SOZINHOS EM LADO NENHUM: guardam-se, e vê-os quem
-//  os pedir — o comando logs da consola, pela logsPercorrer.
+//  OS LOGS NÃO SE ESCREVEM SOZINHOS EM LADO NENHUM: guardam-se — no anel, e
+//  do anel nos ficheiros da flash — e vê-os quem os pedir, pela logsPercorrer.
 // ============================================================================
 
 #pragma once
 
 #include "comum.h"
+
+//  A SituacaoDosLogs vem da lista (logs_dados.h).
+#define LISTA_DADOS "logs_dados.h"
+#define ESTADO      EstadoLogs
+#include "gerar_estado.h"
 
 //  Os quatro primeiros falam do PRODUTO, por ordem de gravidade. O EVENTO é um
 //  facto da instalação que tem de sobreviver a um corte de energia. A FALHA e
@@ -36,7 +42,7 @@ struct MensagemDeLog {
   int32_t    valor;
 
   //  O arranque em que a entrada nasceu, contado nos ficheiros dos logs. Zero
-  //  = ainda não se sabe.
+  //  = ainda não se sabe, ou sem flash.
   uint32_t   sessao;
   uint16_t   codigo;            // ver vocabulario.h
 
@@ -56,11 +62,34 @@ static_assert(sizeof(MensagemDeLog) == 32, "uma mensagem de log tem de ter 32 B"
 typedef void (*TradutorDeValorDeLog)(int32_t valor, char* destino, size_t tamanho);
 
 //  Quem percorre recebe as entradas uma a uma, da mais recente para trás, já
-//  fundidas. Devolve falso para parar. Corre na tarefa de quem pede.
+//  fundidas e já filtradas. Devolve falso para parar. Corre na tarefa de quem
+//  pede.
 typedef bool (*VisitanteDeLog)(void* contexto, const MensagemDeLog& mensagem);
 
+//  O que se pede ao percorrer, igual em todos os canais: quem recebe o pedido
+//  só traduz os argumentos para aqui. O "desde" e o "quantos" contam-se DEPOIS
+//  do nível: desde=10 com o nível de aviso salta os dez avisos mais recentes.
+struct FiltroDeLogs {
+  uint16_t   desde         = 0;                           // zero é a mais recente
+  uint16_t   quantos       = MAXIMO_DE_LOGS_POR_PEDIDO;
+  NivelDeLog nivelMinimo   = LOG_DETALHE;
+  bool       soSessaoAtual = false;                       // para na primeira de outra sessão
+};
+
+//  Cria a fila e a tranca, regista a tabela e os tradutores, e cria a tarefa.
+//  Corre no setup() antes de todos os outros Iniciar(): as mensagens deles
+//  têm de ter para onde ir.
 void logsIniciar();
 
+//  A fotografia: o estado inteiro, de uma publicação só.
+void logsLer(EstadoLogs& destino);
+
+//  A leitura parcial: a função recebe o estado debaixo da tranca e copia o que
+//  lhe interessa, e mais nada.
+void logsConsultar(void (*funcao)(const EstadoLogs& estado, void* contexto), void* contexto);
+
+//  Entrega e devolve de imediato, sem nunca bloquear. Antes do logsIniciar()
+//  não faz nada.
 void registarLog(NivelDeLog nivel, uint16_t codigo, int32_t valor);
 
 //  Um código, um dono: um segundo tradutor para o mesmo código é recusado, e
@@ -70,15 +99,24 @@ void registarLog(NivelDeLog nivel, uint16_t codigo, int32_t valor);
 //  NOMES_DOS_CODIGOS_DE_LOG, que é onde ele ganha o lugar do tradutor.
 bool logsRegistarTradutor(uint16_t codigo, TradutorDeValorDeLog tradutor);
 
-#define LOGS_REGISTAR_TRADUTOR(codigo, tradutor)                                             do {                                                                                         static_assert(posicaoDoNomeDoCodigoDeLog(codigo) >= 0,                                                   "codigo de log sem nome na NOMES_DOS_CODIGOS_DE_LOG (vocabulario.h)");       logsRegistarTradutor((codigo), (tradutor));                                              } while (0)
+#define LOGS_REGISTAR_TRADUTOR(codigo, tradutor)                                             \
+  do {                                                                                       \
+    static_assert(posicaoDoNomeDoCodigoDeLog(codigo) >= 0,                                   \
+                  "codigo de log sem nome na NOMES_DOS_CODIGOS_DE_LOG (vocabulario.h)");     \
+    logsRegistarTradutor((codigo), (tradutor));                                              \
+  } while (0)
 
-//  Da entrada "desde" (zero é a mais recente) para trás, até "quantos"
-//  entradas. Com soAtual, só as deste arranque.
-void logsPercorrer(uint16_t desde, uint16_t quantos, bool soAtual, VisitanteDeLog visitante,
-                   void* contexto);
+//  Do mais recente para trás: primeiro o anel, depois os ficheiros, do mais
+//  novo ao mais velho. Devolve quantas entregou ao visitante.
+uint16_t logsPercorrer(const FiltroDeLogs& filtro, VisitanteDeLog visitante, void* contexto);
+
+//  O "já salvei" que o sistema pergunta antes de reiniciar: a fila vazia e o
+//  anel todo nos ficheiros. Sem flash, verdadeiro — não há onde salvar;
+//  enquanto a montagem não estiver decidida, falso.
+bool logsJaSalvou();
 
 //  Uma entrada em texto, em duas metades: os tempos, e o resto — o nível, o
-//  nome, o valor cru, a tradução e as repetições. As medidas dos dois buffers
-//  são as do vocabulario.h; um buffer mais curto corta a linha no fim.
+//  nome, a tradução (ou o valor cru) e as repetições. As medidas dos dois
+//  buffers são as do vocabulario.h; um buffer mais curto corta a linha no fim.
 void logsFormatarMensagem(const MensagemDeLog& mensagem, char* tempos, size_t tamanhoDosTempos,
                           char* texto, size_t tamanhoDoTexto);

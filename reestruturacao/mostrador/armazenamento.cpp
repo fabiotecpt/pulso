@@ -479,6 +479,89 @@ bool armazenamentoApagarFicheiro(const char* nome) {
   return apagado;
 }
 
+//  Sem temporário: o acrescento já é atómico no fecho (armazenamento.h).
+bool armazenamentoAcrescentarAoFicheiro(const char* nome, const uint8_t* dados, size_t tamanho) {
+  if (nome == nullptr || dados == nullptr || !armazenamentoTrancar()) return false;
+
+  bool gravou = false;
+  File ficheiro = LittleFS.open(nome, FILE_APPEND);
+  if (ficheiro) {
+    const size_t escritos = ficheiro.write(dados, tamanho);
+    ficheiro.close();
+    gravou = (escritos == tamanho);
+  }
+
+  armazenamentoDestrancar();
+  return gravou;
+}
+
+bool armazenamentoLerPedaco(const char* nome, uint32_t posicao, uint8_t* destino,
+                            size_t capacidade, size_t& lidos, uint32_t& tamanhoDoFicheiro) {
+  lidos             = 0;
+  tamanhoDoFicheiro = 0;
+  if (nome == nullptr || destino == nullptr || !armazenamentoTrancar()) return false;
+
+  bool leu = false;
+  if (LittleFS.exists(nome)) {
+    File ficheiro = LittleFS.open(nome, FILE_READ);
+    if (ficheiro) {
+      tamanhoDoFicheiro = (uint32_t)ficheiro.size();
+      leu = true;
+      if (posicao < tamanhoDoFicheiro && capacidade > 0) {
+        leu   = ficheiro.seek(posicao);
+        lidos = leu ? ficheiro.read(destino, capacidade) : 0;
+      }
+      ficheiro.close();
+    }
+  }
+  armazenamentoDestrancar();
+  return leu;
+}
+
+//  O número de um nome "prefixo-NNNNNN.bin", com ou sem a barra do início.
+static bool armazenamentoNumeroDoNome(const char* nome, const char* prefixo, uint32_t& numero) {
+  if (nome[0] == '/') nome++;
+  const size_t p = strlen(prefixo);
+  //  "-NNNNNN.bin" são onze caracteres.
+  if (strlen(nome) != p + 11 || strncmp(nome, prefixo, p) != 0) return false;
+  const char* resto = nome + p;
+  if (resto[0] != '-' || strcmp(resto + 7, ".bin") != 0) return false;
+  numero = 0;
+  for (uint8_t i = 1; i <= 6; i++) {
+    if (resto[i] < '0' || resto[i] > '9') return false;
+    numero = numero * 10 + (uint32_t)(resto[i] - '0');
+  }
+  return true;
+}
+
+bool armazenamentoProcurarNumerados(const char* prefixo, uint32_t& menor, uint32_t& maior,
+                                    uint16_t& quantos) {
+  menor   = 0;
+  maior   = 0;
+  quantos = 0;
+  if (prefixo == nullptr || !armazenamentoTrancar()) return false;
+
+  File pasta = LittleFS.open("/");
+  if (!pasta) {
+    armazenamentoDestrancar();
+    return false;
+  }
+  File entrada = pasta.openNextFile();
+  while (entrada) {
+    uint32_t numero = 0;
+    if (!entrada.isDirectory() && armazenamentoNumeroDoNome(entrada.name(), prefixo, numero)) {
+      if (quantos == 0 || numero < menor) menor = numero;
+      if (quantos == 0 || numero > maior) maior = numero;
+      if (quantos < 0xFFFF) quantos++;
+    }
+    entrada.close();
+    entrada = pasta.openNextFile();
+  }
+  pasta.close();
+  armazenamentoDestrancar();
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 //  O mês
 // ---------------------------------------------------------------------------

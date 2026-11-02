@@ -101,6 +101,7 @@ static int64_t sistemaVidasAnterioresMs = 0;
 static bool     sistemaConheceOArranqueAnterior = false;
 static uint16_t sistemaCodigoDoLogAnterior      = 0;
 static int32_t  sistemaValorDoLogAnterior       = 0;
+static bool     sistemaLogsSalvosAnterior       = false;
 
 // ---------------------------------------------------------------------------
 //  A memória RTC
@@ -120,7 +121,7 @@ static int32_t  sistemaValorDoLogAnterior       = 0;
 //
 //  Só esta tarefa lhes toca, e o arranque seguinte lê-os antes de haver outras
 //  tarefas: não precisam de tranca.
-static const uint32_t SISTEMA_ASSINATURA_DA_MARCA = 0x53495332UL;   // "SIS2"
+static const uint32_t SISTEMA_ASSINATURA_DA_MARCA = 0x53495333UL;   // "SIS3"
 
 static RTC_NOINIT_ATTR uint32_t sistemaAssinaturaEmRtc;
 static RTC_NOINIT_ATTR uint32_t sistemaArranquesEmRtc;
@@ -136,6 +137,11 @@ static RTC_NOINIT_ATTR int64_t  sistemaVidasAnterioresEmRtc;
 //  reinício pedido.
 static RTC_NOINIT_ATTR uint32_t sistemaCodigoDoLogEmRtc;
 static RTC_NOINIT_ATTR int32_t  sistemaValorDoLogEmRtc;
+
+//  1 se, ao reiniciar, os logs diziam que já tinham salvo: a linha de quem
+//  pediu chegou ao ficheiro, e não se repete. A 0 — um reinício forçado, um
+//  watchdog durante a espera, uma flash que falhou — repete-se.
+static RTC_NOINIT_ATTR uint32_t sistemaLogsSalvosEmRtc;
 
 // ---------------------------------------------------------------------------
 //  Nomes
@@ -190,6 +196,7 @@ static void sistemaColherAMarcaDoReinicio(EstadoSistema& d) {
       d.motivoDoReinicioAnterior.definir((MotivoDoReinicio)sistemaMotivoDoReinicioEmRtc);
       sistemaCodigoDoLogAnterior = (uint16_t)sistemaCodigoDoLogEmRtc;
       sistemaValorDoLogAnterior  = sistemaValorDoLogEmRtc;
+      sistemaLogsSalvosAnterior  = (sistemaLogsSalvosEmRtc != 0);
     }
   }
   d.arranquesSemFaltarEnergia.definir(arranques);
@@ -200,12 +207,14 @@ static void sistemaColherAMarcaDoReinicio(EstadoSistema& d) {
   sistemaMotivoDoReinicioEmRtc = 0;
   sistemaCodigoDoLogEmRtc      = 0;
   sistemaValorDoLogEmRtc       = 0;
+  sistemaLogsSalvosEmRtc       = 0;
   sistemaVidaEmRtc             = 0;
   sistemaAssinaturaEmRtc       = SISTEMA_ASSINATURA_DA_MARCA;   // por último
 }
 
-//  Põe no log o que se soube do arranque anterior. Os logs vivem em RAM, e o
-//  "reinício pedido" do arranque anterior perdeu-se com eles.
+//  Põe no log o que se soube do arranque anterior. A linha que quem pediu o
+//  reinício deixou na RTC é uma reserva: só se repete se não chegou ao
+//  ficheiro dos logs.
 //
 //  Um reinício NÃO ANUNCIADO com a marca viva é o caso que interessa: o
 //  aparelho tinha corrente e reiniciou sem ninguém pedir. Sem marca não se
@@ -218,7 +227,7 @@ static void sistemaRegistarOReinicioAnterior(const EstadoSistema& d) {
     registarLog(LOG_AVISO, LOG_REINICIO_NAO_ANUNCIADO, (int32_t)d.razaoDoReset.valor);
   } else {
     registarLog(LOG_NOTA, LOG_REINICIO_ANTERIOR_PEDIDO, (int32_t)d.motivoDoReinicioAnterior.valor);
-    if (sistemaCodigoDoLogAnterior != 0) {
+    if (sistemaCodigoDoLogAnterior != 0 && !sistemaLogsSalvosAnterior) {
       registarLog(LOG_NOTA, sistemaCodigoDoLogAnterior, sistemaValorDoLogAnterior);
     }
   }
@@ -287,12 +296,12 @@ static void sistemaAmostrarTemperatura(EstadoSistema& d) {
 
 //  Falso enquanto houver quem ainda não tenha acabado de salvar.
 //
-//  QUEM TEM ALGO A SALVAR ENTRA AQUI, com a sua xxxJaSalvou(): hoje o
-//  armazenamento, com a fila de gravação. Os logs entram quando migrarem.
+//  QUEM TEM ALGO A SALVAR ENTRA AQUI, com a sua xxxJaSalvou(): o
+//  armazenamento, com a fila de gravação, e os logs, com o anel.
 //  Quem não tem nada pendente diz que sim: dizer que não fazia todos os
 //  reinícios esperarem até à máxima e saírem com um aviso de "reinício
 //  forçado" — e um aviso que aparece sempre deixa de se ler.
-static bool sistemaReinicioTodosJaSalvaram() { return armazenamentoJaSalvou(); }
+static bool sistemaReinicioTodosJaSalvaram() { return armazenamentoJaSalvou() && logsJaSalvou(); }
 
 //  O anúncio, e a marca na RTC LOGO AQUI, e não à beira do esp_restart():
 //  durante a espera um watchdog pode entrar primeiro, e o arranque seguinte
@@ -317,7 +326,8 @@ static void sistemaAnunciarReinicio(EstadoSistema& d, const PedidoDeReinicio& pe
 }
 
 static void sistemaReiniciarAgora() {
-  sistemaVidaEmRtc = agoraEmMs();
+  sistemaVidaEmRtc       = agoraEmMs();
+  sistemaLogsSalvosEmRtc = logsJaSalvou() ? 1 : 0;
   Serial.flush();   // a última coisa antes de cortar
   esp_restart();
 }

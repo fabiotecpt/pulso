@@ -389,78 +389,77 @@ static void consolaComandoReiniciar(char** argumentos, uint8_t quantos) {
 
 //  O registo de eventos, do mais recente para trás:
 //
-//    logs                         as mais recentes, até ao limite por pedido
-//    logs quantos=50              as cinquenta mais recentes
+//    logs                         a sessão atual, até ao limite por pedido
+//    logs quantos=50              as cinquenta mais recentes, de todas as sessões
 //    logs desde=100 quantos=200   da centésima para trás
 //    logs nivel=aviso             só avisos, falhas e eventos
 //
-//  Zero é a mais recente, e conta-se depois de fundir as repetições, para
-//  bater com o que se vê. O nível só esconde: o quantos conta as entradas
-//  percorridas, mostradas ou não.
+//  SEM ARGUMENTOS, SÓ A SESSÃO ATUAL; COM QUALQUER FILTRO, MANDAM OS FILTROS,
+//  e percorrem-se todas as sessões. Zero é a mais recente; o desde e o quantos
+//  contam-se depois de fundir as repetições e de aplicar o nível. Os filtros
+//  são os da logs (FiltroDeLogs), iguais em todos os canais: aqui só se
+//  traduzem os argumentos.
 //
 //  O LIMITE POR PEDIDO protege a série: trezentas linhas são uns 45 KB, perto
-//  de quatro segundos a 115200. É uma macro, e não uma constante, porque
-//  também entra no texto do erro, e um literal só se cola a outro no
-//  pré-processador: assim o número está escrito num sítio só.
-#define CONSOLA_LOGS_MAXIMO_POR_PEDIDO 300
+//  de quatro segundos a 115200. É o MAXIMO_DE_LOGS_POR_PEDIDO do vocabulário,
+//  uma macro, para também entrar no texto da ajuda e do erro: um literal só se
+//  cola a outro no pré-processador.
 #define CONSOLA_EM_TEXTO_(x)           #x
 #define CONSOLA_EM_TEXTO(x)            CONSOLA_EM_TEXTO_(x)
 
-struct EntregaDosLogs {
-  NivelDeLog nivelMinimo;
-  uint16_t   mostradas;
-};
-
-static bool consolaMostrarLog(void* contexto, const MensagemDeLog& mensagem) {
-  EntregaDosLogs* entrega = static_cast<EntregaDosLogs*>(contexto);
-  if (mensagem.nivel < entrega->nivelMinimo) return true;
-
+static bool consolaMostrarLog(void* /*contexto*/, const MensagemDeLog& mensagem) {
   char tempos[TAMANHO_DOS_TEMPOS_DO_LOG];
   char texto[TAMANHO_DO_TEXTO_DO_LOG];
   logsFormatarMensagem(mensagem, tempos, sizeof(tempos), texto, sizeof(texto));
   Serial.print(tempos);
   Serial.print(' ');
   Serial.println(texto);
-  entrega->mostradas++;
   return true;
 }
 
 static void consolaComandoLogs(char** argumentos, uint8_t quantos) {
-  long       desde       = 0;
-  long       numero      = CONSOLA_LOGS_MAXIMO_POR_PEDIDO;
-  NivelDeLog nivelMinimo = LOG_DETALHE;   // por omissão não se esconde nada
+  FiltroDeLogs filtro;
+  filtro.soSessaoAtual = true;
+  long desde  = 0;
+  long numero = MAXIMO_DE_LOGS_POR_PEDIDO;
 
   const char* texto = consolaParametro(argumentos, quantos, "desde");
-  if (texto != nullptr) desde = atol(texto);
+  if (texto != nullptr) {
+    desde                = atol(texto);
+    filtro.soSessaoAtual = false;
+  }
   texto = consolaParametro(argumentos, quantos, "quantos");
-  if (texto != nullptr) numero = atol(texto);
+  if (texto != nullptr) {
+    numero               = atol(texto);
+    filtro.soSessaoAtual = false;
+  }
   texto = consolaParametro(argumentos, quantos, "nivel");
   if (texto != nullptr) {
-    if      (strcmp(texto, "detalhe") == 0) nivelMinimo = LOG_DETALHE;
-    else if (strcmp(texto, "nota")    == 0) nivelMinimo = LOG_NOTA;
-    else if (strcmp(texto, "aviso")   == 0) nivelMinimo = LOG_AVISO;
-    else if (strcmp(texto, "falha")   == 0) nivelMinimo = LOG_FALHA;
-    else if (strcmp(texto, "evento")  == 0) nivelMinimo = LOG_EVENTO;
+    if      (strcmp(texto, "detalhe") == 0) filtro.nivelMinimo = LOG_DETALHE;
+    else if (strcmp(texto, "nota")    == 0) filtro.nivelMinimo = LOG_NOTA;
+    else if (strcmp(texto, "aviso")   == 0) filtro.nivelMinimo = LOG_AVISO;
+    else if (strcmp(texto, "falha")   == 0) filtro.nivelMinimo = LOG_FALHA;
+    else if (strcmp(texto, "evento")  == 0) filtro.nivelMinimo = LOG_EVENTO;
     else {
       consolaErro("nivel: detalhe|nota|aviso|falha|evento");
       return;
     }
+    filtro.soSessaoAtual = false;
   }
   if (desde < 0 || desde > 0xFFFF) {
-    consolaErro("desde: 0 ou mais");
+    consolaErro("desde: 0 a 65535");
     return;
   }
-  if (numero < 1 || numero > CONSOLA_LOGS_MAXIMO_POR_PEDIDO) {
-    consolaErro("quantos: 1 a " CONSOLA_EM_TEXTO(CONSOLA_LOGS_MAXIMO_POR_PEDIDO));
+  if (numero < 1 || numero > MAXIMO_DE_LOGS_POR_PEDIDO) {
+    consolaErro("quantos: 1 a " CONSOLA_EM_TEXTO(MAXIMO_DE_LOGS_POR_PEDIDO));
     return;
   }
-
-  EntregaDosLogs entrega = {nivelMinimo, 0};
-  logsPercorrer((uint16_t)desde, (uint16_t)numero, true, consolaMostrarLog, &entrega);
+  filtro.desde   = (uint16_t)desde;
+  filtro.quantos = (uint16_t)numero;
 
   //  Sem isto, um registo vazio e um filtro que não apanha nada ficavam
   //  indistinguíveis de o comando não ter feito nada.
-  if (entrega.mostradas == 0) Serial.println(F("sem entradas"));
+  if (logsPercorrer(filtro, consolaMostrarLog, nullptr) == 0) Serial.println(F("sem entradas"));
 }
 
 static const ComandoDaConsola CONSOLA_COMANDOS[] = {
@@ -468,7 +467,7 @@ static const ComandoDaConsola CONSOLA_COMANDOS[] = {
     {"estados",    consolaComandoEstados,    false, "os dados de cada tarefa (estados rede, ou estados tarefa=rede); tempo=idade|instante|iso muda os nascimentos; ocultar=1 esconde o que o contador não tem; grupo=texto só os grupos que começam assim"},
     {"configurar", consolaComandoConfigurar, true,  "altera dados: configurar rede nome=valor ..., ou número=valor"},
     {"repor",      consolaComandoRepor,      true,  "repõe: repor ambito=rede|configuracao|total"},
-    {"logs",       consolaComandoLogs,       false, "registo de eventos, do mais recente para trás: desde=N quantos=N (até " CONSOLA_EM_TEXTO(CONSOLA_LOGS_MAXIMO_POR_PEDIDO) ") nivel=detalhe|nota|aviso|falha|evento"},
+    {"logs",       consolaComandoLogs,       false, "registo de eventos, do mais recente para trás; sem argumentos, a sessão atual (até " CONSOLA_EM_TEXTO(MAXIMO_DE_LOGS_POR_PEDIDO) "); com filtros, todas as sessões: desde=N quantos=N (até " CONSOLA_EM_TEXTO(MAXIMO_DE_LOGS_POR_PEDIDO) ") nivel=detalhe|nota|aviso|falha|evento"},
     {"reiniciar",  consolaComandoReiniciar,  false, "reinicia o produto: reiniciar autorizado=1"}};
 
 static const uint8_t CONSOLA_NUMERO_DE_COMANDOS =

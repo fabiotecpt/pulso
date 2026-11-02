@@ -35,6 +35,12 @@ static const bool FIRMWARE_EM_DESENVOLVIMENTO = true;
 //  A consola paga por outras: as leituras de todas as tarefas que ela mostra
 //  correm na pilha dela.
 
+//  A logs grava os ficheiros dela na sua própria pilha, pelas funções de
+//  ficheiro do armazenamento, que correm na tarefa de quem chama.
+static const uint32_t PILHA_DOS_LOGS             = 6144;
+static const uint8_t  PRIORIDADE_DOS_LOGS        = 3;
+static const uint8_t  NUCLEO_DOS_LOGS            = 0;
+
 static const uint32_t PILHA_DA_CONFIGURACAO      = 8192;
 static const uint8_t  PRIORIDADE_DA_CONFIGURACAO = 4;
 static const uint8_t  NUCLEO_DA_CONFIGURACAO     = 0;
@@ -123,6 +129,8 @@ static const uint16_t BLOCO_DA_ERSE          = 10000;
 //  números, e as grandezas a seguir, pela fórmula de baixo.
 static const uint16_t BLOCO_DA_AGREGACAO_ENERGIA  = 11000;
 static const uint8_t  BLOCOS_DA_AGREGACAO_ENERGIA = 3;
+
+static const uint16_t BLOCO_DOS_LOGS         = 14000;
 
 //  O arranque não é uma tarefa nem tem dados. Fica com o último bloco, para os
 //  logs dele ficarem no fim e não parecerem do codec_mundo. Nenhuma tarefa usa
@@ -303,6 +311,15 @@ enum : uint16_t {
 #define PREFIXO_ENERGIA           "energia"
 #define PREFIXO_TRI_ENERGIA       "tri-energia"
 
+//  Os logs não são mensais: são NUMERADOS, "/" + prefixo + "-NNNNNN.bin", e
+//  rodam por tamanho, porque sem hora não há mês. O formato é da logs, que é
+//  a dona do conteúdo (logs.cpp).
+#define PREFIXO_LOGS              "logs"
+
+//  Quantas entradas de log se entregam num pedido, seja qual for o canal. É
+//  uma macro para a consola a poder escrever no texto da ajuda.
+#define MAXIMO_DE_LOGS_POR_PEDIDO 300
+
 // ============================================================================
 //  Códigos de log
 // ============================================================================
@@ -328,6 +345,7 @@ static const uint16_t LOGS_DO_SISTEMA       = BLOCO_DO_SISTEMA / 10;
 static const uint16_t LOGS_DA_SONDAGEM_MUNDO = BLOCO_DA_SONDAGEM_MUNDO / 10;
 static const uint16_t LOGS_DA_ERSE          = BLOCO_DA_ERSE / 10;
 static const uint16_t LOGS_DA_AGREGACAO_ENERGIA = BLOCO_DA_AGREGACAO_ENERGIA / 10;
+static const uint16_t LOGS_DOS_LOGS         = BLOCO_DOS_LOGS / 10;
 static const uint16_t LOGS_DO_ARRANQUE      = BLOCO_DO_ARRANQUE / 10;
 
 enum : uint16_t {
@@ -496,12 +514,22 @@ enum : uint16_t {
   LOG_RECONSTRUCAO_COM_LACUNAS        = LOGS_DA_AGREGACAO_ENERGIA + 6,   // valor = posições em falta
   LOG_LACUNA_REPARTIDA                = LOGS_DA_AGREGACAO_ENERGIA + 7,   // valor = segundos da lacuna
 
+  // --- os logs --------------------------------------------------------------
+  //  Saem todos da logs, que é a dona do conteúdo dos ficheiros dela; o
+  //  armazenamento só lhe empresta as funções de ficheiro. O tradutor recusado
+  //  é também dela: é a logsRegistarTradutor quem o regista.
+  LOG_FICHEIRO_DE_LOGS_CRIADO         = LOGS_DOS_LOGS + 1,   // valor = número do ficheiro
+  LOG_FICHEIRO_DE_LOGS_APAGADO        = LOGS_DOS_LOGS + 2,   // valor = número do ficheiro
+  LOG_GRAVACAO_DOS_LOGS_FALHOU        = LOGS_DOS_LOGS + 3,   // valor = número do ficheiro
+  LOG_LOGS_NAO_GRAVADOS               = LOGS_DOS_LOGS + 4,   // valor = entradas perdidas
+  LOG_MENSAGENS_DESCARTADAS           = LOGS_DOS_LOGS + 5,   // valor = mensagens perdidas com a fila cheia
+  LOG_TRADUTOR_RECUSADO               = LOGS_DOS_LOGS + 6,   // valor = código com o segundo tradutor
+
   // --- o arranque e as tarefas ----------------------------------------------
   LOG_ARRANQUE                        = LOGS_DO_ARRANQUE + 1,       // valor = razão do reset
   LOG_TAREFA_CRIADA                   = LOGS_DO_ARRANQUE + 2,
   LOG_TAREFA_NAO_CRIADA               = LOGS_DO_ARRANQUE + 3,       // valor = bloco da tarefa
-  LOG_TAREFA_NAO_REGISTADA            = LOGS_DO_ARRANQUE + 4,       // valor = bloco da tarefa
-  LOG_TRADUTOR_RECUSADO               = LOGS_DO_ARRANQUE + 5        // valor = código com o segundo tradutor
+  LOG_TAREFA_NAO_REGISTADA            = LOGS_DO_ARRANQUE + 4        // valor = bloco da tarefa
 };
 
 //  O número é para a máquina, o nome é para quem lê. Ficam juntos para não
@@ -605,11 +633,17 @@ static constexpr NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_RECONSTRUCAO_COM_LACUNAS,  "Reconstrução com lacunas"},
     {LOG_LACUNA_REPARTIDA,          "Lacuna de energia repartida"},
 
+    {LOG_FICHEIRO_DE_LOGS_CRIADO,   "Ficheiro de logs criado"},
+    {LOG_FICHEIRO_DE_LOGS_APAGADO,  "Ficheiro de logs apagado"},
+    {LOG_GRAVACAO_DOS_LOGS_FALHOU,  "Gravação dos logs falhou"},
+    {LOG_LOGS_NAO_GRAVADOS,         "Logs não gravados"},
+    {LOG_MENSAGENS_DESCARTADAS,     "Mensagens de log descartadas"},
+    {LOG_TRADUTOR_RECUSADO,         "Tradutor recusado"},
+
     {LOG_ARRANQUE,                  "Arranque"},
     {LOG_TAREFA_CRIADA,             "Tarefa criada"},
     {LOG_TAREFA_NAO_CRIADA,         "Tarefa não criada"},
-    {LOG_TAREFA_NAO_REGISTADA,      "Tarefa não registada"},
-    {LOG_TRADUTOR_RECUSADO,         "Tradutor recusado"}};
+    {LOG_TAREFA_NAO_REGISTADA,      "Tarefa não registada"}};
 
 static_assert(sizeof(NOMES_DOS_CODIGOS_DE_LOG) / sizeof(NOMES_DOS_CODIGOS_DE_LOG[0]) <= 255,
               "mais de 255 codigos de log: o NUMERO_DE_NOMES_DE_CODIGOS_DE_LOG passa a uint16_t");
