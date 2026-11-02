@@ -797,14 +797,24 @@ uint16_t logsPercorrer(const FiltroDeLogs& filtro, VisitanteDeLog visitante, voi
   xSemaphoreGive(logsTranca);
   const bool comFlash = logsComFlash;
 
+  //  A sessão pedida, em número. As sessões só crescem, e o percurso vai do
+  //  mais recente para trás: as mais novas do que ela saltam-se, e a primeira
+  //  mais velha acaba o percurso.
+  const bool porSessao = filtro.sessoesParaTras != TODAS_AS_SESSOES;
+  if (porSessao && (filtro.sessoesParaTras < 0 || (uint32_t)filtro.sessoesParaTras > sessaoAtual)) {
+    return 0;
+  }
+  const uint32_t sessao = porSessao ? sessaoAtual - (uint32_t)filtro.sessoesParaTras : 0;
+
   uint16_t saltadas  = 0;
   uint16_t entregues = 0;
 
   //  Falso para parar.
   auto oferecer = [&](const MensagemDeLog& m) -> bool {
-    if (filtro.soSessaoAtual && m.sessao != sessaoAtual) return false;
+    if (porSessao && m.sessao > sessao) return true;
+    if (porSessao && m.sessao < sessao) return false;
     if (m.nivel < filtro.nivelMinimo) return true;
-    if (saltadas < filtro.desde) {
+    if (saltadas < filtro.saltar) {
       saltadas++;
       return true;
     }

@@ -1511,7 +1511,7 @@ void armazenamentoIniciar() {
   LOGS_REGISTAR_TRADUTOR(LOG_TEMPORARIOS_APAGADOS,        armazenamentoTraduzirTemporarios);
 
   consolaRegistarComando("ficheiros", armazenamentoComandoFicheiros,
-                         "os ficheiros da flash, com o tamanho de cada um, e o espaço");
+                         "os ficheiros da flash, o tamanho de cada um, e o espaço");
 
   armazenamentoTrancaDosFicheiros = xSemaphoreCreateMutex();
   memset(armazenamentoVazio, 0xFF, sizeof(armazenamentoVazio));

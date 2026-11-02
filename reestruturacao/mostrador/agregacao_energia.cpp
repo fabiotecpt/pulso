@@ -1192,7 +1192,7 @@ bool agregacaoEnergiaCopiarAnel(SerieDaEnergia serie, uint16_t desde, uint16_t q
 // ---------------------------------------------------------------------------
 //    anel                          os doze quartos mais recentes da série total
 //    anel serie=l2 quantos=96      um dia da fase 2
-//    anel desde=96 quantos=96      o dia de ontem
+//    anel saltar=96 quantos=96     o dia de ontem
 
 static void aeComandoAnel(char** argumentos, uint8_t quantos) {
   uint8_t     serie = SERIE_TOTAL;
@@ -1207,13 +1207,13 @@ static void aeComandoAnel(char** argumentos, uint8_t quantos) {
       return;
     }
   }
-  long desde = 0, numero = 12;
-  texto = consolaParametro(argumentos, quantos, "desde");
-  if (texto != nullptr) desde = atol(texto);
+  long saltar = 0, numero = 12;
+  texto = consolaParametro(argumentos, quantos, "saltar");
+  if (texto != nullptr) saltar = atol(texto);
   texto = consolaParametro(argumentos, quantos, "quantos");
   if (texto != nullptr) numero = atol(texto);
-  if (desde < 0 || desde >= NUMERO_DE_CASAS_DO_ANEL || numero < 1 || numero > AE_MAXIMO_DE_CASAS_NO_COMANDO) {
-    Serial.printf("erro: desde=0..%u quantos=1..%u\n", (unsigned)(NUMERO_DE_CASAS_DO_ANEL - 1),
+  if (saltar < 0 || saltar >= NUMERO_DE_CASAS_DO_ANEL || numero < 1 || numero > AE_MAXIMO_DE_CASAS_NO_COMANDO) {
+    Serial.printf("erro: saltar=0..%u quantos=1..%u\n", (unsigned)(NUMERO_DE_CASAS_DO_ANEL - 1),
                   (unsigned)AE_MAXIMO_DE_CASAS_NO_COMANDO);
     return;
   }
@@ -1227,7 +1227,7 @@ static void aeComandoAnel(char** argumentos, uint8_t quantos) {
   }
 
   int64_t maisRecente = 0;
-  if (!agregacaoEnergiaCopiarAnel((SerieDaEnergia)serie, (uint16_t)desde, (uint16_t)numero, casas, maisRecente)) {
+  if (!agregacaoEnergiaCopiarAnel((SerieDaEnergia)serie, (uint16_t)saltar, (uint16_t)numero, casas, maisRecente)) {
     Serial.println(F("sem anel: a tarefa ainda não está em regime, ou está ocupada"));
     heap_caps_free(casas);
     return;
@@ -1236,7 +1236,7 @@ static void aeComandoAnel(char** argumentos, uint8_t quantos) {
   Serial.println(F("  quarto                     consumo  excedente  cancelado  conhecidos  hora incerta  período incerto"));
   for (long i = 0; i < numero; i++) {
     const CasaDoAnel& c   = casas[i];
-    const int64_t     utc = (maisRecente - desde - i) * MOTOR_QUARTO_S;
+    const int64_t     utc = (maisRecente - saltar - i) * MOTOR_QUARTO_S;
     char              hora[TAMANHO_DA_HORA_ISO];
     if (!relogioFormatarIsoLegal(utc, hora, sizeof(hora))) snprintf(hora, sizeof(hora), "%lld", (long long)utc);
     Serial.printf("  %-25s %6lu Wh  %6lu Wh  %6lu Wh  %6u s    %6u s     %6lu Wh\n", hora,
@@ -1334,8 +1334,12 @@ void agregacaoEnergiaIniciar() {
   LOGS_REGISTAR_TRADUTOR(LOG_LACUNA_REPARTIDA,                  aeTraduzirLacuna);
 
   consolaRegistarComando("anel", aeComandoAnel,
-                         "o anel de quartos da agregacao_energia: serie=total|l1|l2|l3 desde=N quantos=N "
-                         "(N quartos para trás do mais recente)");
+                         "os quartos de hora do anel da agregacao_energia\n"
+                         "anel                    os 12 mais recentes da série total\n"
+                         "  serie=l1              a série: total, l1, l2 ou l3\n"
+                         "  quantos=N             quantos quartos, até 96 (um dia)\n"
+                         "  saltar=N              salta os N mais recentes: saltar=96\n"
+                         "                        quantos=96 é o dia de ontem");
 
   estadoDaTarefa.publicar(aeTrabalho);
 

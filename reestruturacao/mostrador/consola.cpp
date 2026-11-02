@@ -390,13 +390,14 @@ static void consolaComandoReiniciar(char** argumentos, uint8_t quantos) {
 //  O registo de eventos, do mais recente para trás:
 //
 //    logs                         a sessão atual, até ao limite por pedido
+//    logs sessao=1                a sessão anterior
 //    logs quantos=50              as cinquenta mais recentes, de todas as sessões
-//    logs desde=100 quantos=200   da centésima para trás
+//    logs saltar=100 quantos=200  da centésima para trás
 //    logs nivel=aviso             só avisos, falhas e eventos
 //
-//  SEM ARGUMENTOS, SÓ A SESSÃO ATUAL; COM QUALQUER FILTRO, MANDAM OS FILTROS,
-//  e percorrem-se todas as sessões. Zero é a mais recente; o desde e o quantos
-//  contam-se depois de fundir as repetições e de aplicar o nível. Os filtros
+//  SEM ARGUMENTOS, SÓ A SESSÃO ATUAL; COM FILTROS, MANDAM OS FILTROS, e sem o
+//  sessao= percorrem-se todas as sessões. O saltar e o quantos contam-se
+//  depois de fundir as repetições e de aplicar a sessão e o nível. Os filtros
 //  são os da logs (FiltroDeLogs), iguais em todos os canais: aqui só se
 //  traduzem os argumentos.
 //
@@ -419,19 +420,21 @@ static bool consolaMostrarLog(void* /*contexto*/, const MensagemDeLog& mensagem)
 
 static void consolaComandoLogs(char** argumentos, uint8_t quantos) {
   FiltroDeLogs filtro;
-  filtro.soSessaoAtual = true;
-  long desde  = 0;
+  long saltar = 0;
   long numero = MAXIMO_DE_LOGS_POR_PEDIDO;
+  long sessao = (quantos == 0) ? 0 : TODAS_AS_SESSOES;   // sem argumentos, a atual
 
-  const char* texto = consolaParametro(argumentos, quantos, "desde");
-  if (texto != nullptr) {
-    desde                = atol(texto);
-    filtro.soSessaoAtual = false;
-  }
+  const char* texto = consolaParametro(argumentos, quantos, "saltar");
+  if (texto != nullptr) saltar = atol(texto);
   texto = consolaParametro(argumentos, quantos, "quantos");
+  if (texto != nullptr) numero = atol(texto);
+  texto = consolaParametro(argumentos, quantos, "sessao");
   if (texto != nullptr) {
-    numero               = atol(texto);
-    filtro.soSessaoAtual = false;
+    sessao = atol(texto);
+    if (sessao < 0 || sessao > 0xFFFF) {
+      consolaErro("sessao: 0 (a atual) a 65535");
+      return;
+    }
   }
   texto = consolaParametro(argumentos, quantos, "nivel");
   if (texto != nullptr) {
@@ -444,31 +447,60 @@ static void consolaComandoLogs(char** argumentos, uint8_t quantos) {
       consolaErro("nivel: detalhe|nota|aviso|falha|evento");
       return;
     }
-    filtro.soSessaoAtual = false;
   }
-  if (desde < 0 || desde > 0xFFFF) {
-    consolaErro("desde: 0 a 65535");
+  if (saltar < 0 || saltar > 0xFFFF) {
+    consolaErro("saltar: 0 a 65535");
     return;
   }
   if (numero < 1 || numero > MAXIMO_DE_LOGS_POR_PEDIDO) {
     consolaErro("quantos: 1 a " CONSOLA_EM_TEXTO(MAXIMO_DE_LOGS_POR_PEDIDO));
     return;
   }
-  filtro.desde   = (uint16_t)desde;
-  filtro.quantos = (uint16_t)numero;
+  filtro.saltar          = (uint16_t)saltar;
+  filtro.quantos         = (uint16_t)numero;
+  filtro.sessoesParaTras = (int32_t)sessao;
 
   //  Sem isto, um registo vazio e um filtro que não apanha nada ficavam
   //  indistinguíveis de o comando não ter feito nada.
   if (logsPercorrer(filtro, consolaMostrarLog, nullptr) == 0) Serial.println(F("sem entradas"));
 }
 
+//  A AJUDA DE CADA COMANDO: a primeira linha diz o que é; as seguintes, uma
+//  por forma ou por argumento, com a explicação numa segunda coluna. Cada "\n"
+//  é uma linha nova, e a consola recua-a para debaixo da primeira.
 static const ComandoDaConsola CONSOLA_COMANDOS[] = {
-    {"ajuda",      consolaComandoAjuda,      false, "esta lista"},
-    {"estados",    consolaComandoEstados,    false, "os dados de cada tarefa (estados rede, ou estados tarefa=rede); tempo=idade|instante|iso muda os nascimentos; ocultar=1 esconde o que o contador não tem; grupo=texto só os grupos que começam assim"},
-    {"configurar", consolaComandoConfigurar, true,  "altera dados: configurar rede nome=valor ..., ou número=valor"},
-    {"repor",      consolaComandoRepor,      true,  "repõe: repor ambito=rede|configuracao|total"},
-    {"logs",       consolaComandoLogs,       false, "registo de eventos, do mais recente para trás; sem argumentos, a sessão atual (até " CONSOLA_EM_TEXTO(MAXIMO_DE_LOGS_POR_PEDIDO) "); com filtros, todas as sessões: desde=N quantos=N (até " CONSOLA_EM_TEXTO(MAXIMO_DE_LOGS_POR_PEDIDO) ") nivel=detalhe|nota|aviso|falha|evento"},
-    {"reiniciar",  consolaComandoReiniciar,  false, "reinicia o produto: reiniciar autorizado=1"}};
+    {"ajuda", consolaComandoAjuda, false, "esta lista"},
+    {"estados", consolaComandoEstados, false,
+     "os dados das tarefas\n"
+     "estados                 todas as tarefas\n"
+     "estados rede            só uma (ou estados tarefa=rede)\n"
+     "  ocultar=1             sem o que o contador em vigor não tem\n"
+     "  grupo=hoje            só os grupos cujo nome começa assim\n"
+     "  tempo=idade           os nascimentos pela idade (por omissão),\n"
+     "        instante        pelo instante cru, como nos logs,\n"
+     "        iso             ou pela hora legal"},
+    {"configurar", consolaComandoConfigurar, true,
+     "altera dados\n"
+     "configurar rede nomeDaRede=valor ...   pela tarefa e pelo nome\n"
+     "configurar 4009=valor ...              pelo número"},
+    {"repor", consolaComandoRepor, true,
+     "repõe e reinicia\n"
+     "repor ambito=rede           as credenciais da rede\n"
+     "repor ambito=configuracao   toda a configuração gravada\n"
+     "repor ambito=total          formata a flash"},
+    {"logs", consolaComandoLogs, false,
+     "o registo de eventos, do mais recente para trás\n"
+     "logs                    a sessão atual\n"
+     "  sessao=N              uma sessão: 0 é a atual, 1 a anterior, ...\n"
+     "  nivel=aviso           esse nível e os mais graves:\n"
+     "                        detalhe, nota, aviso, falha, evento\n"
+     "  quantos=N             quantas, até " CONSOLA_EM_TEXTO(MAXIMO_DE_LOGS_POR_PEDIDO) " (o máximo)\n"
+     "  saltar=N              salta as N mais recentes; com o quantos,\n"
+     "                        vê-se às páginas: saltar=300 quantos=300\n"
+     "com filtros e sem sessao=, todas as sessões"},
+    {"reiniciar", consolaComandoReiniciar, false,
+     "reinicia o produto\n"
+     "reiniciar autorizado=1"}};
 
 static const uint8_t CONSOLA_NUMERO_DE_COMANDOS =
     sizeof(CONSOLA_COMANDOS) / sizeof(CONSOLA_COMANDOS[0]);
@@ -505,18 +537,31 @@ bool consolaRegistarComando(const char* nome, FuncaoDeComandoDeTarefa funcao, co
   return true;
 }
 
+//  Um comando da ajuda: o nome na primeira coluna, e o texto ao lado. Cada
+//  linha a seguir a um "\n" recua para debaixo da primeira; o comando seguinte
+//  vem depois de uma linha em branco, para cada um se ler de uma vez.
+static void consolaEscreverAjuda(const char* nome, const char* ajuda) {
+  Serial.print(F("  "));
+  consolaEscreverAlinhado(nome, CONSOLA_LARGURA_DO_COMANDO);
+  for (const char* c = ajuda; *c != '\0'; c++) {
+    Serial.write(*c);
+    if (*c != '\n') continue;
+    Serial.print(F("  "));
+    for (uint8_t i = 0; i < CONSOLA_LARGURA_DO_COMANDO; i++) Serial.write(' ');
+  }
+  Serial.println();
+  Serial.println();
+}
+
 static void consolaComandoAjuda(char**, uint8_t) {
   Serial.println(F("comandos:"));
+  Serial.println();
   for (uint8_t i = 0; i < CONSOLA_NUMERO_DE_COMANDOS; i++) {
     if (!consolaComandoExiste(CONSOLA_COMANDOS[i])) continue;
-    Serial.print(F("  "));
-    consolaEscreverAlinhado(CONSOLA_COMANDOS[i].nome, CONSOLA_LARGURA_DO_COMANDO);
-    Serial.println(CONSOLA_COMANDOS[i].ajuda);
+    consolaEscreverAjuda(CONSOLA_COMANDOS[i].nome, CONSOLA_COMANDOS[i].ajuda);
   }
   for (uint8_t i = 0; i < consolaNumeroDeComandosDasTarefas; i++) {
-    Serial.print(F("  "));
-    consolaEscreverAlinhado(consolaComandosDasTarefas[i].nome, CONSOLA_LARGURA_DO_COMANDO);
-    Serial.println(consolaComandosDasTarefas[i].ajuda);
+    consolaEscreverAjuda(consolaComandosDasTarefas[i].nome, consolaComandosDasTarefas[i].ajuda);
   }
   Serial.println(F("Um valor com espaços vai entre aspas: nomeDaRede=\"A Minha Casa\"."));
   Serial.println(F("Em estados, o * a seguir ao número marca os dados guardados em ficheiro."));

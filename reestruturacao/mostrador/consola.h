@@ -20,7 +20,9 @@ void consolaIniciar();
 typedef void (*FuncaoDeComandoDeTarefa)(char** argumentos, uint8_t quantos);
 
 //  No Iniciar() da tarefa, antes de as tarefas correrem. Falso se o nome já
-//  existir ou não houver lugar.
+//  existir ou não houver lugar. A ajuda escreve-se como a dos comandos da
+//  consola: a primeira linha diz o que é, e cada "\n" abre uma linha recuada
+//  para uma forma ou um argumento, com a explicação numa segunda coluna.
 bool consolaRegistarComando(const char* nome, FuncaoDeComandoDeTarefa funcao, const char* ajuda);
 
 //  O valor de um parâmetro nome=valor dos argumentos, ou nullptr.

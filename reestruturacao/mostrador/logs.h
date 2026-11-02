@@ -67,13 +67,20 @@ typedef void (*TradutorDeValorDeLog)(int32_t valor, char* destino, size_t tamanh
 typedef bool (*VisitanteDeLog)(void* contexto, const MensagemDeLog& mensagem);
 
 //  O que se pede ao percorrer, igual em todos os canais: quem recebe o pedido
-//  só traduz os argumentos para aqui. O "desde" e o "quantos" contam-se DEPOIS
-//  do nível: desde=10 com o nível de aviso salta os dez avisos mais recentes.
+//  só traduz os argumentos para aqui. O "saltar" e o "quantos" contam-se
+//  DEPOIS da sessão e do nível: saltar=10 com o nível de aviso salta os dez
+//  avisos mais recentes. É assim que se vê às páginas: saltar=300 quantos=300
+//  é a segunda página.
+//
+//  A SESSÃO conta-se para trás a partir da atual, como as entradas: 0 é a
+//  atual, 1 a anterior. Sem flash, só há a 0.
+static const int32_t TODAS_AS_SESSOES = -1;
+
 struct FiltroDeLogs {
-  uint16_t   desde         = 0;                           // zero é a mais recente
-  uint16_t   quantos       = MAXIMO_DE_LOGS_POR_PEDIDO;
-  NivelDeLog nivelMinimo   = LOG_DETALHE;
-  bool       soSessaoAtual = false;                       // para na primeira de outra sessão
+  uint16_t   saltar          = 0;                           // as mais recentes que não se mostram
+  uint16_t   quantos         = MAXIMO_DE_LOGS_POR_PEDIDO;
+  NivelDeLog nivelMinimo     = LOG_DETALHE;
+  int32_t    sessoesParaTras = TODAS_AS_SESSOES;
 };
 
 //  Cria a fila e a tranca, regista a tabela e os tradutores, e cria a tarefa.

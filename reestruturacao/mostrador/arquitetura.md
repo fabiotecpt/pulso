@@ -403,7 +403,9 @@ OPCOES_LISTA(CaminhoParaABase,
 
 14.1. Comandos: `ajuda`, `estados` (com `tempo=`, 10.1.6, `ocultar=` e `grupo=`, 10.1.2), `configurar`, `repor`, `reiniciar autorizado=1` e `logs`. Uma tarefa pode registar um comando seu, para o que não é dado (`consolaRegistarComando`, no `consola.h`): hoje o `anel` da agregacao_energia e os `ficheiros` do armazenamento. A versão do firmware vê-se em `estados sistema` (ponto 19.5).
 
-14.2. `logs` mostra do mais recente para trás. Sem argumentos, só a sessão atual; com qualquer filtro (`quantos=50`, `desde=100 quantos=200`, `nivel=aviso`) mandam os filtros, e percorrem-se todas as sessões. No máximo `MAXIMO_DE_LOGS_POR_PEDIDO` (300) por pedido. Os filtros são os da logs (`FiltroDeLogs`, ponto 23.6), iguais em todos os canais.
+14.2. `logs` mostra do mais recente para trás. Sem argumentos, só a sessão atual. `sessao=N` escolhe uma sessão, a contar para trás (0 é a atual, 1 a anterior); `nivel=aviso` mostra esse nível e os mais graves; `quantos=N` limita, até `MAXIMO_DE_LOGS_POR_PEDIDO` (300); `saltar=N` salta as N mais recentes, e com o `quantos` vê-se às páginas (`saltar=300 quantos=300`). Com filtros e sem `sessao=`, percorrem-se todas as sessões. Os filtros são os da logs (`FiltroDeLogs`, ponto 23.6), iguais em todos os canais. O `anel` usa o mesmo `saltar`.
+
+14.4. **A ajuda** de cada comando, incluindo os das tarefas: a primeira linha diz o que é; cada `\n` abre uma linha recuada, uma por forma ou por argumento, com a explicação numa segunda coluna; entre comandos, uma linha em branco.
 
 14.3. Os comandos `configurar` e `repor` só existem com `FIRMWARE_EM_DESENVOLVIMENTO`. A escrita de cada dado continua a depender de `SERIE` estar na `.escrita` dele.
 
@@ -613,6 +615,6 @@ OPCOES_LISTA(CaminhoParaABase,
 
 23.5. **A sessão** é o número do arranque contado nos ficheiros: a do último registo gravado, mais um. Sobrevive à falta de energia, ao contrário dos arranques do sistema (19.3). Não se mostra na linha: a mudança de sessão vê-se na coluna da duração, que recomeça perto de zero, e na linha "Arranque".
 
-23.6. **Percorrer** (`logsPercorrer`, com um `FiltroDeLogs`): o anel e depois os ficheiros, do mais recente para trás. O filtro é igual em todos os canais: `desde`, `quantos`, o nível mínimo e só a sessão atual. O `desde` e o `quantos` contam-se depois do nível. Quem recebe o pedido só traduz os argumentos para o filtro.
+23.6. **Percorrer** (`logsPercorrer`, com um `FiltroDeLogs`): o anel e depois os ficheiros, do mais recente para trás. O filtro é igual em todos os canais: a sessão, a contar para trás da atual (`sessoesParaTras`, ou `TODAS_AS_SESSOES`), o nível mínimo, `saltar` e `quantos`. O `saltar` e o `quantos` contam-se depois da sessão e do nível. Quem recebe o pedido só traduz os argumentos para o filtro.
 
 23.7. **O "já salvou"** (`logsJaSalvou`): a fila vazia e o anel todo nos ficheiros; sem flash, sim; com a montagem por decidir, não. Entra na `sistemaReinicioTodosJaSalvaram()`. O sistema marca na RTC, ao reiniciar, se os logs tinham salvo; a linha que o `pedirReinicioComLog` guarda na RTC só se volta a registar no arranque seguinte quando não tinham.
