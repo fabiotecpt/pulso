@@ -29,6 +29,11 @@
 //
 //  O ANEL de quartos (arquitetura.md, ponto 20) é do motor, e só ele lhe
 //  escreve. A memória é de quem cria o motor.
+//
+//  O DIA TÍPICO sai do anel: as 24 horas legais das últimas 168 h, cada uma
+//  com as três contas nos dois ciclos, por período. É o perfil das lacunas,
+//  e o dono do motor tira dele a média e a estimativa. A memória também é de
+//  quem cria o motor.
 // ============================================================================
 
 #pragma once
@@ -40,7 +45,7 @@
 
 //  A marca do motor. Muda sempre que o método muda, para o .wasm embutido no
 //  firmware se poder conferir contra o motor que compilou com ele.
-static const uint16_t VERSAO_DO_MOTOR_DE_ENERGIA = 2;
+static const uint16_t VERSAO_DO_MOTOR_DE_ENERGIA = 3;
 
 // ---------------------------------------------------------------------------
 //  Medidas, em segundos de UTC
@@ -59,12 +64,15 @@ static const int64_t MOTOR_TOLERANCIA_DO_LIMITE_S = 60LL;
 //  que isto é uma lacuna.
 static const int64_t MOTOR_REGISTOS_A_INTERPOLAR = 1;
 
-//  O perfil: os dias que entram, quantos têm de contar numa hora, e quanto
-//  tempo com hora certa faz um dia contar.
-static const uint8_t MOTOR_DIAS_DO_PERFIL           = 7;
-static const uint8_t MOTOR_DIAS_MINIMOS_NO_PERFIL   = 2;
-static const int64_t MOTOR_SEGUNDOS_MINIMOS_NA_HORA = 1800LL;
-static const uint8_t MOTOR_HORAS_DO_DIA             = 24;
+//  O dia típico: os dias que entram, quantos têm de contar numa hora, quanto
+//  tempo com hora certa faz um dia contar, e quantas horas válidas o tornam
+//  útil.
+static const uint8_t  MOTOR_DIAS_DO_DIA_TIPICO          = 7;
+static const uint16_t MOTOR_QUARTOS_DO_DIA_TIPICO       = 7 * 96;
+static const uint8_t  MOTOR_DIAS_MINIMOS_NA_HORA        = 2;
+static const int64_t  MOTOR_SEGUNDOS_MINIMOS_NA_HORA    = 1800LL;
+static const uint8_t  MOTOR_HORAS_DO_DIA                = 24;
+static const uint8_t  MOTOR_HORAS_MINIMAS_DO_DIA_TIPICO = 12;
 
 //  Uma lacuna longa reparte-se por milhares de quartos: de tantos em tantos,
 //  cede-se o processador.
@@ -90,6 +98,36 @@ struct CasaDoAnel {
 };
 
 static_assert(sizeof(CasaDoAnel) == 32, "uma casa do anel tem de ter 32 B");
+
+// ---------------------------------------------------------------------------
+//  O dia típico
+// ---------------------------------------------------------------------------
+//  Cada quarto do anel entra na hora legal dele, classificado pelo período
+//  verdadeiro desse dia: a mistura de períodos de uma hora fica a da semana.
+//  Só conta a energia com a hora certa. No fim, cada hora válida passa a uma
+//  hora inteira, em mWh, e as inválidas interpolam-se, balde a balde, entre
+//  as válidas mais próximas, com a volta pela meia-noite.
+static const uint8_t MOTOR_CICLO_DIARIO  = 0;
+static const uint8_t MOTOR_CICLO_SEMANAL = 1;
+
+struct HoraDoDiaTipico {
+  //  Pelo índice do período (o número da PeriodoHorario menos um), e o que
+  //  entrou sem período. Em mWh de uma hora inteira.
+  int64_t porCiclo[2][NUMERO_DE_CONTAS_DA_ENERGIA][PERIODOS_POR_CICLO];
+  int64_t porClassificar[NUMERO_DE_CONTAS_DA_ENERGIA];
+  int64_t energiaPeriodoIncerto;
+  int64_t segundos;                      // com a hora certa, na janela
+  uint8_t dias;                          // com pelo menos 30 min conhecidos
+  bool    valida;
+};
+
+struct DiaTipico {
+  HoraDoDiaTipico horas[MOTOR_HORAS_DO_DIA];
+  int64_t         ateQuarto;             // a janela acaba no início deste quarto; 0 = nunca feito
+  int64_t         segundos;              // com a hora certa, na janela
+  uint8_t         horasValidas;
+  bool            util;                  // com horas válidas que cheguem
+};
 
 // ---------------------------------------------------------------------------
 //  O que entra e sai do motor
@@ -214,8 +252,9 @@ struct MotorDeEnergia {
   ParametrosDoMotor parametros;
   LigacoesDoMotor   ligacoes;
 
-  CasaDoAnel* anel;                      // nulo = sem anel: sem média e sem perfil
+  CasaDoAnel* anel;                      // nulo = sem anel: sem dia típico
   int64_t     quartoLimpo;               // o mais recente já limpo; -1 = nenhum
+  DiaTipico*  diaTipico;                 // nulo = sem dia típico: sem média e sem perfil
 
   PosteDoMotor ultimoPoste;
 
@@ -226,12 +265,7 @@ struct MotorDeEnergia {
   int64_t medidoExportado;
   int64_t medidoSegundos;
 
-  //  O perfil: a energia média de cada hora legal, por conta, em µWh por
-  //  segundo, dos sete dias completos antes do dia em que a lacuna começa.
-  int64_t perfilTaxa[MOTOR_HORAS_DO_DIA][NUMERO_DE_CONTAS_DA_ENERGIA];
-  bool    perfilValido[MOTOR_HORAS_DO_DIA];
-  bool    perfilCalculado;               // para a lacuna em curso
-  int64_t perfilDaLacunaUtc;             // o UTC de onde partiu o último perfil; 0 = nenhum
+  int64_t ultimaLacunaPeloPerfilUtc;     // o início dela; 0 = nenhuma
 
   bool    lacunaAberta;
   int64_t lacunaDesdeUtc;                // o poste antes da lacuna aberta
@@ -247,8 +281,8 @@ struct MotorDeEnergia {
   ContadoresDoMotor contadores;
 };
 
-//  Tudo a zero, com o anel limpo.
-void motorIniciar(MotorDeEnergia& m, uint8_t serie, CasaDoAnel* anel,
+//  Tudo a zero, com o anel e o dia típico limpos.
+void motorIniciar(MotorDeEnergia& m, uint8_t serie, CasaDoAnel* anel, DiaTipico* diaTipico,
                   const ParametrosDoMotor& parametros, const LigacoesDoMotor& ligacoes);
 
 //  O anel em dia até este quarto: as casas que ficaram para trás limpam-se.
@@ -302,7 +336,16 @@ int64_t motorDividirArredondado(int64_t numerador, int64_t denominador);
 //  quociente que não caiba em 64 bits sai no limite.
 int64_t motorMultiplicarDividir(int64_t a, int64_t b, int64_t c);
 
-//  A taxa do perfil de uma hora em W médios. Zero numa hora inválida.
+// --- o dia típico -----------------------------------------------------------
+
+//  O dia típico das 168 h que acabam no início deste quarto, refeito do anel.
+//  Cede o processador de tantos em tantos quartos.
+void motorRefazerDiaTipico(MotorDeEnergia& m, int64_t ateQuarto);
+
+//  Uma conta de uma hora do dia típico, sem olhar ao período, em mWh.
+int64_t motorSimplesDaHora(const HoraDoDiaTipico& hora, uint8_t conta);
+
+//  A potência média de uma hora do dia típico, em W. Zero sem dia típico.
 uint32_t motorPerfilEmWatts(const MotorDeEnergia& m, uint8_t hora, uint8_t conta);
 
 // --- datas legais -----------------------------------------------------------

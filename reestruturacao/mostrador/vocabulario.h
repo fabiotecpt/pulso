@@ -163,8 +163,8 @@ static const uint16_t NUMERO_DA_RAZAO_DO_RESET = BLOCO_DO_SISTEMA + 3;         /
 enum AmbitoDaEnergia : uint8_t {
   AMBITO_HOJE        = 0,
   AMBITO_FATURA      = 1,   // o mês da fatura em curso
-  AMBITO_MEDIA       = 2,   // a média por dia dos sete dias completos antes de hoje
-  AMBITO_ESTIMATIVA  = 3    // a fatura até agora, mais a média pelo tempo que falta
+  AMBITO_MEDIA       = 2,   // um dia do dia típico: as últimas 168 h
+  AMBITO_ESTIMATIVA  = 3    // a fatura até agora, mais o dia típico pelo tempo que falta
 };
 static const uint8_t NUMERO_DE_AMBITOS_DA_ENERGIA = 4;
 
@@ -190,9 +190,9 @@ static const uint8_t CASA_DO_FORA_DE_VAZIO   = 9;    // dentro de cada ciclo
 static const uint8_t PERIODOS_POR_CICLO      = 9;    // de 1 a 9
 
 enum IndicadorDaEnergia : uint8_t {
-  INDICADOR_ENERGIA_CONHECIDA = 80,   // o tempo do âmbito com energia conhecida, em décimas de %
-  INDICADOR_PERIODO_CERTO     = 81,   // a energia com o período certo, em décimas de %
-  INDICADOR_TEMPO_CONHECIDO   = 82    // o tempo com energia conhecida, em ms
+  INDICADOR_TEMPO_CONHECIDO    = 80,  // o tempo do âmbito com energia conhecida, em décimas de %
+  INDICADOR_PERIODO_CERTO      = 81,  // a energia com o período certo, em décimas de %
+  INDICADOR_TEMPO_CONHECIDO_MS = 82   // o mesmo tempo, em ms
 };
 
 static const uint16_t INICIO_DAS_GRANDEZAS_DA_ENERGIA = BLOCO_DA_AGREGACAO_ENERGIA + 200;

@@ -9,7 +9,8 @@
 //
 //  TRÊS BLOCOS (vocabulario.h)
 //    11000 a 11199   os dados da tarefa: parâmetros, situação, motor, anel,
-//                    reconstrução, ficheiro, perfil e os quatro comuns
+//                    reconstrução, ficheiro, dia típico, perfil e os quatro
+//                    comuns
 //    11200 a 13999   as grandezas, pela fórmula numeroDaEnergia: âmbito ×
 //                    série × conta × casa, cada uma com folga
 //
@@ -125,12 +126,6 @@ DADO(int64_t, quartoEmVigorEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 14, 1, SEM_VALOR,
      .rotulo = "Quarto em vigor", .leitura = CANAIS_DE_CONSULTA, .grupo = "situacao",
      .tempo = TEMPO_ISO_DE_UTC)
 
-//  A média refaz-se quando o dia muda ou entra energia num dia anterior a
-//  hoje.
-DADO(int64_t, mediaRefeitaEmMs, BLOCO_DA_AGREGACAO_ENERGIA + 15, 1, SEM_VALOR,
-     .rotulo = "Média refeita", .leitura = CANAIS_DE_CONSULTA, .grupo = "situacao",
-     .tempo = TEMPO_ISO)
-
 // ============================================================================
 //  O motor da série total
 // ============================================================================
@@ -215,7 +210,7 @@ DADO(int64_t, reconstrucaoConcluidaEmMs, BLOCO_DA_AGREGACAO_ENERGIA + 62, 1, SEM
      .tempo = TEMPO_ISO)
 
 //  De onde se começou a ler: sete dias antes do primeiro poste, para haver
-//  perfil.
+//  dia típico.
 DADO(int64_t, reconstrucaoDesdeEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 63, 1, SEM_VALOR,
      .rotulo = "Reconstrução desde", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao",
      .tempo = TEMPO_ISO_DE_UTC)
@@ -240,11 +235,42 @@ DADO(int64_t, ultimoRegistoEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 72, 1, SEM_VALOR,
      .tempo = TEMPO_ISO_DE_UTC)
 
 // ============================================================================
-//  O perfil da última lacuna, por série
+//  O dia típico da série total
 // ============================================================================
-//  A potência média de cada hora legal (0 a 23), em W, por conta, com que se
-//  repartiu a última lacuna, e as horas que valiam. Sem valor antes da
-//  primeira lacuna.
+//  As 24 horas legais das últimas 168 h, tiradas do anel. Refaz-se a cada
+//  quarto que fecha, menos com uma lacuna aberta, e quando uma lacuna abre
+//  (com as 168 h antes dela). As durações são das passagens em regime: as da
+//  reconstrução não contam, para não esconderem o custo de todos os dias.
+
+DADO(int64_t, diaTipicoRefeitoEmMs, BLOCO_DA_AGREGACAO_ENERGIA + 80, 1, SEM_VALOR,
+     .rotulo = "Dia típico refeito", .leitura = CANAIS_DE_CONSULTA, .grupo = "dia_tipico",
+     .tempo = TEMPO_ISO)
+
+//  O fim da janela: o dia típico vai até ao início deste quarto.
+DADO(int64_t, diaTipicoAteAoQuartoEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 81, 1, SEM_VALOR,
+     .rotulo = "Dia típico até ao quarto", .leitura = CANAIS_DE_CONSULTA, .grupo = "dia_tipico",
+     .tempo = TEMPO_ISO_DE_UTC)
+
+//  Uma hora vale com pelo menos 30 min conhecidos em pelo menos 2 dias; com
+//  menos de 12 horas válidas, não há média nem estimativa.
+DADO(uint8_t, horasValidasDoDiaTipico, BLOCO_DA_AGREGACAO_ENERGIA + 82, 1, SEM_VALOR,
+     .rotulo = "Horas válidas", .leitura = CANAIS_DE_CONSULTA, .grupo = "dia_tipico")
+
+DADO(uint32_t, duracaoDoDiaTipico, BLOCO_DA_AGREGACAO_ENERGIA + 83, 1, SEM_VALOR,
+     .rotulo = "Duração da última passagem", .unidade = "µs", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "dia_tipico")
+
+DADO(uint32_t, duracaoMaximaDoDiaTipico, BLOCO_DA_AGREGACAO_ENERGIA + 84, 1, SEM_VALOR,
+     .rotulo = "Duração máxima", .unidade = "µs", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "dia_tipico")
+
+// ============================================================================
+//  O perfil, por série
+// ============================================================================
+//  A potência média de cada hora legal (0 a 23) do dia típico, em W, por
+//  conta, já com as horas inválidas interpoladas: é com ela que se repartem as
+//  lacunas. As horas válidas são as medidas. Sem valor antes do primeiro dia
+//  típico.
 
 #ifndef AE_PERFIL
 #define AE_PERFIL(S_NOME, S_I, S_R, G)                                                            \
@@ -260,8 +286,8 @@ DADO(int64_t, ultimoRegistoEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 72, 1, SEM_VALOR,
   DADO(bool, perfilHorasValidas##S_NOME, BLOCO_DA_AGREGACAO_ENERGIA + 103 + (S_I) * 10, 24,       \
        SEM_VALOR, .rotulo = "Perfil, horas válidas" S_R, .leitura = CANAIS_DE_CONSULTA,           \
        .grupo = G)                                                                                \
-  DADO(int64_t, perfilDaLacuna##S_NOME##EmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 104 + (S_I) * 10, 1,  \
-       SEM_VALOR, .rotulo = "Perfil: início da lacuna" S_R, .leitura = CANAIS_DE_CONSULTA,        \
+  DADO(int64_t, ultimaLacunaPeloPerfil##S_NOME##EmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 104 + (S_I) * 10, \
+       1, SEM_VALOR, .rotulo = "Última lacuna pelo perfil" S_R, .leitura = CANAIS_DE_CONSULTA,    \
        .grupo = G, .tempo = TEMPO_ISO_DE_UTC)
 #endif
 
@@ -277,14 +303,16 @@ AE_PERFIL(L3, SERIE_L3, " (L3)", "perfil_l3")
 //    simples       a conta toda, com a energia por classificar
 //    em cada ciclo vazio, ponta, cheia e fora de vazio (a cheia mais a ponta)
 //  e os indicadores:
-//    energia conhecida   o tempo do âmbito com energia conhecida
+//    tempo conhecido     o tempo do âmbito com energia conhecida, em % e em ms
 //    período certo       a energia que não veio de uma lacuna a cavalo de dois
 //                        períodos ou dois dias
-//    tempo conhecido     o tempo com energia conhecida, em ms
 //
-//  Na média, as grandezas são por dia; na estimativa, até ao fim da fatura.
-//  Os indicadores da estimativa são os mais fracos da fatura e da média, e o
-//  tempo conhecido dela fica sem valor: não é um tempo medido.
+//  Na média, as grandezas são um dia do dia típico (as últimas 168 h); na
+//  estimativa, até ao fim da fatura. Sem horas válidas que cheguem no dia
+//  típico, a média e a estimativa ficam sem valor, e a média mostra só o tempo
+//  conhecido, para se ver porquê. Os indicadores da estimativa são os mais
+//  fracos da fatura e da média, e o tempo conhecido dela em ms fica sem valor:
+//  não é um tempo medido.
 
 #ifndef AE_GRANDEZA
 #define AE_GRANDEZA(NOME, A_I, S_I, C_I, CASA, R, G)                                             \
@@ -300,17 +328,17 @@ AE_PERFIL(L3, SERIE_L3, " (L3)", "perfil_l3")
 #define AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R)                           AE_GRANDEZA(A_NOME##Simples##C_NOME##S_NOME, A_I, S_I, C_I, CASA_DO_SIMPLES,                                  A_R " Simples " C_R S_R, G)                                                           AE_CICLO(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R, Diario,                                  CASAS_DO_CICLO_DIARIO, "Diário")                                                         AE_CICLO(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R, Semanal,                                 CASAS_DO_CICLO_SEMANAL, "Semanal")
 
 #define AE_INDICADORES(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G)                                     \
-  DADO(uint16_t, A_NOME##EnergiaConhecida##S_NOME,                                                \
-       numeroDoIndicadorDaEnergia(A_I, S_I, INDICADOR_ENERGIA_CONHECIDA), 1, SEM_VALOR,           \
-       .rotulo = A_R ": energia conhecida" S_R, .unidade = "%", .decimais = 1,                    \
+  DADO(uint16_t, A_NOME##TempoConhecido##S_NOME,                                                  \
+       numeroDoIndicadorDaEnergia(A_I, S_I, INDICADOR_TEMPO_CONHECIDO), 1, SEM_VALOR,             \
+       .rotulo = A_R ": tempo conhecido" S_R, .unidade = "%", .decimais = 1,                      \
        .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G)                                          \
   DADO(uint16_t, A_NOME##PeriodoCerto##S_NOME,                                                    \
        numeroDoIndicadorDaEnergia(A_I, S_I, INDICADOR_PERIODO_CERTO), 1, SEM_VALOR,               \
        .rotulo = A_R ": período certo" S_R, .unidade = "%", .decimais = 1,                        \
        .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G)                                          \
   DADO(int64_t, A_NOME##TempoConhecido##S_NOME##Ms,                                               \
-       numeroDoIndicadorDaEnergia(A_I, S_I, INDICADOR_TEMPO_CONHECIDO), 1, SEM_VALOR,             \
-       .rotulo = A_R ": tempo com energia conhecida" S_R, .leitura = CANAIS_DE_CONSULTA,          \
+       numeroDoIndicadorDaEnergia(A_I, S_I, INDICADOR_TEMPO_CONHECIDO_MS), 1, SEM_VALOR,          \
+       .rotulo = A_R ": tempo conhecido" S_R, .leitura = CANAIS_DE_CONSULTA,                      \
        .grupo = G, .tempo = TEMPO_DURACAO)
 
 #define AE_SERIE(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G)                                           \

@@ -292,66 +292,174 @@ static void motorSomarMedido(MotorDeEnergia& m, int64_t quarto, int64_t importad
 }
 
 // ---------------------------------------------------------------------------
-//  O perfil
+//  O dia típico
 // ---------------------------------------------------------------------------
-//  Calcula-se quando a lacuna abre e serve-a inteira. Só conta a energia com
-//  a hora certa, e uma hora só vale com pelo menos 30 min conhecidos em pelo
-//  menos 2 dos 7 dias.
+//  Refaz-se do zero, sem contas de somar e tirar: são 672 quartos, e assim o
+//  que uma lacuna repartiu para trás entra sem mais nada.
 
-static void motorCalcularPerfil(MotorDeEnergia& m, int64_t inicioDaLacunaUtc) {
-  m.perfilCalculado   = true;
-  m.perfilDaLacunaUtc = inicioDaLacunaUtc;
-  memset(m.perfilTaxa, 0, sizeof(m.perfilTaxa));
-  memset(m.perfilValido, 0, sizeof(m.perfilValido));
+//  O índice de um período no balde, ou -1 se não couber num ciclo.
+static int8_t motorIndiceDoPeriodo(int8_t periodo) {
+  return (periodo >= 1 && periodo <= (int8_t)PERIODOS_POR_CICLO) ? (int8_t)(periodo - 1) : (int8_t)-1;
+}
 
-  const int32_t diaDaLacuna = motorDataLegal(m.ligacoes, inicioDaLacunaUtc);
-  if (diaDaLacuna == 0 || m.anel == nullptr) return;
+int64_t motorSimplesDaHora(const HoraDoDiaTipico& hora, uint8_t conta) {
+  if (conta >= NUMERO_DE_CONTAS_DA_ENERGIA) return 0;
+  int64_t soma = hora.porClassificar[conta];
+  for (uint8_t p = 0; p < PERIODOS_POR_CICLO; p++) soma += hora.porCiclo[MOTOR_CICLO_DIARIO][conta][p];
+  return soma;
+}
 
-  int64_t soma[MOTOR_HORAS_DO_DIA][NUMERO_DE_CONTAS_DA_ENERGIA] = {};
-  int64_t segundos[MOTOR_HORAS_DO_DIA]                          = {};
-  uint8_t dias[MOTOR_HORAS_DO_DIA]                              = {};
-
-  int64_t fimDoDia = motorMeiaNoite(m.ligacoes, diaDaLacuna, inicioDaLacunaUtc);
-  for (uint8_t d = 1; d <= MOTOR_DIAS_DO_PERFIL; d++) {
-    const int64_t inicioDoDia =
-        motorMeiaNoite(m.ligacoes, motorDataMenosDias(diaDaLacuna, d), inicioDaLacunaUtc);
-    if (inicioDoDia == 0 || fimDoDia == 0) break;
-
-    int64_t doDia[MOTOR_HORAS_DO_DIA] = {};
-    for (int64_t q = inicioDoDia / MOTOR_QUARTO_S; q < fimDoDia / MOTOR_QUARTO_S; q++) {
-      const CasaDoAnel* casa = motorCasa(m, q);
-      if (casa == nullptr) continue;
-      const int64_t certos = (int64_t)casa->segundosConhecidos - (int64_t)casa->segundosHoraIncerta;
-      if (certos <= 0) continue;
-
-      HoraLegalDoMotor h;
-      if (!motorHoraLegal(m.ligacoes, q * MOTOR_QUARTO_S, h) || h.hora >= MOTOR_HORAS_DO_DIA) continue;
-      for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) {
-        soma[h.hora][c] += (int64_t)casa->energia[c] - (int64_t)casa->energiaHoraIncerta[c];
-      }
-      segundos[h.hora] += certos;
-      doDia[h.hora]    += certos;
-    }
-    for (uint8_t h = 0; h < MOTOR_HORAS_DO_DIA; h++) {
-      if (doDia[h] >= MOTOR_SEGUNDOS_MINIMOS_NA_HORA) dias[h]++;
-    }
-    fimDoDia = inicioDoDia;
-  }
-
-  for (uint8_t h = 0; h < MOTOR_HORAS_DO_DIA; h++) {
-    if (dias[h] < MOTOR_DIAS_MINIMOS_NO_PERFIL || segundos[h] <= 0) continue;
-    m.perfilValido[h] = true;
-    for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) {
-      const int64_t taxa = (soma[h][c] * 1000000LL) / segundos[h];   // µWh por segundo
-      m.perfilTaxa[h][c] = (taxa < 0) ? 0 : taxa;
-    }
+//  Uma vez de uma hora (as casas seguidas da mesma hora do mesmo dia) conta
+//  como um dia dela se tiver o tempo mínimo.
+static void motorFecharVez(DiaTipico& dt, uint8_t hora, int64_t segundos) {
+  if (hora < MOTOR_HORAS_DO_DIA && segundos >= MOTOR_SEGUNDOS_MINIMOS_NA_HORA && dt.horas[hora].dias < 255) {
+    dt.horas[hora].dias++;
   }
 }
 
+//  Uma hora somada passa a uma hora inteira, em mWh.
+static void motorNormalizarHora(HoraDoDiaTipico& h) {
+  const int64_t s = h.segundos;
+  for (uint8_t k = 0; k < 2; k++) {
+    for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) {
+      for (uint8_t p = 0; p < PERIODOS_POR_CICLO; p++) {
+        h.porCiclo[k][c][p] = motorMultiplicarDividir(h.porCiclo[k][c][p], MOTOR_HORA_S * 1000LL, s);
+      }
+    }
+  }
+  for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) {
+    h.porClassificar[c] = motorMultiplicarDividir(h.porClassificar[c], MOTOR_HORA_S * 1000LL, s);
+  }
+  h.energiaPeriodoIncerto = motorMultiplicarDividir(h.energiaPeriodoIncerto, MOTOR_HORA_S * 1000LL, s);
+}
+
+//  Uma hora inválida entre duas válidas, pela distância a cada uma.
+static int64_t motorEntre(int64_t antes, int64_t depois, int64_t distanciaAntes, int64_t distanciaDepois) {
+  return motorDividirArredondado(antes * distanciaDepois + depois * distanciaAntes, distanciaAntes + distanciaDepois);
+}
+
+static void motorInterpolarHora(HoraDoDiaTipico& h, const HoraDoDiaTipico& a, const HoraDoDiaTipico& d,
+                                int64_t da, int64_t dd) {
+  for (uint8_t k = 0; k < 2; k++) {
+    for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) {
+      for (uint8_t p = 0; p < PERIODOS_POR_CICLO; p++) {
+        h.porCiclo[k][c][p] = motorEntre(a.porCiclo[k][c][p], d.porCiclo[k][c][p], da, dd);
+      }
+    }
+  }
+  for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) {
+    h.porClassificar[c] = motorEntre(a.porClassificar[c], d.porClassificar[c], da, dd);
+  }
+  h.energiaPeriodoIncerto = motorEntre(a.energiaPeriodoIncerto, d.energiaPeriodoIncerto, da, dd);
+}
+
+void motorRefazerDiaTipico(MotorDeEnergia& m, int64_t ateQuarto) {
+  DiaTipico* dt = m.diaTipico;
+  if (dt == nullptr || ateQuarto <= 0) return;
+  memset(dt, 0, sizeof(DiaTipico));
+  dt->ateQuarto = ateQuarto;
+  if (m.anel == nullptr) return;
+
+  // --- a soma, quarto a quarto ---
+  int32_t  dataDaVez     = 0;
+  uint8_t  horaDaVez     = MOTOR_HORAS_DO_DIA;
+  int64_t  segundosDaVez = 0;
+  uint16_t passos        = 0;
+  for (int64_t q = ateQuarto - (int64_t)MOTOR_QUARTOS_DO_DIA_TIPICO; q < ateQuarto; q++) {
+    if (++passos >= MOTOR_QUARTOS_ENTRE_PAUSAS) {
+      passos = 0;
+      motorCeder(m);
+    }
+    const CasaDoAnel* casa = motorCasa(m, q);
+    if (casa == nullptr) continue;
+    const int64_t certos = (int64_t)casa->segundosConhecidos - (int64_t)casa->segundosHoraIncerta;
+    if (certos <= 0) continue;
+
+    const int64_t    inicio = q * MOTOR_QUARTO_S;
+    HoraLegalDoMotor h;
+    if (!motorHoraLegal(m.ligacoes, inicio, h) || h.hora >= MOTOR_HORAS_DO_DIA) continue;
+    const int32_t data = motorData(h.ano, h.mes, h.dia);
+    if (data != dataDaVez || h.hora != horaDaVez) {
+      motorFecharVez(*dt, horaDaVez, segundosDaVez);
+      dataDaVez     = data;
+      horaDaVez     = h.hora;
+      segundosDaVez = 0;
+    }
+    segundosDaVez += certos;
+
+    int8_t     diario = -1, semanal = -1;
+    const bool classificado = m.ligacoes.classificar != nullptr &&
+                              m.ligacoes.classificar(m.ligacoes.contexto, inicio, diario, semanal);
+    const int8_t iDiario  = classificado ? motorIndiceDoPeriodo(diario) : (int8_t)-1;
+    const int8_t iSemanal = classificado ? motorIndiceDoPeriodo(semanal) : (int8_t)-1;
+
+    HoraDoDiaTipico& hora  = dt->horas[h.hora];
+    int64_t          total = 0;
+    for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) {
+      int64_t e = (int64_t)casa->energia[c] - (int64_t)casa->energiaHoraIncerta[c];
+      if (e < 0) e = 0;
+      total += e;
+      if (iDiario < 0 || iSemanal < 0) {
+        hora.porClassificar[c] += e;
+      } else {
+        hora.porCiclo[MOTOR_CICLO_DIARIO][c][iDiario]   += e;
+        hora.porCiclo[MOTOR_CICLO_SEMANAL][c][iSemanal] += e;
+      }
+    }
+    //  O período incerto da casa é das três contas; não passa do que conta.
+    hora.energiaPeriodoIncerto += ((int64_t)casa->energiaPeriodoIncerto < total) ? (int64_t)casa->energiaPeriodoIncerto
+                                                                                 : total;
+    hora.segundos += certos;
+    dt->segundos  += certos;
+  }
+  motorFecharVez(*dt, horaDaVez, segundosDaVez);
+
+  // --- as horas válidas, numa hora inteira ---
+  for (uint8_t h = 0; h < MOTOR_HORAS_DO_DIA; h++) {
+    HoraDoDiaTipico& hora = dt->horas[h];
+    hora.valida = (hora.dias >= MOTOR_DIAS_MINIMOS_NA_HORA && hora.segundos > 0);
+    if (!hora.valida) continue;
+    motorNormalizarHora(hora);
+    dt->horasValidas++;
+  }
+  dt->util = (dt->horasValidas >= MOTOR_HORAS_MINIMAS_DO_DIA_TIPICO);
+
+  // --- as inválidas, entre as válidas mais próximas ---
+  //  Sem nenhuma válida, ficam a zero: a soma delas não é uma hora inteira.
+  for (uint8_t h = 0; h < MOTOR_HORAS_DO_DIA; h++) {
+    HoraDoDiaTipico& hora = dt->horas[h];
+    if (hora.valida) continue;
+    if (dt->horasValidas == 0) {
+      memset(hora.porCiclo, 0, sizeof(hora.porCiclo));
+      memset(hora.porClassificar, 0, sizeof(hora.porClassificar));
+      hora.energiaPeriodoIncerto = 0;
+      continue;
+    }
+    uint8_t da = 1, dd = 1;
+    while (!dt->horas[(h + MOTOR_HORAS_DO_DIA - da) % MOTOR_HORAS_DO_DIA].valida) da++;
+    while (!dt->horas[(h + dd) % MOTOR_HORAS_DO_DIA].valida) dd++;
+    motorInterpolarHora(hora, dt->horas[(h + MOTOR_HORAS_DO_DIA - da) % MOTOR_HORAS_DO_DIA],
+                        dt->horas[(h + dd) % MOTOR_HORAS_DO_DIA], da, dd);
+  }
+}
+
+//  O dia típico até este quarto, se ainda não for esse.
+static void motorDiaTipicoAte(MotorDeEnergia& m, int64_t ateQuarto) {
+  if (m.diaTipico == nullptr || m.diaTipico->ateQuarto == ateQuarto) return;
+  motorRefazerDiaTipico(m, ateQuarto);
+}
+
+//  O dia típico serve uma lacuna quando o método é o perfil e há horas
+//  válidas que cheguem.
+static bool motorDiaTipicoServe(const MotorDeEnergia& m) {
+  return m.parametros.lacunasPeloPerfil && m.diaTipico != nullptr && m.diaTipico->util;
+}
+
 uint32_t motorPerfilEmWatts(const MotorDeEnergia& m, uint8_t hora, uint8_t conta) {
-  if (hora >= MOTOR_HORAS_DO_DIA || conta >= NUMERO_DE_CONTAS_DA_ENERGIA || !m.perfilValido[hora]) return 0;
-  //  µWh/s × 3600 s/h ÷ 1 000 000 = W.
-  return (uint32_t)motorDividirArredondado(m.perfilTaxa[hora][conta] * 36LL, 10000LL);
+  if (m.diaTipico == nullptr || hora >= MOTOR_HORAS_DO_DIA || conta >= NUMERO_DE_CONTAS_DA_ENERGIA) return 0;
+  //  mWh numa hora inteira ÷ 1000 = W médios.
+  const int64_t w = motorDividirArredondado(motorSimplesDaHora(m.diaTipico->horas[hora], conta), 1000LL);
+  return (w < 0) ? 0 : (uint32_t)w;
 }
 
 // ---------------------------------------------------------------------------
@@ -421,7 +529,8 @@ static void motorRepartirLacuna(MotorDeEnergia& m, int64_t desde, int64_t ate, i
   const int64_t tempoTotal  = ate - desde;
 
   // --- primeira passagem: os pesos do perfil e as marcas ---
-  bool    porPerfil      = m.parametros.lacunasPeloPerfil && m.perfilCalculado;
+  //  O peso de um quarto é a conta da hora dele no dia típico, vezes o tempo.
+  bool    porPerfil      = motorDiaTipicoServe(m);
   int64_t pesoTotal[NUMERO_DE_CONTAS_DA_ENERGIA] = {0, 0, 0};
   bool    periodoIncerto  = false;
   int32_t primeiraData    = 0;
@@ -447,10 +556,12 @@ static void motorRepartirLacuna(MotorDeEnergia& m, int64_t desde, int64_t ate, i
     }
 
     if (porPerfil) {
-      if (!temHora || h.hora >= MOTOR_HORAS_DO_DIA || !m.perfilValido[h.hora]) {
+      if (!temHora || h.hora >= MOTOR_HORAS_DO_DIA) {
         porPerfil = false;
       } else {
-        for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) pesoTotal[c] += m.perfilTaxa[h.hora][c] * tempo;
+        for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) {
+          pesoTotal[c] += motorSimplesDaHora(m.diaTipico->horas[h.hora], c) * tempo;
+        }
       }
     }
     if (++passos >= MOTOR_QUARTOS_ENTRE_PAUSAS) {
@@ -459,8 +570,12 @@ static void motorRepartirLacuna(MotorDeEnergia& m, int64_t desde, int64_t ate, i
     }
   }
 
-  if (porPerfil) m.contadores.lacunasPeloPerfil++;
-  else           m.contadores.lacunasAPotenciaConstante++;
+  if (porPerfil) {
+    m.contadores.lacunasPeloPerfil++;
+    m.ultimaLacunaPeloPerfilUtc = desde;
+  } else {
+    m.contadores.lacunasAPotenciaConstante++;
+  }
 
   // --- as três contas da lacuna ---
   //  O cancelado é a parte do A+ e do A− que o perfil diz que se anulou: a
@@ -516,7 +631,7 @@ static void motorRepartirLacuna(MotorDeEnergia& m, int64_t desde, int64_t ate, i
       int64_t peso  = tempo;
       int64_t total = tempoTotal;
       if (!peloTempo[c]) {
-        peso  = (temHora && h.hora < MOTOR_HORAS_DO_DIA) ? m.perfilTaxa[h.hora][c] * tempo : 0;
+        peso  = (temHora && h.hora < MOTOR_HORAS_DO_DIA) ? motorSimplesDaHora(m.diaTipico->horas[h.hora], c) * tempo : 0;
         total = pesoTotal[c];
       }
       acumulado[c] += peso;
@@ -571,10 +686,11 @@ void motorRegistoEmFalta(MotorDeEnergia& m, int64_t utc) {
   m.contadores.registosEmFalta++;
   if (m.lacunaAberta || utc <= m.ultimoPoste.utc) return;
 
-  //  A lacuna abre aqui, e o perfil é o do dia em que ela começa.
+  //  A lacuna abre aqui, e o dia típico fica o das 168 h antes dela até ela
+  //  fechar.
   m.lacunaAberta   = true;
   m.lacunaDesdeUtc = m.ultimoPoste.utc;
-  if (m.parametros.lacunasPeloPerfil) motorCalcularPerfil(m, m.ultimoPoste.utc);
+  motorDiaTipicoAte(m, m.ultimoPoste.utc / MOTOR_QUARTO_S);
 }
 
 void motorReceberPoste(MotorDeEnergia& m, int64_t utc, int64_t importada, int64_t exportada,
@@ -628,7 +744,9 @@ void motorReceberPoste(MotorDeEnergia& m, int64_t utc, int64_t importada, int64_
       if (emFalta > 0) m.contadores.interpolacoes++;
       motorRepartirMedido(m, anterior.utc, utc, importado, exportado);
     } else {
-      if (!m.perfilCalculado && m.parametros.lacunasPeloPerfil) motorCalcularPerfil(m, anterior.utc);
+      //  Uma lacuna que não abriu por registos em falta (os postes afastados
+      //  de um arranque) tem aqui o dia típico de antes dela.
+      if (!m.lacunaAberta) motorDiaTipicoAte(m, anterior.utc / MOTOR_QUARTO_S);
       motorRepartirLacuna(m, anterior.utc, utc, importado, exportado);
     }
 
@@ -636,9 +754,8 @@ void motorReceberPoste(MotorDeEnergia& m, int64_t utc, int64_t importada, int64_
     if (m.medidoQuarto >= 0 && (m.medidoQuarto + 1) * MOTOR_QUARTO_S <= utc) motorFecharMedido(m);
   }
 
-  anterior          = novo;
-  m.lacunaAberta    = false;
-  m.perfilCalculado = false;
+  anterior       = novo;
+  m.lacunaAberta = false;
 }
 
 // ---------------------------------------------------------------------------
@@ -842,14 +959,16 @@ bool motorProvisorio(const MotorDeEnergia& m, ProvisorioDoQuarto& destino) {
 //  Iniciar
 // ---------------------------------------------------------------------------
 
-void motorIniciar(MotorDeEnergia& m, uint8_t serie, CasaDoAnel* anel,
+void motorIniciar(MotorDeEnergia& m, uint8_t serie, CasaDoAnel* anel, DiaTipico* diaTipico,
                   const ParametrosDoMotor& parametros, const LigacoesDoMotor& ligacoes) {
   memset(&m, 0, sizeof(m));
   m.serie        = serie;
   m.parametros   = parametros;
   m.ligacoes     = ligacoes;
   m.anel         = anel;
+  m.diaTipico    = diaTipico;
   m.quartoLimpo  = -1;
   m.medidoQuarto = -1;
   if (anel != nullptr) memset(anel, 0, sizeof(CasaDoAnel) * NUMERO_DE_CASAS_DO_ANEL);
+  if (diaTipico != nullptr) memset(diaTipico, 0, sizeof(DiaTipico));
 }

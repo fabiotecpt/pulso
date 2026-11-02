@@ -5,8 +5,9 @@
 //  e o A− — os agregados e, no trifásico, os de cada fase — e apura, por
 //  quarto de hora UTC, as três contas do saldo: consumo, excedente e
 //  cancelado. Com elas enche os baldes de hoje e da fatura em curso, por
-//  período da ERSE nos dois ciclos, e o anel de quartos, de onde saem a média
-//  diária, a estimativa da fatura e o perfil das lacunas.
+//  período da ERSE nos dois ciclos, e o anel de quartos, de onde sai o dia
+//  típico das últimas 168 h: a média diária, a estimativa da fatura e o
+//  perfil das lacunas.
 //
 //  O MÉTODO é o do motor_de_energia.h, puro, um motor por série. Esta tarefa
 //  dá-lhe as leituras, a hora legal e os períodos, e recebe a energia.

@@ -7,7 +7,8 @@
 //    hora legal da relogio e os períodos da erse, e recebe dele a energia,
 //    quarto a quarto, nas três contas. Com ela enche os baldes de hoje e da
 //    fatura em curso, nos dois ciclos, e publica-os como grandezas, com a
-//    média diária e a estimativa da fatura, tiradas do anel.
+//    média diária e a estimativa da fatura, tiradas do dia típico do motor
+//    (as últimas 168 h do anel), que se refaz a cada quarto que fecha.
 //
 //  OS FICHEIROS SÃO DO ARMAZENAMENTO: entrega os registos de 5 min e pede os
 //  do arranque pelo armazenamento.h. Espera que a montagem da flash esteja
@@ -56,9 +57,6 @@ static const int64_t AE_CADENCIA_A_ESPERA_MS  = 1000LL;
 //  leitura viva: os limites a que pertencia já fecharam pelo relógio.
 static const int64_t AE_IDADE_MAXIMA_DA_LEITURA_S = 2LL * MOTOR_INTERVALO_S;
 
-//  Os dias completos antes de hoje que fazem a média.
-static const uint8_t AE_DIAS_DA_MEDIA = 7;
-
 //  A reconstrução lê aos blocos de 128 registos.
 static const uint16_t AE_REGISTOS_POR_BLOCO = 128;
 
@@ -76,6 +74,7 @@ static EstadoAgregacaoEnergia aeTrabalho;
 
 static MotorDeEnergia    aeMotores[NUMERO_DE_SERIES_DA_ENERGIA];
 static CasaDoAnel*       aeAneis[NUMERO_DE_SERIES_DA_ENERGIA];
+static DiaTipico*        aeDiasTipicos[NUMERO_DE_SERIES_DA_ENERGIA];
 static SemaphoreHandle_t aeTrancaDoAnel = nullptr;
 
 //  Do mundo, fixados ao entrar em regime: o mundo não muda em execução.
@@ -98,8 +97,8 @@ static int64_t  aeUltimoRegistoUtc         = 0;
 //  período (o índice é o número da PeriodoHorario menos um), e o que entrou
 //  sem período. O início é a meia-noite legal em que o âmbito começa: é contra
 //  ele que se mede a energia conhecida.
-static const uint8_t AE_CICLO_DIARIO  = 0;
-static const uint8_t AE_CICLO_SEMANAL = 1;
+static const uint8_t AE_CICLO_DIARIO  = MOTOR_CICLO_DIARIO;
+static const uint8_t AE_CICLO_SEMANAL = MOTOR_CICLO_SEMANAL;
 
 struct BaldeDeEnergia {
   int64_t inicioUtc;          // 0 = nenhum
@@ -115,11 +114,13 @@ static BaldeDeEnergia aeFatura[NUMERO_DE_SERIES_DA_ENERGIA];
 static int32_t        aeDataDeHoje     = 0;   // AAAAMMDD legal; 0 = sem hora legal
 static int32_t        aeInicioDaFatura = 0;   // AAAAMMDD legal do dia em que começou
 
-//  A média: a soma dos sete dias, que se divide ao publicar.
-static BaldeDeEnergia aeSomaDaMedia[NUMERO_DE_SERIES_DA_ENERGIA];
-static bool           aeMediaPorRefazer = true;
-static int64_t        aeMediaRefeitaEmMs = 0;
-static uint16_t       aeCasasComEnergia  = 0;
+//  O dia típico de cada série: até onde já foi visto, e quando mudou, que é
+//  o nascimento da média. As durações são das passagens em regime.
+static int64_t  aeDiaTipicoVistoAte[NUMERO_DE_SERIES_DA_ENERGIA];
+static int64_t  aeDiaTipicoRefeitoEmMs[NUMERO_DE_SERIES_DA_ENERGIA];
+static bool     aeDiaTipicoMedido        = false;
+static uint32_t aeDuracaoDoDiaTipico     = 0;   // µs
+static uint32_t aeDuracaoMaximaDoDiaTipico = 0; // µs
 
 // ---------------------------------------------------------------------------
 //  Os campos das grandezas, pelo índice
@@ -135,22 +136,22 @@ static const uint8_t AE_CASAS_POR_CONTA = NUMEROS_POR_CONTA_DA_ENERGIA;
 
 static CampoDeGrandeza*    aeGrandeza[NUMERO_DE_AMBITOS_DA_ENERGIA][NUMERO_DE_SERIES_DA_ENERGIA]
                                      [NUMERO_DE_CONTAS_DA_ENERGIA][AE_CASAS_POR_CONTA];
-static CampoDePercentagem* aeEnergiaConhecida[NUMERO_DE_AMBITOS_DA_ENERGIA][NUMERO_DE_SERIES_DA_ENERGIA];
+static CampoDePercentagem* aeTempoConhecido[NUMERO_DE_AMBITOS_DA_ENERGIA][NUMERO_DE_SERIES_DA_ENERGIA];
 static CampoDePercentagem* aePeriodoCerto[NUMERO_DE_AMBITOS_DA_ENERGIA][NUMERO_DE_SERIES_DA_ENERGIA];
-static CampoDeDuracao*     aeTempoConhecido[NUMERO_DE_AMBITOS_DA_ENERGIA][NUMERO_DE_SERIES_DA_ENERGIA];
+static CampoDeDuracao*     aeTempoConhecidoMs[NUMERO_DE_AMBITOS_DA_ENERGIA][NUMERO_DE_SERIES_DA_ENERGIA];
 
 //  Os do perfil, um por série.
 static Dado<uint32_t[MOTOR_HORAS_DO_DIA], false>* aePerfilDoConsumo[NUMERO_DE_SERIES_DA_ENERGIA];
 static Dado<uint32_t[MOTOR_HORAS_DO_DIA], false>* aePerfilDoExcedente[NUMERO_DE_SERIES_DA_ENERGIA];
 static Dado<uint32_t[MOTOR_HORAS_DO_DIA], false>* aePerfilDoCancelado[NUMERO_DE_SERIES_DA_ENERGIA];
 static Dado<bool[MOTOR_HORAS_DO_DIA], false>*     aePerfilHorasValidas[NUMERO_DE_SERIES_DA_ENERGIA];
-static Dado<int64_t, false>*                      aePerfilDaLacuna[NUMERO_DE_SERIES_DA_ENERGIA];
+static Dado<int64_t, false>*                      aeUltimaLacunaPeloPerfil[NUMERO_DE_SERIES_DA_ENERGIA];
 
 static void aeLigarCampos() {
   memset(aeGrandeza, 0, sizeof(aeGrandeza));
-  memset(aeEnergiaConhecida, 0, sizeof(aeEnergiaConhecida));
-  memset(aePeriodoCerto, 0, sizeof(aePeriodoCerto));
   memset(aeTempoConhecido, 0, sizeof(aeTempoConhecido));
+  memset(aePeriodoCerto, 0, sizeof(aePeriodoCerto));
+  memset(aeTempoConhecidoMs, 0, sizeof(aeTempoConhecidoMs));
 
   uint8_t* base = reinterpret_cast<uint8_t*>(&aeTrabalho);
   for (uint16_t i = 0; i < NUMERO_DE_DADOS; i++) {
@@ -165,12 +166,12 @@ static void aeLigarCampos() {
     if (ambito >= NUMERO_DE_AMBITOS_DA_ENERGIA || serie >= NUMERO_DE_SERIES_DA_ENERGIA) continue;
 
     void* campo = base + l.posicao;
-    if (resto == INDICADOR_ENERGIA_CONHECIDA && l.tamanho == sizeof(uint16_t)) {
-      aeEnergiaConhecida[ambito][serie] = static_cast<CampoDePercentagem*>(campo);
+    if (resto == INDICADOR_TEMPO_CONHECIDO && l.tamanho == sizeof(uint16_t)) {
+      aeTempoConhecido[ambito][serie] = static_cast<CampoDePercentagem*>(campo);
     } else if (resto == INDICADOR_PERIODO_CERTO && l.tamanho == sizeof(uint16_t)) {
       aePeriodoCerto[ambito][serie] = static_cast<CampoDePercentagem*>(campo);
-    } else if (resto == INDICADOR_TEMPO_CONHECIDO && l.tamanho == sizeof(int64_t)) {
-      aeTempoConhecido[ambito][serie] = static_cast<CampoDeDuracao*>(campo);
+    } else if (resto == INDICADOR_TEMPO_CONHECIDO_MS && l.tamanho == sizeof(int64_t)) {
+      aeTempoConhecidoMs[ambito][serie] = static_cast<CampoDeDuracao*>(campo);
     } else if (resto < NUMERO_DE_CONTAS_DA_ENERGIA * NUMEROS_POR_CONTA_DA_ENERGIA &&
                l.tamanho == sizeof(int64_t) && l.p.nascimento) {
       aeGrandeza[ambito][serie][resto / NUMEROS_POR_CONTA_DA_ENERGIA][resto % NUMEROS_POR_CONTA_DA_ENERGIA] =
@@ -195,10 +196,10 @@ static void aeLigarCampos() {
   aePerfilHorasValidas[SERIE_L1]    = &d.perfilHorasValidasL1;
   aePerfilHorasValidas[SERIE_L2]    = &d.perfilHorasValidasL2;
   aePerfilHorasValidas[SERIE_L3]    = &d.perfilHorasValidasL3;
-  aePerfilDaLacuna[SERIE_TOTAL]     = &d.perfilDaLacunaEmUtc;
-  aePerfilDaLacuna[SERIE_L1]        = &d.perfilDaLacunaL1EmUtc;
-  aePerfilDaLacuna[SERIE_L2]        = &d.perfilDaLacunaL2EmUtc;
-  aePerfilDaLacuna[SERIE_L3]        = &d.perfilDaLacunaL3EmUtc;
+  aeUltimaLacunaPeloPerfil[SERIE_TOTAL] = &d.ultimaLacunaPeloPerfilEmUtc;
+  aeUltimaLacunaPeloPerfil[SERIE_L1]    = &d.ultimaLacunaPeloPerfilL1EmUtc;
+  aeUltimaLacunaPeloPerfil[SERIE_L2]    = &d.ultimaLacunaPeloPerfilL2EmUtc;
+  aeUltimaLacunaPeloPerfil[SERIE_L3]    = &d.ultimaLacunaPeloPerfilL3EmUtc;
 }
 
 //  O que o contador em vigor não tem: as fases num monofásico, o excedente e
@@ -213,9 +214,9 @@ static void aeMarcarOQueExiste() {
           if (aeGrandeza[a][s][c][k] != nullptr) aeGrandeza[a][s][c][k]->definirExisteNoContador(existe);
         }
       }
-      if (aeEnergiaConhecida[a][s] != nullptr) aeEnergiaConhecida[a][s]->definirExisteNoContador(serieExiste);
+      if (aeTempoConhecido[a][s] != nullptr) aeTempoConhecido[a][s]->definirExisteNoContador(serieExiste);
       if (aePeriodoCerto[a][s] != nullptr)     aePeriodoCerto[a][s]->definirExisteNoContador(serieExiste);
-      if (aeTempoConhecido[a][s] != nullptr)   aeTempoConhecido[a][s]->definirExisteNoContador(serieExiste);
+      if (aeTempoConhecidoMs[a][s] != nullptr) aeTempoConhecidoMs[a][s]->definirExisteNoContador(serieExiste);
     }
   }
   for (uint8_t s = 0; s < NUMERO_DE_SERIES_DA_ENERGIA; s++) {
@@ -224,7 +225,7 @@ static void aeMarcarOQueExiste() {
     aePerfilDoExcedente[s]->definirExisteNoContador(serieExiste && aeComExportacao);
     aePerfilDoCancelado[s]->definirExisteNoContador(serieExiste && aeComExportacao);
     aePerfilHorasValidas[s]->definirExisteNoContador(serieExiste);
-    aePerfilDaLacuna[s]->definirExisteNoContador(serieExiste);
+    aeUltimaLacunaPeloPerfil[s]->definirExisteNoContador(serieExiste);
   }
 }
 
@@ -333,7 +334,6 @@ static void aePeca(void*, uint8_t serie, const PecaDeEnergia& p) {
     if (p.periodoIncerto) baldes[i]->energiaPeriodoIncerto += total;
     baldes[i]->atualizadoEmMs = agoraEmMs();
   }
-  if (aeDataDeHoje != 0 && data < aeDataDeHoje) aeMediaPorRefazer = true;
 }
 
 //  O registo de 5 min do total vai logo; o das fases junta as três e vai
@@ -423,8 +423,7 @@ static void aeVirarAmbitos(int64_t agoraUtc) {
       aeHoje[s]           = BaldeDeEnergia();
       aeHoje[s].inicioUtc = inicio;
     }
-    aeDataDeHoje      = hoje;
-    aeMediaPorRefazer = true;
+    aeDataDeHoje = hoje;
   }
 
   const int32_t fatura = motorInicioDaFatura(hoje, aeTrabalho.diaDeFaturacao.valor);
@@ -438,40 +437,32 @@ static void aeVirarAmbitos(int64_t agoraUtc) {
   }
 }
 
-//  Os sete dias legais completos antes de hoje, do anel, nos dois ciclos.
-//  Cada quarto classifica-se uma vez e serve as séries todas.
-static void aeRefazerMedia(int64_t agoraUtc) {
-  aeMediaPorRefazer  = false;
-  aeMediaRefeitaEmMs = agoraEmMs();
-  for (uint8_t s = 0; s < NUMERO_DE_SERIES_DA_ENERGIA; s++) aeSomaDaMedia[s] = BaldeDeEnergia();
+//  O dia típico de cada série até ao quarto do último poste: os quartos antes
+//  dele estão fechados. Com uma lacuna aberta não se refaz, e fica o das
+//  168 h antes dela. Mede-se a passagem das séries juntas.
+static void aeRefazerDiasTipicos() {
+  const uint32_t inicio  = micros();
+  bool           refeito = false;
+  for (uint8_t s = 0; s < aeSeries; s++) {
+    MotorDeEnergia& m = aeMotores[s];
+    if (m.diaTipico == nullptr || m.lacunaAberta || !m.ultimoPoste.existe) continue;
+    const int64_t ate = m.ultimoPoste.utc / MOTOR_QUARTO_S;
+    if (m.diaTipico->ateQuarto == ate) continue;
+    motorRefazerDiaTipico(m, ate);
+    refeito = true;
+  }
+  if (refeito) {
+    aeDuracaoDoDiaTipico = micros() - inicio;
+    if (aeDuracaoDoDiaTipico > aeDuracaoMaximaDoDiaTipico) aeDuracaoMaximaDoDiaTipico = aeDuracaoDoDiaTipico;
+    aeDiaTipicoMedido = true;
+  }
 
-  if (aeDataDeHoje == 0 || aeHoje[SERIE_TOTAL].inicioUtc == 0) return;
-  const int64_t inicio = motorMeiaNoite(AE_LIGACOES, motorDataMenosDias(aeDataDeHoje, AE_DIAS_DA_MEDIA), agoraUtc);
-  const int64_t fim    = aeHoje[SERIE_TOTAL].inicioUtc;
-  if (inicio == 0 || inicio >= fim) return;
-
-  uint16_t passos = 0;
-  for (int64_t q = inicio / MOTOR_QUARTO_S; q < fim / MOTOR_QUARTO_S; q++) {
-    bool       classificado = false;
-    int8_t     diario = -1, semanal = -1;
-    bool       jaClassificado = false;
-    for (uint8_t s = 0; s < aeSeries; s++) {
-      const CasaDoAnel* casa = motorCasa(aeMotores[s], q);
-      if (casa == nullptr || casa->segundosConhecidos == 0) continue;
-      if (!jaClassificado) {
-        classificado   = aeClassificar(nullptr, q * MOTOR_QUARTO_S, diario, semanal);
-        jaClassificado = true;
-      }
-      int64_t energia[NUMERO_DE_CONTAS_DA_ENERGIA];
-      for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) energia[c] = (int64_t)casa->energia[c];
-      aeSomarContas(aeSomaDaMedia[s], energia, classificado, diario, semanal);
-      aeSomaDaMedia[s].segundosConhecidos    += casa->segundosConhecidos;
-      aeSomaDaMedia[s].energiaPeriodoIncerto += casa->energiaPeriodoIncerto;
-    }
-    if (++passos >= MOTOR_QUARTOS_ENTRE_PAUSAS) {
-      passos = 0;
-      vTaskDelay(1);
-    }
+  //  O nascimento da média: quando o dia típico mudou, aqui ou numa lacuna.
+  for (uint8_t s = 0; s < aeSeries; s++) {
+    const DiaTipico* dt = aeMotores[s].diaTipico;
+    if (dt == nullptr || dt->ateQuarto == aeDiaTipicoVistoAte[s]) continue;
+    aeDiaTipicoVistoAte[s]    = dt->ateQuarto;
+    aeDiaTipicoRefeitoEmMs[s] = agoraEmMs();
   }
 }
 
@@ -528,13 +519,13 @@ static void aeAmbitoSemValor(uint8_t a, uint8_t s) {
       if (aeGrandeza[a][s][c][k] != nullptr) aeGrandeza[a][s][c][k]->semValor();
     }
   }
-  aeDefinirPercentagem(aeEnergiaConhecida[a][s], -1);
+  aeDefinirPercentagem(aeTempoConhecido[a][s], -1);
   aeDefinirPercentagem(aePeriodoCerto[a][s], -1);
-  if (aeTempoConhecido[a][s] != nullptr) aeTempoConhecido[a][s]->semValor();
+  if (aeTempoConhecidoMs[a][s] != nullptr) aeTempoConhecidoMs[a][s]->semValor();
 }
 
 //  Um âmbito a partir de um balde, com um fator: num balde vai tal e qual
-//  (1/1); na média, por dia (86 400 / segundos conhecidos).
+//  (1/1); na média, que vem em mWh, passa a Wh (1/1000).
 static void aeDefinirAmbito(uint8_t a, uint8_t s, const BaldeDeEnergia& b, int64_t numerador,
                             int64_t denominador, int64_t nascimento) {
   for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) {
@@ -565,6 +556,62 @@ static int64_t aeComProvisorio(const BaldeDeEnergia& origem, const ProvisorioDoQ
 static int64_t aeFimDaFatura(int64_t agoraUtc) {
   if (aeInicioDaFatura == 0) return 0;
   return motorMeiaNoite(AE_LIGACOES, motorMesSeguinte(aeInicioDaFatura), agoraUtc);
+}
+
+//  Uma hora do dia típico somada a um balde em mWh, vezes uma fração dela.
+static void aeSomarHora(BaldeDeEnergia& b, const HoraDoDiaTipico& h, int64_t numerador, int64_t denominador) {
+  for (uint8_t k = 0; k < 2; k++) {
+    for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) {
+      for (uint8_t p = 0; p < PERIODOS_POR_CICLO; p++) {
+        b.porCiclo[k][c][p] += motorDividirArredondado(h.porCiclo[k][c][p] * numerador, denominador);
+      }
+    }
+  }
+  for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) {
+    b.porClassificar[c] += motorDividirArredondado(h.porClassificar[c] * numerador, denominador);
+  }
+  b.energiaPeriodoIncerto += motorDividirArredondado(h.energiaPeriodoIncerto * numerador, denominador);
+}
+
+//  Um balde vezes um número de dias, somado a outro.
+static void aeSomarDias(BaldeDeEnergia& b, const BaldeDeEnergia& dia, int64_t dias) {
+  for (uint8_t k = 0; k < 2; k++) {
+    for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) {
+      for (uint8_t p = 0; p < PERIODOS_POR_CICLO; p++) b.porCiclo[k][c][p] += dia.porCiclo[k][c][p] * dias;
+    }
+  }
+  for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) b.porClassificar[c] += dia.porClassificar[c] * dias;
+  b.energiaPeriodoIncerto += dia.energiaPeriodoIncerto * dias;
+}
+
+//  A média, em mWh: as 24 horas do dia típico. Falso sem horas válidas que
+//  cheguem.
+static bool aeMediaDoDiaTipico(const DiaTipico* dt, BaldeDeEnergia& destino) {
+  destino = BaldeDeEnergia();
+  if (dt == nullptr || !dt->util) return false;
+  for (uint8_t h = 0; h < MOTOR_HORAS_DO_DIA; h++) aeSomarHora(destino, dt->horas[h], 1, 1);
+  return true;
+}
+
+//  O que falta da fatura, em mWh: o resto da hora em vigor e as horas que
+//  faltam hoje, do dia típico, mais os dias inteiros que faltam, da média.
+//  Falso sem hora legal.
+static bool aeRestoDaFatura(const DiaTipico& dt, const BaldeDeEnergia& media, int64_t agoraUtc,
+                            BaldeDeEnergia& destino) {
+  destino = BaldeDeEnergia();
+  HoraLegalDoMotor h = {};
+  if (!aeHoraLegal(nullptr, agoraUtc, h) || h.hora >= MOTOR_HORAS_DO_DIA || aeDataDeHoje == 0) return false;
+
+  const int64_t passou = (int64_t)h.minuto * 60LL + (int64_t)h.segundo;
+  aeSomarHora(destino, dt.horas[h.hora], MOTOR_HORA_S - passou, MOTOR_HORA_S);
+  for (uint8_t hora = (uint8_t)(h.hora + 1); hora < MOTOR_HORAS_DO_DIA; hora++) {
+    aeSomarHora(destino, dt.horas[hora], 1, 1);
+  }
+
+  const int64_t amanha = motorDiasDesdeEpoca(aeDataDeHoje) + 1;
+  const int64_t dias   = motorDiasDesdeEpoca(motorMesSeguinte(aeInicioDaFatura)) - amanha;
+  if (dias > 0) aeSomarDias(destino, media, dias);
+  return true;
 }
 
 static void aePublicarSerie(uint8_t s, int64_t agoraUtc, int64_t fimDaFatura) {
@@ -615,67 +662,75 @@ static void aePublicarSerie(uint8_t s, int64_t agoraUtc, int64_t fimDaFatura) {
     const int64_t total = aeTotalDoBalde(b);
     conhecida[i] = aeDecimas(segundos[i], agoraUtc - b.inicioUtc);
     certo[i]     = aeDecimas(total - b.energiaPeriodoIncerto, total);
-    aeDefinirPercentagem(aeEnergiaConhecida[a][s], conhecida[i]);
+    aeDefinirPercentagem(aeTempoConhecido[a][s], conhecida[i]);
     aeDefinirPercentagem(aePeriodoCerto[a][s], certo[i]);
-    if (aeTempoConhecido[a][s] != nullptr) aeTempoConhecido[a][s]->definir(segundos[i] * 1000LL);
+    if (aeTempoConhecidoMs[a][s] != nullptr) aeTempoConhecidoMs[a][s]->definir(segundos[i] * 1000LL);
   }
 
-  // --- a média ---
-  const BaldeDeEnergia& soma        = aeSomaDaMedia[s];
-  const int64_t         segundosMed = soma.segundosConhecidos;
-  int64_t               conhecidaDaMedia = -1, certoDaMedia = -1;
-  if (segundosMed > 0) {
-    aeDefinirAmbito(AMBITO_MEDIA, s, soma, MOTOR_DIA_S, segundosMed, aeMediaRefeitaEmMs);
-    const int64_t total = aeTotalDoBalde(soma);
-    conhecidaDaMedia    = aeDecimas(segundosMed, (int64_t)AE_DIAS_DA_MEDIA * MOTOR_DIA_S);
-    certoDaMedia        = aeDecimas(total - soma.energiaPeriodoIncerto, total);
-    aeDefinirPercentagem(aeEnergiaConhecida[AMBITO_MEDIA][s], conhecidaDaMedia);
+  // --- a média: um dia do dia típico ---
+  //  O tempo conhecido mostra-se mesmo sem média, para se ver porque não há.
+  const DiaTipico* dt               = m.diaTipico;
+  const bool       feito            = (dt != nullptr && dt->ateQuarto != 0);
+  BaldeDeEnergia   media;
+  const bool       temMedia         = aeMediaDoDiaTipico(dt, media);
+  const int64_t    janela           = (int64_t)MOTOR_QUARTOS_DO_DIA_TIPICO * MOTOR_QUARTO_S;
+  const int64_t    conhecidaDaMedia = feito ? aeDecimas(dt->segundos, janela) : -1;
+  int64_t          certoDaMedia     = -1;
+  if (temMedia) {
+    aeDefinirAmbito(AMBITO_MEDIA, s, media, 1, 1000, aeDiaTipicoRefeitoEmMs[s]);
+    const int64_t total = aeTotalDoBalde(media);
+    certoDaMedia        = aeDecimas(total - media.energiaPeriodoIncerto, total);
     aeDefinirPercentagem(aePeriodoCerto[AMBITO_MEDIA][s], certoDaMedia);
-    if (aeTempoConhecido[AMBITO_MEDIA][s] != nullptr) aeTempoConhecido[AMBITO_MEDIA][s]->definir(segundosMed * 1000LL);
   } else {
     aeAmbitoSemValor(AMBITO_MEDIA, s);
   }
+  aeDefinirPercentagem(aeTempoConhecido[AMBITO_MEDIA][s], conhecidaDaMedia);
+  if (aeTempoConhecidoMs[AMBITO_MEDIA][s] != nullptr) {
+    if (feito) aeTempoConhecidoMs[AMBITO_MEDIA][s]->definir(dt->segundos * 1000LL);
+    else       aeTempoConhecidoMs[AMBITO_MEDIA][s]->semValor();
+  }
 
   // --- a estimativa ---
-  //  A fatura até agora, mais a soma da média pelo tempo que falta, com uma
+  //  A fatura até agora, mais o dia típico pelo tempo que falta, com uma
   //  divisão só, para arredondar uma vez. Vale o que vale a parte mais fraca.
-  const int64_t falta = (fimDaFatura > agoraUtc) ? fimDaFatura - agoraUtc : 0;
-  if (segundosMed > 0 && falta > 0 && fatura.inicioUtc != 0) {
+  BaldeDeEnergia resto;
+  if (temMedia && fimDaFatura > agoraUtc && fatura.inicioUtc != 0 && aeRestoDaFatura(*dt, media, agoraUtc, resto)) {
     for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) {
       for (uint8_t k = 0; k < AE_CASAS_POR_CONTA; k++) {
         CampoDeGrandeza* g = aeGrandeza[AMBITO_ESTIMATIVA][s][c][k];
         if (g == nullptr) continue;
-        g->definir(aeValorDaCasa(fatura, c, k) +
-                       motorDividirArredondado(aeValorDaCasa(soma, c, k) * falta, segundosMed),
+        g->definir(aeValorDaCasa(fatura, c, k) + motorDividirArredondado(aeValorDaCasa(resto, c, k), 1000LL),
                    fatura.atualizadoEmMs);
       }
     }
     const int64_t conhecidaDaFatura = conhecida[1];
     const int64_t certoDaFatura     = certo[1];
-    aeDefinirPercentagem(aeEnergiaConhecida[AMBITO_ESTIMATIVA][s],
+    aeDefinirPercentagem(aeTempoConhecido[AMBITO_ESTIMATIVA][s],
                          (conhecidaDaFatura < 0 || conhecidaDaMedia < conhecidaDaFatura) ? conhecidaDaMedia
                                                                                          : conhecidaDaFatura);
     aeDefinirPercentagem(aePeriodoCerto[AMBITO_ESTIMATIVA][s],
                          (certoDaFatura < 0 || certoDaMedia < certoDaFatura) ? certoDaMedia : certoDaFatura);
-    if (aeTempoConhecido[AMBITO_ESTIMATIVA][s] != nullptr) aeTempoConhecido[AMBITO_ESTIMATIVA][s]->semValor();
+    if (aeTempoConhecidoMs[AMBITO_ESTIMATIVA][s] != nullptr) aeTempoConhecidoMs[AMBITO_ESTIMATIVA][s]->semValor();
   } else {
     aeAmbitoSemValor(AMBITO_ESTIMATIVA, s);
   }
 
-  // --- o perfil da última lacuna ---
-  if (m.perfilDaLacunaUtc != 0) {
+  // --- o perfil: o dia típico em W ---
+  if (feito) {
     uint32_t consumo[MOTOR_HORAS_DO_DIA], excedente[MOTOR_HORAS_DO_DIA], cancelado[MOTOR_HORAS_DO_DIA];
+    bool     validas[MOTOR_HORAS_DO_DIA];
     for (uint8_t h = 0; h < MOTOR_HORAS_DO_DIA; h++) {
       consumo[h]   = motorPerfilEmWatts(m, h, CONTA_CONSUMO);
       excedente[h] = motorPerfilEmWatts(m, h, CONTA_EXCEDENTE);
       cancelado[h] = motorPerfilEmWatts(m, h, CONTA_CANCELADO);
+      validas[h]   = dt->horas[h].valida;
     }
     aePerfilDoConsumo[s]->definir(consumo);
     aePerfilDoExcedente[s]->definir(excedente);
     aePerfilDoCancelado[s]->definir(cancelado);
-    aePerfilHorasValidas[s]->definir(m.perfilValido);
-    aePerfilDaLacuna[s]->definir(m.perfilDaLacunaUtc);
+    aePerfilHorasValidas[s]->definir(validas);
   }
+  if (m.ultimaLacunaPeloPerfilUtc != 0) aeUltimaLacunaPeloPerfil[s]->definir(m.ultimaLacunaPeloPerfilUtc);
 }
 
 static void aePublicarMotor(int64_t agoraUtc) {
@@ -723,7 +778,17 @@ static void aePublicarMotor(int64_t agoraUtc) {
   ProvisorioDoQuarto q = {};
   if (motorProvisorio(m, q)) d.quartoEmVigorEmUtc.definir(q.quarto * MOTOR_QUARTO_S);
   else                       d.quartoEmVigorEmUtc.semValor();
-  if (aeMediaRefeitaEmMs != 0) d.mediaRefeitaEmMs.definir(aeMediaRefeitaEmMs);
+
+  const DiaTipico* dt = m.diaTipico;
+  if (dt != nullptr && dt->ateQuarto != 0) {
+    d.diaTipicoRefeitoEmMs.definir(aeDiaTipicoRefeitoEmMs[SERIE_TOTAL]);
+    d.diaTipicoAteAoQuartoEmUtc.definir(dt->ateQuarto * MOTOR_QUARTO_S);
+    d.horasValidasDoDiaTipico.definir(dt->horasValidas);
+  }
+  if (aeDiaTipicoMedido) {
+    d.duracaoDoDiaTipico.definir(aeDuracaoDoDiaTipico);
+    d.duracaoMaximaDoDiaTipico.definir(aeDuracaoMaximaDoDiaTipico);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -856,14 +921,15 @@ static void aePreparar(const RetratoDoMundo& mundo, int64_t agoraUtc) {
   p.cicloSemanal               = aeCicloSemanal;
 
   for (uint8_t s = 0; s < NUMERO_DE_SERIES_DA_ENERGIA; s++) {
-    motorIniciar(aeMotores[s], s, aeAneis[s], p, AE_LIGACOES);
+    motorIniciar(aeMotores[s], s, aeAneis[s], aeDiasTipicos[s], p, AE_LIGACOES);
     aeUltimoInstante[s][MOTOR_IMPORTADA] = 0;
     aeUltimoInstante[s][MOTOR_EXPORTADA] = 0;
+    aeDiaTipicoVistoAte[s]               = 0;
+    aeDiaTipicoRefeitoEmMs[s]            = 0;
   }
   aeMarcarOQueExiste();
-  aeDataDeHoje      = 0;
-  aeInicioDaFatura  = 0;
-  aeMediaPorRefazer = true;
+  aeDataDeHoje     = 0;
+  aeInicioDaFatura = 0;
   aeVirarAmbitos(agoraUtc);
 }
 
@@ -945,12 +1011,12 @@ static uint32_t aeReconstruirSerie(uint8_t s, int64_t inicioDaJanelaUtc, int64_t
   if (falhou) return 0;
 
   //  Com primeiro poste, começa-se sete dias legais antes dele, para haver
-  //  perfil; sem ele, não há nada antes da janela, e começa-se nela.
+  //  dia típico; sem ele, não há nada antes da janela, e começa-se nela.
   int64_t desde = inicioDaJanelaUtc;
   if (primeiroPoste > 0) {
     const int64_t antes = motorMeiaNoite(
         AE_LIGACOES,
-        motorDataMenosDias(motorDataLegal(AE_LIGACOES, primeiroPoste), MOTOR_DIAS_DO_PERFIL), primeiroPoste);
+        motorDataMenosDias(motorDataLegal(AE_LIGACOES, primeiroPoste), MOTOR_DIAS_DO_DIA_TIPICO), primeiroPoste);
     if (antes > 0) desde = antes;
   }
   desde -= desde % MOTOR_INTERVALO_S;
@@ -1015,7 +1081,7 @@ static void aeReconstruir(int64_t agoraUtc) {
 
   // --- os ficheiros ---
   const int64_t inicioDoAnel =
-      motorMeiaNoite(AE_LIGACOES, motorDataMenosDias(aeDataDeHoje, AE_DIAS_DA_MEDIA), agoraUtc);
+      motorMeiaNoite(AE_LIGACOES, motorDataMenosDias(aeDataDeHoje, MOTOR_DIAS_DO_DIA_TIPICO), agoraUtc);
   const int64_t inicioDaFatura = aeFatura[SERIE_TOTAL].inicioUtc;
   const int64_t janela = (inicioDoAnel != 0 && inicioDoAnel < inicioDaFatura) ? inicioDoAnel : inicioDaFatura;
 
@@ -1105,7 +1171,7 @@ static void aePassagemEmRegime(int64_t agoraUtc) {
   if (aeRegistoDasFases.utc != 0 && agoraUtc >= aeRegistoDasFases.utc + 2LL * MOTOR_INTERVALO_S) {
     aeEntregarRegistoDasFases();
   }
-  if (aeMediaPorRefazer) aeRefazerMedia(agoraUtc);
+  aeRefazerDiasTipicos();
 
   const int64_t fim = aeFimDaFatura(agoraUtc);
   for (uint8_t s = 0; s < aeSeries; s++) aePublicarSerie(s, agoraUtc, fim);
@@ -1316,13 +1382,18 @@ void agregacaoEnergiaIniciar() {
     registarLog(LOG_FALHA, LOG_TAREFA_NAO_REGISTADA, (int32_t)BLOCO_DA_AGREGACAO_ENERGIA);
   }
 
-  //  Os anéis vivem na PSRAM; sem ela, na interna. Sem nenhuma, a série
-  //  trabalha sem anel: sem média, sem estimativa, e com as lacunas sempre a
-  //  potência constante.
+  //  Os anéis e os dias típicos vivem na PSRAM; sem ela, na interna. Sem
+  //  nenhuma, a série trabalha sem eles: sem média, sem estimativa, e com as
+  //  lacunas sempre a potência constante.
   for (uint8_t s = 0; s < NUMERO_DE_SERIES_DA_ENERGIA; s++) {
     const size_t bytes = sizeof(CasaDoAnel) * NUMERO_DE_CASAS_DO_ANEL;
     aeAneis[s] = static_cast<CasaDoAnel*>(heap_caps_calloc(1, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
     if (aeAneis[s] == nullptr) aeAneis[s] = static_cast<CasaDoAnel*>(heap_caps_calloc(1, bytes, MALLOC_CAP_8BIT));
+    aeDiasTipicos[s] =
+        static_cast<DiaTipico*>(heap_caps_calloc(1, sizeof(DiaTipico), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (aeDiasTipicos[s] == nullptr) {
+      aeDiasTipicos[s] = static_cast<DiaTipico*>(heap_caps_calloc(1, sizeof(DiaTipico), MALLOC_CAP_8BIT));
+    }
   }
 
   LOGS_REGISTAR_TRADUTOR(LOG_TOTALIZADOR_DESCONTINUO,           aeTraduzirImportada);
