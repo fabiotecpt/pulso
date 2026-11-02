@@ -22,6 +22,8 @@ A `rotas.ino` antiga não é tarefa: reparte-se pelas tarefas que a usam. Esta t
 
 1.5. **Passo do fim da migração**: criar um `esquema.md` novo em `reestruturacao\mostrador`, atualizado a partir do `arquitetura.md`, que passa a ser o documento de trabalho. O `esquema.md` antigo fica em `inicial` sem alterações. Nessa altura atualiza-se este ficheiro.
 
+1.6. **`ensaios`**: ensaios no PC do código puro do projeto novo, compilado tal como está em `reestruturacao\mostrador` (não é uma cópia). `ensaios\motor_de_energia\correr.cmd` compila o `motor_de_energia.cpp` para WebAssembly (LLVM, em `C:\Program Files\LLVM`) e corre-o no Node. Uma mudança no motor corre o ensaio; se mudar o comportamento, o ensaio atualiza-se na mesma passagem.
+
 ## 2. Dados técnicos
 
 2.1. **arduino-cli** (não está no PATH):
