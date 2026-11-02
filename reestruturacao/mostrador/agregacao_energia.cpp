@@ -119,8 +119,8 @@ static int32_t        aeInicioDaFatura = 0;   // AAAAMMDD legal do dia em que co
 static int64_t  aeDiaTipicoVistoAte[NUMERO_DE_SERIES_DA_ENERGIA];
 static int64_t  aeDiaTipicoRefeitoEmMs[NUMERO_DE_SERIES_DA_ENERGIA];
 static bool     aeDiaTipicoMedido        = false;
-static uint32_t aeDuracaoDoDiaTipico     = 0;   // µs
-static uint32_t aeDuracaoMaximaDoDiaTipico = 0; // µs
+static uint32_t aeDuracaoCalculoDoDiaTipico        = 0;   // µs
+static uint32_t aeDuracaoMaximaCalculoDoDiaTipico = 0;   // µs
 
 // ---------------------------------------------------------------------------
 //  Os campos das grandezas, pelo índice
@@ -452,8 +452,10 @@ static void aeRefazerDiasTipicos() {
     refeito = true;
   }
   if (refeito) {
-    aeDuracaoDoDiaTipico = micros() - inicio;
-    if (aeDuracaoDoDiaTipico > aeDuracaoMaximaDoDiaTipico) aeDuracaoMaximaDoDiaTipico = aeDuracaoDoDiaTipico;
+    aeDuracaoCalculoDoDiaTipico = micros() - inicio;
+    if (aeDuracaoCalculoDoDiaTipico > aeDuracaoMaximaCalculoDoDiaTipico) {
+      aeDuracaoMaximaCalculoDoDiaTipico = aeDuracaoCalculoDoDiaTipico;
+    }
     aeDiaTipicoMedido = true;
   }
 
@@ -786,8 +788,8 @@ static void aePublicarMotor(int64_t agoraUtc) {
     d.horasValidasDoDiaTipico.definir(dt->horasValidas);
   }
   if (aeDiaTipicoMedido) {
-    d.duracaoDoDiaTipico.definir(aeDuracaoDoDiaTipico);
-    d.duracaoMaximaDoDiaTipico.definir(aeDuracaoMaximaDoDiaTipico);
+    d.duracaoCalculoDoDiaTipico.definir(aeDuracaoCalculoDoDiaTipico);
+    d.duracaoMaximaCalculoDoDiaTipico.definir(aeDuracaoMaximaCalculoDoDiaTipico);
   }
 }
 
