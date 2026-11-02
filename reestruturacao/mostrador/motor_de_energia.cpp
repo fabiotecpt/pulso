@@ -738,7 +738,7 @@ void motorDecidirLimites(MotorDeEnergia& m, int64_t agoraUtc) {
 
     bool todasPassaram = l.depois[MOTOR_IMPORTADA].existe;
     if (m.parametros.comExportacao && !l.depois[MOTOR_EXPORTADA].existe) todasPassaram = false;
-    if (!todasPassaram && agoraUtc < l.utc + MOTOR_INTERVALO_S) break;
+    if (!todasPassaram && agoraUtc <= l.utc + MOTOR_TOLERANCIA_DO_LIMITE_S) break;
 
     int64_t    importada = 0, exportada = 0;
     uint32_t   epocaDaImportada = 0, epocaDaExportada = 0;

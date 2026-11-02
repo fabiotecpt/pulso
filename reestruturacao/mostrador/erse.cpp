@@ -1035,18 +1035,18 @@ void erseIniciar() {
     registarLog(LOG_FALHA, LOG_TAREFA_NAO_REGISTADA, (int32_t)BLOCO_DA_ERSE);
   }
 
-  logsRegistarTradutor(LOG_CONTADOR_DIVERGE_DA_ERSE,       erseTraduzirComparacao);
-  logsRegistarTradutor(LOG_CONTADOR_VOLTA_A_BATER,         erseTraduzirComparacao);
-  logsRegistarTradutor(LOG_SITUACAO_DA_ERSE_MUDOU,         erseTraduzirSituacao);
-  logsRegistarTradutor(LOG_TABELA_ERSE_VALIDADA,           erseTraduzirOrigem);
-  logsRegistarTradutor(LOG_TABELA_ERSE_CABECALHO_INVALIDO, erseTraduzirOrigem);
-  logsRegistarTradutor(LOG_TABELA_ERSE_RAMO_EM_FALTA,      erseTraduzirRamoComOpcao);
-  logsRegistarTradutor(LOG_TABELA_ERSE_FOLHA_INVALIDA,     erseTraduzirRamoComOpcao);
-  logsRegistarTradutor(LOG_TABELA_ERSE_BI_DIVERGE_DO_TRI,  erseTraduzirBiDiverge);
-  logsRegistarTradutor(LOG_TABELA_ERSE_DA_FLASH_EM_USO,    erseTraduzirDataDaVersao);
-  logsRegistarTradutor(LOG_TABELA_ERSE_DA_FLASH_IGNORADA,  erseTraduzirDataDaVersao);
-  logsRegistarTradutor(LOG_TABELA_ERSE_DA_FLASH_RECUSADA,  erseTraduzirValidacao);
-  logsRegistarTradutor(LOG_TABELA_ERSE_SEM_FLASH,          erseTraduzirMontagem);
+  LOGS_REGISTAR_TRADUTOR(LOG_CONTADOR_DIVERGE_DA_ERSE,       erseTraduzirComparacao);
+  LOGS_REGISTAR_TRADUTOR(LOG_CONTADOR_VOLTA_A_BATER,         erseTraduzirComparacao);
+  LOGS_REGISTAR_TRADUTOR(LOG_SITUACAO_DA_ERSE_MUDOU,         erseTraduzirSituacao);
+  LOGS_REGISTAR_TRADUTOR(LOG_TABELA_ERSE_VALIDADA,           erseTraduzirOrigem);
+  LOGS_REGISTAR_TRADUTOR(LOG_TABELA_ERSE_CABECALHO_INVALIDO, erseTraduzirOrigem);
+  LOGS_REGISTAR_TRADUTOR(LOG_TABELA_ERSE_RAMO_EM_FALTA,      erseTraduzirRamoComOpcao);
+  LOGS_REGISTAR_TRADUTOR(LOG_TABELA_ERSE_FOLHA_INVALIDA,     erseTraduzirRamoComOpcao);
+  LOGS_REGISTAR_TRADUTOR(LOG_TABELA_ERSE_BI_DIVERGE_DO_TRI,  erseTraduzirBiDiverge);
+  LOGS_REGISTAR_TRADUTOR(LOG_TABELA_ERSE_DA_FLASH_EM_USO,    erseTraduzirDataDaVersao);
+  LOGS_REGISTAR_TRADUTOR(LOG_TABELA_ERSE_DA_FLASH_IGNORADA,  erseTraduzirDataDaVersao);
+  LOGS_REGISTAR_TRADUTOR(LOG_TABELA_ERSE_DA_FLASH_RECUSADA,  erseTraduzirValidacao);
+  LOGS_REGISTAR_TRADUTOR(LOG_TABELA_ERSE_SEM_FLASH,          erseTraduzirMontagem);
 
   if (xTaskCreatePinnedToCore(erseTarefa, "erse", PILHA_DA_ERSE, nullptr, PRIORIDADE_DA_ERSE,
                               &erseHandle, NUCLEO_DA_ERSE) != pdPASS) {

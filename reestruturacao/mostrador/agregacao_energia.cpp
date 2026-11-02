@@ -1325,13 +1325,13 @@ void agregacaoEnergiaIniciar() {
     if (aeAneis[s] == nullptr) aeAneis[s] = static_cast<CasaDoAnel*>(heap_caps_calloc(1, bytes, MALLOC_CAP_8BIT));
   }
 
-  logsRegistarTradutor(LOG_TOTALIZADOR_DESCONTINUO,           aeTraduzirImportada);
-  logsRegistarTradutor(LOG_TOTALIZADOR_EXPORTADO_DESCONTINUO, aeTraduzirExportada);
-  logsRegistarTradutor(LOG_RECONSTRUCAO_INICIADA,             aeTraduzirIniciada);
-  logsRegistarTradutor(LOG_RECONSTRUCAO_CONCLUIDA,            aeTraduzirConcluida);
-  logsRegistarTradutor(LOG_RECONSTRUCAO_SEM_DADOS,            aeTraduzirSemDados);
-  logsRegistarTradutor(LOG_RECONSTRUCAO_COM_LACUNAS,          aeTraduzirComLacunas);
-  logsRegistarTradutor(LOG_LACUNA_REPARTIDA,                  aeTraduzirLacuna);
+  LOGS_REGISTAR_TRADUTOR(LOG_TOTALIZADOR_DESCONTINUO,           aeTraduzirImportada);
+  LOGS_REGISTAR_TRADUTOR(LOG_TOTALIZADOR_EXPORTADO_DESCONTINUO, aeTraduzirExportada);
+  LOGS_REGISTAR_TRADUTOR(LOG_RECONSTRUCAO_INICIADA,             aeTraduzirIniciada);
+  LOGS_REGISTAR_TRADUTOR(LOG_RECONSTRUCAO_CONCLUIDA,            aeTraduzirConcluida);
+  LOGS_REGISTAR_TRADUTOR(LOG_RECONSTRUCAO_SEM_DADOS,            aeTraduzirSemDados);
+  LOGS_REGISTAR_TRADUTOR(LOG_RECONSTRUCAO_COM_LACUNAS,          aeTraduzirComLacunas);
+  LOGS_REGISTAR_TRADUTOR(LOG_LACUNA_REPARTIDA,                  aeTraduzirLacuna);
 
   consolaRegistarComando("anel", aeComandoAnel,
                          "o anel de quartos da agregacao_energia: serie=total|l1|l2|l3 desde=N quantos=N "

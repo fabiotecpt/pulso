@@ -88,9 +88,9 @@ void setup() {
   Serial.begin(115200);
 
   for (uint8_t i = 0; i < NUMERO_DE_TAREFAS; i++) TAREFAS[i].iniciar();
-  logsRegistarTradutor(LOG_ARRANQUE,             arranqueTraduzirRazao);
-  logsRegistarTradutor(LOG_TAREFA_NAO_CRIADA,    arranqueTraduzirTarefa);
-  logsRegistarTradutor(LOG_TAREFA_NAO_REGISTADA, arranqueTraduzirTarefa);
+  LOGS_REGISTAR_TRADUTOR(LOG_ARRANQUE,             arranqueTraduzirRazao);
+  LOGS_REGISTAR_TRADUTOR(LOG_TAREFA_NAO_CRIADA,    arranqueTraduzirTarefa);
+  LOGS_REGISTAR_TRADUTOR(LOG_TAREFA_NAO_REGISTADA, arranqueTraduzirTarefa);
 
   registarLog(LOG_NOTA, LOG_ARRANQUE, (int32_t)esp_reset_reason());
 }

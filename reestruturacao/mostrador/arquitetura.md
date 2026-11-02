@@ -278,6 +278,7 @@ OPCOES_LISTA(CaminhoParaABase,
 7.5. **Códigos de log**: cada tarefa tem um bloco de cem códigos, derivado do primeiro bloco dos dados (`LOGS_DA_REDE = BLOCO_DA_REDE / 10`, de 400 a 499; o codec_mundo tem de 1 a 99). Tirando os dois últimos algarismos, o código diz de que tarefa é: 409 é da rede (4000), 6501 é do arranque (65000).
 - 7.5.1. Um código vive no bloco de **quem o regista**, e não no do assunto. A Base encontrada é da rede, que é quem a descobre.
 - 7.5.2. Os códigos de uma tarefa escrevem-se `LOGS_DA_<TAREFA> + n`, a começar no 1, e o nome de cada um fica na `NOMES_DOS_CODIGOS_DE_LOG`, ao lado.
+- 7.5.5. **Os tradutores** registam-se no `Iniciar()` da tarefa pela `LOGS_REGISTAR_TRADUTOR(código, função)`. Um código sem nome na `NOMES_DOS_CODIGOS_DE_LOG` não compila; cada nome tem o lugar do seu tradutor, e por isso nunca falta lugar. Um segundo tradutor para o mesmo código é recusado em execução e diz-se logo no arranque ("Tradutor recusado", com o código).
 - 7.5.3. Com produto em campo, os códigos ficam gravados nos ficheiros dos logs e deixam de se renumerar.
 - 7.5.4. **A forma da linha**: o nível em maiúsculas (`DETALHE`, `NOTA`, `AVISO`, `FALHA`, `EVENTO`); o nome do código a começar por maiúscula (`Mundo apurado`); e, a seguir ao travessão, a tradução, também a começar por maiúscula — a `logsFormatarMensagem` garante-o, seja qual for o tradutor. Um código que leva valor tem tradutor; um código sem valor regista-se com 0, não tem tradutor, e sai só o nome.
 
@@ -533,6 +534,8 @@ OPCOES_LISTA(CaminhoParaABase,
 20.2. **As grandezas**: `número = 11200 + âmbito × 400 + série × 100 + conta × 20 + casa` (`numeroDaEnergia`, no `vocabulario.h`). Âmbitos: hoje, fatura em curso, média diária, estimativa, e lugar para mais três. Séries: o total (os agregados, o que se fatura) e L1 a L3, que não lhe somam. Contas: consumo, excedente, cancelado, e lugar para uma quarta. Casas: 0 o simples; o período (1 vazio, 2 ponta, 3 cheia, 4 a 8 reservados, 9 fora de vazio) no ciclo diário, e 10 + o período no semanal. De 80 a 99 de cada série, os indicadores: a energia conhecida, o período certo e o tempo conhecido. Cada grandeza tem o seu nascimento (15.2). Os nomes vão por âmbito, ciclo, conta, período e fase, a fase no fim como no codec_mundo (`hojeCicloDiarioConsumoVazioL1`, `hojeSimplesConsumo`); os rótulos pela mesma ordem.
 
 20.3. **O motor** (`motor_de_energia.h`) é puro: o que precisa de fora entra pelas ligações (a hora legal, os períodos, para onde vai a energia, ceder o processador), para correr também no browser (22.2.11). Há um por série, e o único ponto por onde passa a energia que se conta é a `motorSomarPeca`. Só usa inteiros, para dar o mesmo resultado nas duas plataformas sem depender do compilador: o perfil em µWh/s, e os produtos grandes pela `motorMultiplicarDividir`.
+
+20.4. **Os limites de 5 min**: o valor dos totalizadores num limite vem só de leituras a no máximo 60 s dele (`MOTOR_TOLERANCIA_DO_LIMITE_S`), interpolado entre a de antes e a de depois quando há as duas. É a margem única: o limite decide-se com a primeira leitura depois dele, ou, sem ela, quando o relógio passa os 60 s. Decidido, é o registo do ficheiro de energia, com o UTC do limite; sem valor quando nenhuma leitura serviu.
 
 ## 21. O armazenamento
 

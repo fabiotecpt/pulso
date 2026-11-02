@@ -415,8 +415,8 @@ void baseIniciar() {
     registarLog(LOG_FALHA, LOG_TAREFA_NAO_REGISTADA, (int32_t)BLOCO_DA_BASE);
   }
 
-  logsRegistarTradutor(LOG_BASE_SEM_RESPOSTA, baseTraduzirCodigo);
-  logsRegistarTradutor(LOG_BASE_RECUPERADA,   baseTraduzirCodigo);
+  LOGS_REGISTAR_TRADUTOR(LOG_BASE_SEM_RESPOSTA, baseTraduzirCodigo);
+  LOGS_REGISTAR_TRADUTOR(LOG_BASE_RECUPERADA,   baseTraduzirCodigo);
 
   //  Uma reserva falhada não parte nada nem é silenciosa: o buffer fica a
   //  nullptr, e os pedidos que calharem nesse lugar saem com BASE_SEM_BUFFER.

@@ -500,7 +500,8 @@ enum : uint16_t {
   LOG_ARRANQUE                        = LOGS_DO_ARRANQUE + 1,       // valor = razão do reset
   LOG_TAREFA_CRIADA                   = LOGS_DO_ARRANQUE + 2,
   LOG_TAREFA_NAO_CRIADA               = LOGS_DO_ARRANQUE + 3,       // valor = bloco da tarefa
-  LOG_TAREFA_NAO_REGISTADA            = LOGS_DO_ARRANQUE + 4        // valor = bloco da tarefa
+  LOG_TAREFA_NAO_REGISTADA            = LOGS_DO_ARRANQUE + 4,       // valor = bloco da tarefa
+  LOG_TRADUTOR_RECUSADO               = LOGS_DO_ARRANQUE + 5        // valor = código com o segundo tradutor
 };
 
 //  O número é para a máquina, o nome é para quem lê. Ficam juntos para não
@@ -510,7 +511,7 @@ struct NomeDeCodigoDeLog {
   const char* nome;
 };
 
-static const NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
+static constexpr NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_CONTADOR_EM_SILENCIO,      "Contador em silêncio"},
     {LOG_TRAMA_CRC_ERRADO,          "Trama com CRC errado"},
     {LOG_TRAMA_COMPRIMENTO_ERRADO,  "Trama com comprimento errado"},
@@ -607,10 +608,24 @@ static const NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_ARRANQUE,                  "Arranque"},
     {LOG_TAREFA_CRIADA,             "Tarefa criada"},
     {LOG_TAREFA_NAO_CRIADA,         "Tarefa não criada"},
-    {LOG_TAREFA_NAO_REGISTADA,      "Tarefa não registada"}};
+    {LOG_TAREFA_NAO_REGISTADA,      "Tarefa não registada"},
+    {LOG_TRADUTOR_RECUSADO,         "Tradutor recusado"}};
 
-static const uint8_t NUMERO_DE_NOMES_DE_CODIGOS_DE_LOG =
+static_assert(sizeof(NOMES_DOS_CODIGOS_DE_LOG) / sizeof(NOMES_DOS_CODIGOS_DE_LOG[0]) <= 255,
+              "mais de 255 codigos de log: o NUMERO_DE_NOMES_DE_CODIGOS_DE_LOG passa a uint16_t");
+
+static constexpr uint8_t NUMERO_DE_NOMES_DE_CODIGOS_DE_LOG =
     sizeof(NOMES_DOS_CODIGOS_DE_LOG) / sizeof(NOMES_DOS_CODIGOS_DE_LOG[0]);
+
+//  A posição de um código na tabela dos nomes, ou -1 sem nome. É também o
+//  lugar do tradutor dele (logs.cpp), e o que a LOGS_REGISTAR_TRADUTOR confere
+//  ao compilar.
+constexpr int16_t posicaoDoNomeDoCodigoDeLog(uint16_t codigo) {
+  for (uint8_t i = 0; i < NUMERO_DE_NOMES_DE_CODIGOS_DE_LOG; i++) {
+    if (NOMES_DOS_CODIGOS_DE_LOG[i].codigo == codigo) return i;
+  }
+  return -1;
+}
 
 // ============================================================================
 //  Medidas de apresentação

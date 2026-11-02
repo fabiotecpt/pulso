@@ -135,8 +135,9 @@ DADO(uint16_t, ficheirosEmQuarentena, BLOCO_DO_ARMAZENAMENTO + 14, 1, SEM_VALOR,
 // ============================================================================
 //  Os registos
 // ============================================================================
-//  Por família. O último registo é a posição dele no ficheiro (o início do
-//  intervalo); a gravação é quando foi escrito. Os gravados contam desde o
+//  Por família. O último registo é o instante do limite a que ele diz
+//  respeito, que é a posição dele no ficheiro; a gravação é quando foi
+//  escrito na flash. Os gravados contam desde o
 //  arranque e ficam SEM VALOR até ao primeiro: uma família que este contador
 //  não usa (o tri-energia num monofásico) fica sempre com "—".
 

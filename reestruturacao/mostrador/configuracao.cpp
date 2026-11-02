@@ -397,10 +397,10 @@ void configuracaoIniciar() {
   if (configuracaoTranca == nullptr) configuracaoTranca = xSemaphoreCreateMutex();
   if (configuracaoSinais == nullptr) configuracaoSinais = xEventGroupCreate();
 
-  logsRegistarTradutor(LOG_REPOSICAO_PEDIDA,        configuracaoTraduzirAmbito);
-  logsRegistarTradutor(LOG_REPOSICAO_EXECUTADA,     configuracaoTraduzirAmbito);
-  logsRegistarTradutor(LOG_CONFIGURACAO_INCOMPLETA, configuracaoTraduzirIncompleta);
-  logsRegistarTradutor(LOG_CONFIGURACAO_GRAVADA,    configuracaoTraduzirGravada);
+  LOGS_REGISTAR_TRADUTOR(LOG_REPOSICAO_PEDIDA,        configuracaoTraduzirAmbito);
+  LOGS_REGISTAR_TRADUTOR(LOG_REPOSICAO_EXECUTADA,     configuracaoTraduzirAmbito);
+  LOGS_REGISTAR_TRADUTOR(LOG_CONFIGURACAO_INCOMPLETA, configuracaoTraduzirIncompleta);
+  LOGS_REGISTAR_TRADUTOR(LOG_CONFIGURACAO_GRAVADA,    configuracaoTraduzirGravada);
 
   //  Aqui e não na tarefa: o armazenamento inicia-se a seguir e precisa de
   //  saber logo se tem de formatar antes de montar.

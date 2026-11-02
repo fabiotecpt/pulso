@@ -100,15 +100,16 @@ static const uint32_t REGISTO_SEM_VALOR                   = 0xFFFFFFFFUL;
 //  Falso enquanto a montagem não estiver decidida.
 bool armazenamentoGuardaRegistos();
 
-//  Entrega o registo do intervalo que começa neste UTC, e não espera: vai para
+//  Entrega o registo do limite de 5 min deste UTC — os totalizadores nesse
+//  instante —, e não espera: vai para
 //  a fila de gravação. Com a fila cheia, sai o registo mais antigo dela. Falso
 //  se for recusado — família ou tamanho errados, sem hora, ou sem flash — e o
 //  motivo vai para o log.
 bool armazenamentoGravarRegisto(FamiliaDeRegisto familia, int64_t utc, const uint8_t* bytes,
                                 uint8_t tamanho);
 
-//  Registos seguidos, a partir do intervalo deste UTC (arredondado para
-//  baixo), sem cabeçalho, mesmo que passem de um mês para o seguinte. O que
+//  Registos seguidos, a partir do limite deste UTC (arredondado para baixo),
+//  sem cabeçalho, mesmo que passem de um mês para o seguinte. O que
 //  não existe vem a REGISTO_SEM_VALOR. Para no registo do instante atual e na
 //  capacidade, e o lidos diz quantos saíram. Falso sem flash, sem hora ou com
 //  erro de leitura; neste último, o lidos diz até onde se chegou.

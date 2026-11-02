@@ -19,25 +19,15 @@
 //  novas.
 static const uint16_t LOGS_TAMANHO_DO_ANEL = 128;
 
-//  OS TRADUTORES NUMA LISTA CURTA, e não numa tabela indexada pelo código: os
-//  códigos vão até aos milhares, um bloco de cem por tarefa, e quase todos
-//  ficam por usar. Procura-se só ao formatar uma linha, quando alguém pede os
-//  logs. Um a mais é recusado no registo.
-static const uint8_t LOGS_MAXIMO_DE_TRADUTORES = 64;
-
-struct TradutorDeCodigo {
-  uint16_t             codigo;
-  TradutorDeValorDeLog tradutor;
-};
-
-static TradutorDeCodigo logsTradutores[LOGS_MAXIMO_DE_TRADUTORES];
-static uint8_t          logsNumeroDeTradutores = 0;
+//  UM LUGAR POR CÓDIGO COM NOME, na posição do nome dele na
+//  NOMES_DOS_CODIGOS_DE_LOG: o tamanho é o da tabela dos nomes, dado pelo
+//  compilador, e nunca falta lugar. Os códigos vão até aos milhares, um bloco
+//  de cem por tarefa, e por isso não se indexa pelo código.
+static TradutorDeValorDeLog logsTradutores[NUMERO_DE_NOMES_DE_CODIGOS_DE_LOG];
 
 static TradutorDeValorDeLog logsTradutorDe(uint16_t codigo) {
-  for (uint8_t i = 0; i < logsNumeroDeTradutores; i++) {
-    if (logsTradutores[i].codigo == codigo) return logsTradutores[i].tradutor;
-  }
-  return nullptr;
+  const int16_t posicao = posicaoDoNomeDoCodigoDeLog(codigo);
+  return (posicao >= 0) ? logsTradutores[posicao] : nullptr;
 }
 
 static MensagemDeLog     logsAnel[LOGS_TAMANHO_DO_ANEL];
@@ -69,9 +59,12 @@ void logsIniciar() {
 }
 
 bool logsRegistarTradutor(uint16_t codigo, TradutorDeValorDeLog tradutor) {
-  if (tradutor == nullptr || logsNumeroDeTradutores >= LOGS_MAXIMO_DE_TRADUTORES) return false;
-  if (logsTradutorDe(codigo) != nullptr) return false;
-  logsTradutores[logsNumeroDeTradutores++] = {codigo, tradutor};
+  const int16_t posicao = posicaoDoNomeDoCodigoDeLog(codigo);
+  if (tradutor == nullptr || posicao < 0 || logsTradutores[posicao] != nullptr) {
+    registarLog(LOG_AVISO, LOG_TRADUTOR_RECUSADO, (int32_t)codigo);
+    return false;
+  }
+  logsTradutores[posicao] = tradutor;
   return true;
 }
 

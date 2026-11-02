@@ -712,13 +712,13 @@ void relogioIniciar() {
     registarLog(LOG_FALHA, LOG_TAREFA_NAO_REGISTADA, (int32_t)BLOCO_DO_RELOGIO);
   }
 
-  logsRegistarTradutor(LOG_HORA_ESTABELECIDA,           relogioTraduzirUtc);
-  logsRegistarTradutor(LOG_HORA_CORRIGIDA,              relogioTraduzirDiferenca);
-  logsRegistarTradutor(LOG_HORA_SALTOU,                 relogioTraduzirDiferenca);
-  logsRegistarTradutor(LOG_HORA_CONFIRMADA,             relogioTraduzirSemConfirmacao);
-  logsRegistarTradutor(LOG_LEITURA_DO_RELOGIO_RECUSADA, relogioTraduzirRecusa);
-  logsRegistarTradutor(LOG_VERAO_DIVERGE_DA_REGRA,      relogioTraduzirVerao);
-  logsRegistarTradutor(LOG_HORA_LEGAL_MUDOU,            relogioTraduzirHoraLegal);
+  LOGS_REGISTAR_TRADUTOR(LOG_HORA_ESTABELECIDA,           relogioTraduzirUtc);
+  LOGS_REGISTAR_TRADUTOR(LOG_HORA_CORRIGIDA,              relogioTraduzirDiferenca);
+  LOGS_REGISTAR_TRADUTOR(LOG_HORA_SALTOU,                 relogioTraduzirDiferenca);
+  LOGS_REGISTAR_TRADUTOR(LOG_HORA_CONFIRMADA,             relogioTraduzirSemConfirmacao);
+  LOGS_REGISTAR_TRADUTOR(LOG_LEITURA_DO_RELOGIO_RECUSADA, relogioTraduzirRecusa);
+  LOGS_REGISTAR_TRADUTOR(LOG_VERAO_DIVERGE_DA_REGRA,      relogioTraduzirVerao);
+  LOGS_REGISTAR_TRADUTOR(LOG_HORA_LEGAL_MUDOU,            relogioTraduzirHoraLegal);
 
   if (xTaskCreatePinnedToCore(relogioTarefa, "relogio", PILHA_DO_RELOGIO, nullptr,
                               PRIORIDADE_DO_RELOGIO, &relogioHandle, NUCLEO_DO_RELOGIO) != pdPASS) {

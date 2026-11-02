@@ -2019,16 +2019,16 @@ void codecMundoIniciar() {
     registarLog(LOG_FALHA, LOG_TAREFA_NAO_REGISTADA, (int32_t)BLOCO_DO_CODEC_MUNDO);
   }
 
-  logsRegistarTradutor(LOG_CONTADOR_EM_SILENCIO,     codecTraduzirTrama);
-  logsRegistarTradutor(LOG_TRAMA_CRC_ERRADO,         codecTraduzirTrama);
-  logsRegistarTradutor(LOG_TRAMA_COMPRIMENTO_ERRADO, codecTraduzirComprimento);
-  logsRegistarTradutor(LOG_VALOR_EXPIROU,            codecTraduzirTrama);
-  logsRegistarTradutor(LOG_VALOR_VOLTOU,             codecTraduzirVoltou);
-  logsRegistarTradutor(LOG_TRAMA_MAL_FORMADA,        codecTraduzirMalFormada);
-  logsRegistarTradutor(LOG_TRAMA_EXCECAO_MODBUS,     codecTraduzirExcecao);
-  logsRegistarTradutor(LOG_LISTA_DA_BASE_ACERTADA,   codecTraduzirAcertada);
-  logsRegistarTradutor(LOG_LISTA_DA_BASE_RECUSADA,   codecTraduzirFalha);
-  logsRegistarTradutor(LOG_DADOS_DA_BASE_RECUSADOS,  codecTraduzirDadosRecusados);
+  LOGS_REGISTAR_TRADUTOR(LOG_CONTADOR_EM_SILENCIO,     codecTraduzirTrama);
+  LOGS_REGISTAR_TRADUTOR(LOG_TRAMA_CRC_ERRADO,         codecTraduzirTrama);
+  LOGS_REGISTAR_TRADUTOR(LOG_TRAMA_COMPRIMENTO_ERRADO, codecTraduzirComprimento);
+  LOGS_REGISTAR_TRADUTOR(LOG_VALOR_EXPIROU,            codecTraduzirTrama);
+  LOGS_REGISTAR_TRADUTOR(LOG_VALOR_VOLTOU,             codecTraduzirVoltou);
+  LOGS_REGISTAR_TRADUTOR(LOG_TRAMA_MAL_FORMADA,        codecTraduzirMalFormada);
+  LOGS_REGISTAR_TRADUTOR(LOG_TRAMA_EXCECAO_MODBUS,     codecTraduzirExcecao);
+  LOGS_REGISTAR_TRADUTOR(LOG_LISTA_DA_BASE_ACERTADA,   codecTraduzirAcertada);
+  LOGS_REGISTAR_TRADUTOR(LOG_LISTA_DA_BASE_RECUSADA,   codecTraduzirFalha);
+  LOGS_REGISTAR_TRADUTOR(LOG_DADOS_DA_BASE_RECUSADOS,  codecTraduzirDadosRecusados);
 
   if (xTaskCreatePinnedToCore(codecTarefa, "codec_mundo", PILHA_DO_CODEC_MUNDO, nullptr,
                               PRIORIDADE_DO_CODEC_MUNDO, &codecHandle,

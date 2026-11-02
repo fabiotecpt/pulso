@@ -1389,14 +1389,14 @@ void redeIniciar() {
     registarLog(LOG_FALHA, LOG_TAREFA_NAO_REGISTADA, (int32_t)BLOCO_DA_REDE);
   }
 
-  logsRegistarTradutor(LOG_AP_NO_AR,             redeTraduzirApNoAr);
-  logsRegistarTradutor(LOG_REDE_LIGADA,          redeTraduzirRssi);
-  logsRegistarTradutor(LOG_REDE_A_INSISTIR,      redeTraduzirInsistencia);
-  logsRegistarTradutor(LOG_REDE_CAIU,            redeTraduzirCaiu);
-  logsRegistarTradutor(LOG_REDE_NAO_LIGOU,       redeTraduzirNaoLigou);
-  logsRegistarTradutor(LOG_REDE_TROCOU_DE_PONTO, redeTraduzirTrocaDePonto);
-  logsRegistarTradutor(LOG_BASE_ENCONTRADA,      redeTraduzirBaseEncontrada);
-  logsRegistarTradutor(LOG_BASE_NAO_ENCONTRADA,  redeTraduzirBaseNaoEncontrada);
+  LOGS_REGISTAR_TRADUTOR(LOG_AP_NO_AR,             redeTraduzirApNoAr);
+  LOGS_REGISTAR_TRADUTOR(LOG_REDE_LIGADA,          redeTraduzirRssi);
+  LOGS_REGISTAR_TRADUTOR(LOG_REDE_A_INSISTIR,      redeTraduzirInsistencia);
+  LOGS_REGISTAR_TRADUTOR(LOG_REDE_CAIU,            redeTraduzirCaiu);
+  LOGS_REGISTAR_TRADUTOR(LOG_REDE_NAO_LIGOU,       redeTraduzirNaoLigou);
+  LOGS_REGISTAR_TRADUTOR(LOG_REDE_TROCOU_DE_PONTO, redeTraduzirTrocaDePonto);
+  LOGS_REGISTAR_TRADUTOR(LOG_BASE_ENCONTRADA,      redeTraduzirBaseEncontrada);
+  LOGS_REGISTAR_TRADUTOR(LOG_BASE_NAO_ENCONTRADA,  redeTraduzirBaseNaoEncontrada);
 
   WiFi.onEvent(redeAoDesligar, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
 

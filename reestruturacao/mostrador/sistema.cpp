@@ -421,11 +421,11 @@ void sistemaIniciar() {
     registarLog(LOG_FALHA, LOG_TAREFA_NAO_REGISTADA, (int32_t)BLOCO_DO_SISTEMA);
   }
 
-  logsRegistarTradutor(LOG_REINICIO_PEDIDO,           sistemaTraduzirMotivo);
-  logsRegistarTradutor(LOG_REINICIO_FORCADO,          sistemaTraduzirMotivo);
-  logsRegistarTradutor(LOG_REINICIO_NAO_ANUNCIADO,    sistemaTraduzirRazao);
-  logsRegistarTradutor(LOG_VIDA_DO_ARRANQUE_ANTERIOR, sistemaTraduzirVida);
-  logsRegistarTradutor(LOG_REINICIO_ANTERIOR_PEDIDO,  sistemaTraduzirMotivo);
+  LOGS_REGISTAR_TRADUTOR(LOG_REINICIO_PEDIDO,           sistemaTraduzirMotivo);
+  LOGS_REGISTAR_TRADUTOR(LOG_REINICIO_FORCADO,          sistemaTraduzirMotivo);
+  LOGS_REGISTAR_TRADUTOR(LOG_REINICIO_NAO_ANUNCIADO,    sistemaTraduzirRazao);
+  LOGS_REGISTAR_TRADUTOR(LOG_VIDA_DO_ARRANQUE_ANTERIOR, sistemaTraduzirVida);
+  LOGS_REGISTAR_TRADUTOR(LOG_REINICIO_ANTERIOR_PEDIDO,  sistemaTraduzirMotivo);
 
   //  Antes de tudo o resto: o bloco RTC ainda tem o que sobreviveu, e a partir
   //  daqui passa a ser deste arranque.

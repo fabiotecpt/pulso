@@ -46,7 +46,7 @@
 //      posição = (utc - t0) / intervalo      offset = 20 + posição × tamanho
 //
 //  é eterno. O utc de cada registo já vem como posição, posto por quem o
-//  montou: o início do intervalo.
+//  montou: o instante do limite, a que os totalizadores dizem respeito.
 //
 //  ---------------------------------------------------------------------------
 //  REGRAS QUE NÃO SE NEGOCEIAM
@@ -1413,19 +1413,19 @@ void armazenamentoIniciar() {
     registarLog(LOG_FALHA, LOG_TAREFA_NAO_REGISTADA, (int32_t)BLOCO_DO_ARMAZENAMENTO);
   }
 
-  logsRegistarTradutor(LOG_FLASH_FORMATADA,             armazenamentoTraduzirFormatada);
-  logsRegistarTradutor(LOG_FORMATACAO_FALHOU,           armazenamentoTraduzirFormatacaoFalhou);
-  logsRegistarTradutor(LOG_MONTAGEM_FALHOU,             armazenamentoTraduzirMontagemFalhou);
-  logsRegistarTradutor(LOG_FICHEIRO_CRIADO,             armazenamentoTraduzirMes);
-  logsRegistarTradutor(LOG_POSICOES_SEM_DADOS,          armazenamentoTraduzirPosicoes);
-  logsRegistarTradutor(LOG_FICHEIRO_APAGADO_POR_ESPACO, armazenamentoTraduzirMes);
-  logsRegistarTradutor(LOG_FICHEIRO_APAGADO_POR_IDADE,  armazenamentoTraduzirMes);
-  logsRegistarTradutor(LOG_ESCRITA_FALHOU,              armazenamentoTraduzirFalha);
-  logsRegistarTradutor(LOG_FICHEIRO_EM_QUARENTENA,      armazenamentoTraduzirMes);
-  logsRegistarTradutor(LOG_REGISTOS_DESCARTADOS,        armazenamentoTraduzirFilaCheia);
-  logsRegistarTradutor(LOG_DESCARTES_TERMINARAM,        armazenamentoTraduzirPerdidos);
-  logsRegistarTradutor(LOG_REGISTO_RECUSADO,            armazenamentoTraduzirRecusa);
-  logsRegistarTradutor(LOG_TEMPORARIOS_APAGADOS,        armazenamentoTraduzirTemporarios);
+  LOGS_REGISTAR_TRADUTOR(LOG_FLASH_FORMATADA,             armazenamentoTraduzirFormatada);
+  LOGS_REGISTAR_TRADUTOR(LOG_FORMATACAO_FALHOU,           armazenamentoTraduzirFormatacaoFalhou);
+  LOGS_REGISTAR_TRADUTOR(LOG_MONTAGEM_FALHOU,             armazenamentoTraduzirMontagemFalhou);
+  LOGS_REGISTAR_TRADUTOR(LOG_FICHEIRO_CRIADO,             armazenamentoTraduzirMes);
+  LOGS_REGISTAR_TRADUTOR(LOG_POSICOES_SEM_DADOS,          armazenamentoTraduzirPosicoes);
+  LOGS_REGISTAR_TRADUTOR(LOG_FICHEIRO_APAGADO_POR_ESPACO, armazenamentoTraduzirMes);
+  LOGS_REGISTAR_TRADUTOR(LOG_FICHEIRO_APAGADO_POR_IDADE,  armazenamentoTraduzirMes);
+  LOGS_REGISTAR_TRADUTOR(LOG_ESCRITA_FALHOU,              armazenamentoTraduzirFalha);
+  LOGS_REGISTAR_TRADUTOR(LOG_FICHEIRO_EM_QUARENTENA,      armazenamentoTraduzirMes);
+  LOGS_REGISTAR_TRADUTOR(LOG_REGISTOS_DESCARTADOS,        armazenamentoTraduzirFilaCheia);
+  LOGS_REGISTAR_TRADUTOR(LOG_DESCARTES_TERMINARAM,        armazenamentoTraduzirPerdidos);
+  LOGS_REGISTAR_TRADUTOR(LOG_REGISTO_RECUSADO,            armazenamentoTraduzirRecusa);
+  LOGS_REGISTAR_TRADUTOR(LOG_TEMPORARIOS_APAGADOS,        armazenamentoTraduzirTemporarios);
 
   consolaRegistarComando("ficheiros", armazenamentoComandoFicheiros,
                          "os ficheiros da flash, com o tamanho de cada um, e o espaço");

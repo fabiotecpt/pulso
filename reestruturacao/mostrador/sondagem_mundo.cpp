@@ -778,14 +778,14 @@ void sondagemMundoIniciar() {
     registarLog(LOG_FALHA, LOG_TAREFA_NAO_REGISTADA, (int32_t)BLOCO_DA_SONDAGEM_MUNDO);
   }
 
-  logsRegistarTradutor(LOG_MUNDO_APURADO,            sondagemTraduzirPotencia);
-  logsRegistarTradutor(LOG_MUNDO_NAO_APURADO,        sondagemTraduzirRegisto);
-  logsRegistarTradutor(LOG_MUNDO_MUDOU,              sondagemTraduzirMudancas);
-  logsRegistarTradutor(LOG_SONDA_EM_SILENCIO,        sondagemTraduzirSonda);
-  logsRegistarTradutor(LOG_SONDA_CRC_ERRADO,         sondagemTraduzirSonda);
-  logsRegistarTradutor(LOG_SONDA_COMPRIMENTO_ERRADO, sondagemTraduzirComprimento);
-  logsRegistarTradutor(LOG_SONDA_MAL_FORMADA,        sondagemTraduzirMalFormada);
-  logsRegistarTradutor(LOG_SONDA_EXCECAO_MODBUS,     sondagemTraduzirExcecao);
+  LOGS_REGISTAR_TRADUTOR(LOG_MUNDO_APURADO,            sondagemTraduzirPotencia);
+  LOGS_REGISTAR_TRADUTOR(LOG_MUNDO_NAO_APURADO,        sondagemTraduzirRegisto);
+  LOGS_REGISTAR_TRADUTOR(LOG_MUNDO_MUDOU,              sondagemTraduzirMudancas);
+  LOGS_REGISTAR_TRADUTOR(LOG_SONDA_EM_SILENCIO,        sondagemTraduzirSonda);
+  LOGS_REGISTAR_TRADUTOR(LOG_SONDA_CRC_ERRADO,         sondagemTraduzirSonda);
+  LOGS_REGISTAR_TRADUTOR(LOG_SONDA_COMPRIMENTO_ERRADO, sondagemTraduzirComprimento);
+  LOGS_REGISTAR_TRADUTOR(LOG_SONDA_MAL_FORMADA,        sondagemTraduzirMalFormada);
+  LOGS_REGISTAR_TRADUTOR(LOG_SONDA_EXCECAO_MODBUS,     sondagemTraduzirExcecao);
 
   if (xTaskCreatePinnedToCore(sondagemTarefa, "sondagem_mundo", PILHA_DA_SONDAGEM_MUNDO, nullptr,
                               PRIORIDADE_DA_SONDAGEM_MUNDO, &sondagemHandle,

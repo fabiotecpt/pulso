@@ -40,7 +40,7 @@
 
 //  A marca do motor. Muda sempre que o método muda, para o .wasm embutido no
 //  firmware se poder conferir contra o motor que compilou com ele.
-static const uint16_t VERSAO_DO_MOTOR_DE_ENERGIA = 1;
+static const uint16_t VERSAO_DO_MOTOR_DE_ENERGIA = 2;
 
 // ---------------------------------------------------------------------------
 //  Medidas, em segundos de UTC
@@ -51,7 +51,8 @@ static const int64_t MOTOR_HORA_S      = 3600LL;
 static const int64_t MOTOR_DIA_S       = 86400LL;
 
 //  Distância máxima entre uma leitura e o limite de 5 min para entrar na
-//  conta do registo.
+//  conta do registo. É a margem única: passado este tempo, nenhuma leitura
+//  pode contar para o limite, e ele decide-se sem esperar mais.
 static const int64_t MOTOR_TOLERANCIA_DO_LIMITE_S = 60LL;
 
 //  Quantos registos em falta entre dois postes ainda se interpolam. Mais do
@@ -279,7 +280,7 @@ void motorAmostrar(MotorDeEnergia& m, uint8_t totalizador, int64_t utc, int64_t 
                    int64_t instanteEmMs);
 
 //  Decide os limites que já se podem decidir: os totalizadores já passaram o
-//  limite, ou o relógio já passou o fim do intervalo seguinte.
+//  limite, ou o relógio já passou a tolerância depois dele.
 void motorDecidirLimites(MotorDeEnergia& m, int64_t agoraUtc);
 
 //  Com a lacuna aberta, a primeira leitura depois da falta é o poste final.

@@ -5,7 +5,7 @@
 //  tarefa presa à espera de um log é pior do que um log perdido.
 //
 //  O SIGNIFICADO DO VALOR é de quem regista o código: escreve o tradutor, e
-//  entrega-o no seu Iniciar() pela logsRegistarTradutor. A logs mostra o texto
+//  entrega-o no seu Iniciar() pela LOGS_REGISTAR_TRADUTOR. A logs mostra o texto
 //  ao lado do número e não sabe o que nenhum dos dois quer dizer.
 //
 //  OS LOGS NÃO SE ESCREVEM SOZINHOS EM LADO NENHUM: guardam-se, e vê-os quem
@@ -63,9 +63,14 @@ void logsIniciar();
 
 void registarLog(NivelDeLog nivel, uint16_t codigo, int32_t valor);
 
-//  Um código, um dono: um segundo tradutor para o mesmo código é recusado.
-//  Chama-se no Iniciar(), antes de as tarefas correrem.
+//  Um código, um dono: um segundo tradutor para o mesmo código é recusado, e
+//  diz-se no log ("Tradutor recusado", com o código), logo no arranque.
+//  Chama-se no Iniciar(), antes de as tarefas correrem, SEMPRE PELA MACRO de
+//  baixo: é ela que não deixa compilar um código sem nome na
+//  NOMES_DOS_CODIGOS_DE_LOG, que é onde ele ganha o lugar do tradutor.
 bool logsRegistarTradutor(uint16_t codigo, TradutorDeValorDeLog tradutor);
+
+#define LOGS_REGISTAR_TRADUTOR(codigo, tradutor)                                             do {                                                                                         static_assert(posicaoDoNomeDoCodigoDeLog(codigo) >= 0,                                                   "codigo de log sem nome na NOMES_DOS_CODIGOS_DE_LOG (vocabulario.h)");       logsRegistarTradutor((codigo), (tradutor));                                              } while (0)
 
 //  Da entrada "desde" (zero é a mais recente) para trás, até "quantos"
 //  entradas. Com soAtual, só as deste arranque.
