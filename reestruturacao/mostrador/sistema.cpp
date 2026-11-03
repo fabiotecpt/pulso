@@ -38,6 +38,7 @@
 #include <esp_heap_caps.h>
 
 #include "sistema.h"
+#include "agregacao_eletrica.h"
 #include "armazenamento.h"
 #include "registo.h"
 #include "logs.h"
@@ -296,12 +297,17 @@ static void sistemaAmostrarTemperatura(EstadoSistema& d) {
 
 //  Falso enquanto houver quem ainda não tenha acabado de salvar.
 //
-//  QUEM TEM ALGO A SALVAR ENTRA AQUI, com a sua xxxJaSalvou(): o
-//  armazenamento, com a fila de gravação, e os logs, com o anel.
+//  QUEM TEM ALGO A SALVAR ENTRA AQUI, com a sua xxxJaSalvou(): a
+//  agregacao_eletrica, com o minuto e os 5 min a meio, o armazenamento, com a
+//  fila de gravação, e os logs, com o anel.
 //  Quem não tem nada pendente diz que sim: dizer que não fazia todos os
 //  reinícios esperarem até à máxima e saírem com um aviso de "reinício
 //  forçado" — e um aviso que aparece sempre deixa de se ler.
-static bool sistemaReinicioTodosJaSalvaram() { return armazenamentoJaSalvou() && logsJaSalvou(); }
+//  A agregacao_eletrica entrega ao armazenamento o que vai a meio: vem antes
+//  dele, para a fila não parecer vazia antes de a entrega lá chegar.
+static bool sistemaReinicioTodosJaSalvaram() {
+  return agregacaoEletricaJaSalvou() && armazenamentoJaSalvou() && logsJaSalvou();
+}
 
 //  O anúncio, e a marca na RTC LOGO AQUI, e não à beira do esp_restart():
 //  durante a espera um watchdog pode entrar primeiro, e o arranque seguinte

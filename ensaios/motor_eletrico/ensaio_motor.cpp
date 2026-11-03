@@ -91,6 +91,22 @@ static void aoFecharExtremos(void*, const ExtremosEletricos& x) {
 
 static const LigacoesDoMotorEletrico LIGACOES = {nullptr, horaLegal, aoFecharMinuto, aoFecharExtremos};
 
+//  A hora legal de Lisboa: UTC+1 do último domingo de março ao último
+//  domingo de outubro, às 01:00 UTC. Para os dias de 23 h e de 25 h.
+static int64_t ultimoDomingoUtc(int32_t ano, int32_t mes) {
+  int64_t dias = motorDiasDesdeEpoca(motorData(ano, mes + 1, 1)) - 1;   // o último dia do mês
+  while ((dias + 4) % 7 != 0) dias--;                                    // 1970-01-01 foi quinta
+  return dias * MOTOR_DIA_S + 3600;
+}
+
+static bool horaLegalLisboa(void*, int64_t utc, HoraLegalDoMotor& h) {
+  const int32_t ano   = motorDataDeDias(utc / MOTOR_DIA_S) / 10000;
+  const bool    verao = utc >= ultimoDomingoUtc(ano, 3) && utc < ultimoDomingoUtc(ano, 10);
+  return horaLegal(nullptr, utc + (verao ? 3600 : 0), h);
+}
+
+static const LigacoesDoMotorEletrico LISBOA = {nullptr, horaLegalLisboa, nullptr, nullptr};
+
 //  2026-11-02 00:00:00 UTC.
 static const int64_t DIA = 1793577600LL;
 
@@ -304,6 +320,71 @@ static void ensaiarResumos() {
   conferir("a média não a conta", r.tensao[0].media, 2400);
 }
 
+static void ensaiarDiaEmCurso() {
+  titulo("O dia legal pela fronteira (Lisboa, com a mudança de hora)");
+  const LigacoesDoMotor datas = {nullptr, horaLegalLisboa};
+  //  Outubro de 2026 (dia 25 de 25 h) e março (dia 29 de 23 h), minuto a minuto.
+  const int64_t inicios[2] = {motorDiasDesdeEpoca(20261023) * MOTOR_DIA_S, motorDiasDesdeEpoca(20260327) * MOTOR_DIA_S};
+  int64_t       diferentes = 0, perguntas = 0;
+  for (uint8_t k = 0; k < 2; k++) {
+    DiaLegalEmCurso dia = {};
+    for (int64_t utc = inicios[k]; utc < inicios[k] + 4 * MOTOR_DIA_S; utc += 60) {
+      const int32_t antes = dia.data;
+      const int32_t pela  = eletricoDataLegal(LISBOA, utc, &dia);
+      if (dia.data != antes) perguntas++;
+      if (pela != motorDataLegal(datas, utc)) diferentes++;
+    }
+  }
+  conferir("minutos com o dia errado", diferentes, 0);
+  conferir("dias atravessados (4 + 5, o último de março já é dia 31; em vez de 11520 perguntas)", perguntas, 9);
+
+  DiaLegalEmCurso dia = {};
+  eletricoDataLegal(LISBOA, motorDiasDesdeEpoca(20261025) * MOTOR_DIA_S + 43200, &dia);
+  conferir("25 de outubro tem 25 h", dia.fimUtc - dia.inicioUtc, 25 * 3600);
+  eletricoDataLegal(LISBOA, motorDiasDesdeEpoca(20260329) * MOTOR_DIA_S + 43200, &dia);
+  conferir("29 de março tem 23 h", dia.fimUtc - dia.inicioUtc, 23 * 3600);
+}
+
+static void ensaiarEmpateERetoma() {
+  titulo("O empate, e o que ficou a meio antes de um reinício");
+  eletricoLimparResumos(dias);
+  MinutoEletrico m = {};
+  m.utc            = DIA + 600;
+  m.temTensao[0]   = true;
+  m.tensao[0]      = 2300;
+  ExtremosEletricos x;
+  eletricoExtremosDoMinuto(m, x);
+  eletricoSomarExtremos(dias, LIGACOES, x, false);
+  ExtremosEletricos lido = {};
+  lido.utc               = DIA + 600;
+  lido.tensaoMinima[0]   = {true, false, 2300, DIA + 600, 0};
+  eletricoSomarExtremos(dias, LIGACOES, lido);
+  IndicadoresEletricos r = {};
+  eletricoIndicadores(dias, LIGACOES, 1, DIA + 3600, nullptr, r);
+  conferir("no empate, a leitura ganha à média", r.tensao[0].minima.adaptado, 0);
+
+  //  Antes do reinício: uma leitura de 230,0 V no minuto e nos 5 min abertos.
+  ParametrosDoMotorEletrico p = {false, 0};
+  eletricoIniciar(motor, p, LIGACOES);
+  eletricoAmostrarTensao(motor, 0, DIA + 610, 2300, 1);
+  MinutoEletrico    minuto;
+  ExtremosEletricos extremos;
+  conferir("há minuto parcial", eletricoMinutoParcial(motor, minuto), 1);
+  conferir("há extremos parciais", eletricoExtremosParciais(motor, extremos), 1);
+  conferir("o minuto parcial", minuto.tensao[0], 2300);
+
+  //  Depois: retoma-se, e chega uma leitura de 240,0 V no mesmo minuto.
+  minutosFechados = extremosFechados = 0;
+  eletricoIniciar(motor, p, LIGACOES);
+  eletricoRetomarMinuto(motor, minuto);
+  eletricoRetomarExtremos(motor, extremos);
+  eletricoAmostrarTensao(motor, 0, DIA + 640, 2400, 2);
+  eletricoFecharPorTempo(motor, DIA + 1200);
+  conferir("o minuto junta a parcial e a nova", ultimoMinuto.tensao[0], 2351);
+  conferir("os extremos juntam as duas: mínima", ultimosExtremos.tensaoMinima[0].valor, 2300);
+  conferir("máxima", ultimosExtremos.tensaoMaxima[0].valor, 2400);
+}
+
 extern "C" int correr() {
   ensaiarContas();
   ensaiarIcp();
@@ -311,6 +392,8 @@ extern "C" int correr() {
   ensaiarMotorMonofasico();
   ensaiarMotorTrifasico();
   ensaiarResumos();
+  ensaiarDiaEmCurso();
+  ensaiarEmpateERetoma();
   texto(falhas == 0 ? "Tudo certo." : "Há falhas: ");
   if (falhas != 0) numero(falhas);
   fim();

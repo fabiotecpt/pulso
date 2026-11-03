@@ -46,12 +46,17 @@ OPCOES_LISTA(ResultadoDaReconstrucaoEletrica,
              OPCAO(RECONSTRUCAO_ELETRICA_CONCLUIDA,      "concluida",      "Concluída"),
              OPCAO(RECONSTRUCAO_ELETRICA_LEITURA_FALHOU, "leitura_falhou", "A leitura falhou"))
 
-//  De onde veio um valor: de uma leitura deste arranque, ou dos ficheiros, na
-//  reconstrução. Na potência mínima, o reconstruído é a aparente média de um
-//  minuto, e não a ativa: uma aproximação por cima.
+//  De onde veio um valor:
+//    medido        de uma leitura deste arranque
+//    reconstruído  dos ficheiros, na reconstrução: um extremo lido do
+//                  ficheiro dos extremos
+//    adaptado      dos ficheiros, mas de um valor indireto: a média de um
+//                  minuto no lugar de um extremo, ou, na potência mínima, a
+//                  aparente média no lugar da ativa (uma aproximação por cima)
 OPCOES_LISTA(OrigemDoValor,
              OPCAO(VALOR_MEDIDO,       "medido",       "Medido"),
-             OPCAO(VALOR_RECONSTRUIDO, "reconstruido", "Reconstruído dos ficheiros"))
+             OPCAO(VALOR_RECONSTRUIDO, "reconstruido", "Reconstruído"),
+             OPCAO(VALOR_ADAPTADO,     "adaptado",     "Reconstrução adaptada"))
 
 // ============================================================================
 //  Os parâmetros
@@ -268,10 +273,12 @@ DADO(uint32_t, registosRecusados, BLOCO_DA_AGREGACAO_ELETRICA + 52, 1, 0,
 //  A reconstrução
 // ============================================================================
 //  Lê os últimos 30 dias legais dos ficheiros de extremos e de médias, para
-//  os resumos dos dias, e os dois últimos dias, para a potência mínima. Um
-//  intervalo de 5 min sem extremos (o que estava em curso num corte) recebe
-//  os das médias dos minutos dele, sem contar no tempo conhecido. O último
-//  minuto gravado diz até quando o Mostrador esteve vivo antes deste
+//  os resumos dos dias, e os dois últimos dias, para a potência mínima. Cada
+//  minuto entra também como extremo adaptado, sem contar no tempo conhecido:
+//  preenche os intervalos de 5 min que perderam os extremos num corte. Os
+//  registos do minuto e dos 5 min em curso são os que ficaram a meio antes
+//  de um reinício anunciado: retomam-se, e as contas continuam deles. O
+//  último minuto gravado diz até quando o Mostrador esteve vivo antes deste
 //  arranque.
 
 DADO(ResultadoDaReconstrucaoEletrica, resultadoDaReconstrucao, BLOCO_DA_AGREGACAO_ELETRICA + 60, 1,
@@ -292,6 +299,11 @@ DADO(int64_t, reconstrucaoDesdeEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 63, 1, SEM_V
 DADO(uint32_t, registosLidosNaReconstrucao, BLOCO_DA_AGREGACAO_ELETRICA + 64, 1, 0,
      .rotulo = "Registos lidos", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao")
 
+//  Do início ao fim da reconstrução: a leitura dos ficheiros e as contas.
+DADO(int64_t, duracaoDaReconstrucaoMs, BLOCO_DA_AGREGACAO_ELETRICA + 66, 1, SEM_VALOR,
+     .rotulo = "Duração da reconstrução", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao",
+     .tempo = TEMPO_DURACAO)
+
 DADO(int64_t, ultimoRegistoAntesDoArranqueEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 65, 1, SEM_VALOR,
      .rotulo = "Último minuto gravado antes do arranque", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "reconstrucao", .tempo = TEMPO_ISO_DE_UTC)
@@ -303,8 +315,8 @@ DADO(int64_t, ultimoRegistoAntesDoArranqueEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 6
 //  com sinal (negativa com produção a injetar). Conta uma leitura quando ela
 //  e o agora estão dentro da janela; a primeira leitura de cada janela
 //  recomeça a conta, e até lá fica o valor da anterior. Não vai para a
-//  flash: no arranque, reconstrói-se das médias de 1 min da aparente, e a
-//  origem di-lo; uma leitura medida menor passa-a a medida.
+//  flash: no arranque, reconstrói-se das médias de 1 min da aparente, com a
+//  origem adaptada; uma leitura medida menor passa-a a medida.
 
 DADO(bool, aMedirPotenciaAtivaMinimaDoDia, BLOCO_DA_AGREGACAO_ELETRICA + 70, 1, SEM_VALOR,
      .rotulo = "A medir a potência ativa mínima", .leitura = CANAIS_DE_CONSULTA | ECRA,
@@ -470,7 +482,7 @@ DADO(int64_t, disparoDoIcpPrevistoL3EmMs, BLOCO_DA_AGREGACAO_ELETRICA + 99, 1, S
        .unidade = "%", .decimais = 1, .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G)
 
 #define AEL_AMBITO(A_NOME, A_I, A_R, G)                                                          \
-  AEL_APARENTE(A_NOME, A_I, A_R, , SERIE_TOTAL, "", G)                                           \
+  AEL_APARENTE(A_NOME, A_I, A_R, , SERIE_TOTAL, "", G "_agregado")                               \
   AEL_TENSAO(A_NOME, A_I, A_R, L1, SERIE_L1, " (L1)", G "_l1")                                   \
   AEL_APARENTE(A_NOME, A_I, A_R, L1, SERIE_L1, " (L1)", G "_l1")                                 \
   AEL_TENSAO(A_NOME, A_I, A_R, L2, SERIE_L2, " (L2)", G "_l2")                                   \

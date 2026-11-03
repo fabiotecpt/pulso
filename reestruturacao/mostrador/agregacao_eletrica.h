@@ -34,6 +34,12 @@ void agregacaoEletricaIniciar();
 //  quem a tira não a põe na pilha.
 void agregacaoEletricaLer(EstadoAgregacaoEletrica& destino);
 
+//  O "já salvei" que o sistema pergunta antes de reiniciar: o minuto e os
+//  5 min que estavam a meio já foram entregues ao armazenamento, para o
+//  arranque seguinte os retomar. Fora de regime, verdadeiro: não há contas a
+//  meio.
+bool agregacaoEletricaJaSalvou();
+
 //  A leitura parcial: a função recebe o estado debaixo da tranca e copia o que
 //  lhe interessa, e mais nada.
 void agregacaoEletricaConsultar(void (*funcao)(const EstadoAgregacaoEletrica& estado, void* contexto),

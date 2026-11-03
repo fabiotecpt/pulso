@@ -13,7 +13,9 @@
 //  médias) e um por 5 min (os extremos), e no arranque lê os dos últimos 30
 //  dias. Gravar de minuto a minuto faz um corte de energia perder no máximo
 //  um minuto de médias e 5 min de extremos; os extremos perdidos tiram-se,
-//  na reconstrução, das médias desses minutos.
+//  na reconstrução, das médias desses minutos. Num reinício anunciado, o
+//  minuto e os 5 min que vão a meio gravam-se antes, nas posições deles, e o
+//  arranque seguinte retoma-os.
 //
 //  O EXCESSO NO ICP. Quando o contador abre o ICP, o Mostrador fica sem
 //  corrente, e o que estava por gravar perde-se. Por isso o excesso e o fim
@@ -35,6 +37,7 @@
 #include "codec_mundo.h"
 #include "sondagem_mundo.h"
 #include "relogio.h"
+#include "sistema.h"
 
 #include <esp_heap_caps.h>
 
@@ -75,7 +78,6 @@ static EstadoAgregacaoEletrica aelTrabalho;
 static MotorEletrico           aelMotor;
 static ResumoDoDia*            aelDias  = nullptr;   // ELETRICO_DIAS_DOS_RESUMOS, na PSRAM
 static uint8_t*                aelBloco = nullptr;   // a reconstrução, na PSRAM
-static uint8_t*                aelComExtremos = nullptr;   // um bit por intervalo de 5 min, na reconstrução
 static size_t                  aelTamanhoDoBloco = 0;
 
 //  Do mundo, fixados ao entrar em regime: o mundo não muda em execução.
@@ -95,6 +97,11 @@ static ContadorDoIcp aelIcp[ELETRICO_SERIES];
 //  A janela das horas a que pertence o valor da potência mínima de cada
 //  série: a data legal em que ela começou. 0 = nenhuma.
 static int32_t aelJanelaDaPotenciaMinima[ELETRICO_SERIES];
+
+//  O reinício anunciado: em regime há contas a meio, e entregam-se uma vez.
+//  Lidas pelo sistema, na tarefa dele: cada uma lê-se numa instrução.
+static volatile bool aelEmRegime          = false;
+static volatile bool aelParciaisEntregues = false;
 
 static uint32_t aelLeiturasVelhas    = 0;
 static uint32_t aelRegistosEntregues = 0;
@@ -472,7 +479,7 @@ static void aelDefinirDecimas(CampoDecimas* campo, int16_t decimas) {
 
 static void aelDefinirOrigem(CampoDaOrigem* campo, const ExtremoEletrico& e) {
   if (campo == nullptr) return;
-  if (e.existe) campo->definir(e.medido ? VALOR_MEDIDO : VALOR_RECONSTRUIDO);
+  if (e.existe) campo->definir(e.adaptado ? VALOR_ADAPTADO : (e.medido ? VALOR_MEDIDO : VALOR_RECONSTRUIDO));
   else          campo->semValor();
 }
 
@@ -543,14 +550,15 @@ static int32_t aelJanelaDe(int64_t utc) {
 //  Um valor para a mínima de uma série. A primeira de cada janela recomeça a
 //  conta; dentro dela, fica a menor. Uma medida menor passa a origem a
 //  medida.
-static void aelSomarPotenciaMinima(uint8_t serie, int64_t utc, int64_t valor, int64_t instanteEmMs, bool medido) {
+static void aelSomarPotenciaMinima(uint8_t serie, int64_t utc, int64_t valor, int64_t instanteEmMs,
+                                   OrigemDoValor origem) {
   const int32_t janela = aelJanelaDe(utc);
   if (janela == 0) return;
 
   Dado<int32_t, true>& minima = *aelPotenciaMinima[serie];
   if (janela == aelJanelaDaPotenciaMinima[serie] && minima.valorJaExisteFuncao() && valor >= minima.valor) return;
   minima.definir(aelParaInt32(valor), instanteEmMs);
-  aelOrigemDaPotenciaMinima[serie]->definir(medido ? VALOR_MEDIDO : VALOR_RECONSTRUIDO);
+  aelOrigemDaPotenciaMinima[serie]->definir(origem);
   aelJanelaDaPotenciaMinima[serie] = janela;
 }
 
@@ -662,7 +670,7 @@ static void aelRecolherLeituras(int64_t agoraUtc) {
     //  A potência mínima só com o agora dentro da janela: uma leitura
     //  atrasada de uma janela que já acabou não mexe em nada.
     if (aelLeituraNova(l.ativa[s], aelUltimaAtiva[s], agoraUtc, utc) && aMedir) {
-      aelSomarPotenciaMinima(s, utc, l.ativa[s].valor, l.ativa[s].instanteEmMs, true);
+      aelSomarPotenciaMinima(s, utc, l.ativa[s].valor, l.ativa[s].instanteEmMs, VALOR_MEDIDO);
     }
     int64_t va = 0, instante = 0;
     if (aelAparenteDoIcp(l, s, va, instante) && instante != 0 && instante != aelUltimaDoIcp[s]) {
@@ -775,24 +783,24 @@ static uint32_t aelLerFamilia(FamiliaDeRegisto familia, uint8_t tamanho, int64_t
   return lidosNoTotal;
 }
 
-static const uint16_t AEL_INTERVALOS_DA_RECONSTRUCAO =
-    (uint16_t)(ELETRICO_DIAS_DOS_RESUMOS * (MOTOR_DIA_S / ELETRICO_INTERVALO_S));
-
-//  O índice de um intervalo de 5 min na marca; -1 fora dela.
-static int32_t aelIndiceDoIntervalo(int64_t desdeUtc, int64_t utc) {
-  const int64_t i = (utc - desdeUtc) / ELETRICO_INTERVALO_S;
-  return (i >= 0 && i < AEL_INTERVALOS_DA_RECONSTRUCAO) ? (int32_t)i : -1;
-}
-
 static void aelReconstruir(int64_t agoraUtc) {
   EstadoAgregacaoEletrica& d = aelTrabalho;
-  d.reconstrucaoIniciadaEmMs.definir(agoraEmMs());
+  const int64_t inicioEmMs   = agoraEmMs();
+  d.reconstrucaoIniciadaEmMs.definir(inicioEmMs);
 
   LigacoesDoMotor datas = {};
   datas.horaLegal       = aelHoraLegal;
   const int32_t hoje    = motorDataLegal(datas, agoraUtc);
   const int64_t desde   = (hoje != 0) ? motorMeiaNoite(datas, motorDataMenosDias(hoje, ELETRICO_DIAS_DOS_RESUMOS - 2), agoraUtc) : 0;
   const int64_t desdeDaPotenciaMinima = agoraUtc - AEL_DIAS_DA_POTENCIA_MINIMA * MOTOR_DIA_S;
+
+  //  Os intervalos em curso: um registo deles só pode ter ficado a meio.
+  const int64_t minutoEmCurso   = agoraUtc - agoraUtc % ELETRICO_MINUTO_S;
+  const int64_t extremosEmCurso = agoraUtc - agoraUtc % ELETRICO_INTERVALO_S;
+  MinutoEletrico    minutoARetomar   = {};
+  ExtremosEletricos extremosARetomar = {};
+  bool              retomarMinuto    = false;
+  bool              retomarExtremos  = false;
 
   int64_t ultimoMinutoUtc = 0;
   if (!armazenamentoGuardaRegistos() || desde <= 0 || aelDias == nullptr || aelBloco == nullptr) {
@@ -804,17 +812,21 @@ static void aelReconstruir(int64_t agoraUtc) {
     bool     falhou = false;
     uint32_t lidos  = 0;
 
-    if (aelComExtremos != nullptr) memset(aelComExtremos, 0, (AEL_INTERVALOS_DA_RECONSTRUCAO + 7) / 8);
-    const int64_t inicioDosIntervalos = desde - desde % ELETRICO_INTERVALO_S;
+    //  A hora legal só se pergunta quando um registo sai do dia em curso.
+    DiaLegalEmCurso diaDosExtremos = {};
+    DiaLegalEmCurso diaDosMinutos  = {};
 
     bool falhouNosExtremos = false;
     lidos += aelLerFamilia(aelFamiliaDosExtremos(), aelTamanhoDosExtremos(), ELETRICO_INTERVALO_S, desde, agoraUtc,
                            falhouNosExtremos, [&](const uint8_t* registo, int64_t utc) {
                              ExtremosEletricos x;
                              if (!aelDescodificarExtremos(registo, utc, x)) return;
-                             eletricoSomarExtremos(aelDias, AEL_LIGACOES, x);
-                             const int32_t i = aelIndiceDoIntervalo(inicioDosIntervalos, utc);
-                             if (i >= 0 && aelComExtremos != nullptr) aelComExtremos[i / 8] |= (uint8_t)(1u << (i % 8));
+                             if (utc == extremosEmCurso) {
+                               extremosARetomar = x;
+                               retomarExtremos  = true;
+                               return;
+                             }
+                             eletricoSomarExtremos(aelDias, AEL_LIGACOES, x, true, &diaDosExtremos);
                            });
     if (falhouNosExtremos) {
       registarLog(LOG_AVISO, LOG_RECONSTRUCAO_ELETRICA_FALHOU, (int32_t)aelFamiliaDosExtremos());
@@ -824,24 +836,26 @@ static void aelReconstruir(int64_t agoraUtc) {
                            [&](const uint8_t* registo, int64_t utc) {
                              MinutoEletrico m;
                              if (!aelDescodificarMinuto(registo, utc, m)) return;
-                             eletricoSomarMinuto(aelDias, AEL_LIGACOES, m);
                              ultimoMinutoUtc = utc;
-
-                             //  O intervalo deste minuto perdeu os extremos.
-                             const int32_t i = aelIndiceDoIntervalo(inicioDosIntervalos, utc);
-                             if (i >= 0 && aelComExtremos != nullptr &&
-                                 (aelComExtremos[i / 8] & (1u << (i % 8))) == 0) {
-                               ExtremosEletricos x;
-                               eletricoExtremosDoMinuto(m, x);
-                               eletricoSomarExtremos(aelDias, AEL_LIGACOES, x, false);
+                             if (utc == minutoEmCurso) {
+                               minutoARetomar = m;
+                               retomarMinuto  = true;
+                               return;
                              }
+                             eletricoSomarMinuto(aelDias, AEL_LIGACOES, m, &diaDosMinutos);
+
+                             //  A média também como extremo, adaptado: preenche os
+                             //  intervalos que perderam os extremos.
+                             ExtremosEletricos x;
+                             eletricoExtremosDoMinuto(m, x);
+                             eletricoSomarExtremos(aelDias, AEL_LIGACOES, x, false, &diaDosMinutos);
 
                              if (utc < desdeDaPotenciaMinima) return;
                              int64_t instante = 0;
                              relogioInstanteDe(utc, instante);
                              for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
                                if (aelSerieExiste(s) && m.temAparente[s]) {
-                                 aelSomarPotenciaMinima(s, utc, m.aparente[s], instante, false);
+                                 aelSomarPotenciaMinima(s, utc, m.aparente[s], instante, VALOR_ADAPTADO);
                                }
                              }
                            });
@@ -853,9 +867,34 @@ static void aelReconstruir(int64_t agoraUtc) {
     registarLog(LOG_NOTA, LOG_RECONSTRUCAO_ELETRICA_CONCLUIDA, aelParaInt32((int64_t)lidos));
   }
 
+  //  O que ficou a meio antes do reinício: as contas continuam daí.
+  if (retomarMinuto) eletricoRetomarMinuto(aelMotor, minutoARetomar);
+  if (retomarExtremos) eletricoRetomarExtremos(aelMotor, extremosARetomar);
+
   if (ultimoMinutoUtc > 0) d.ultimoRegistoAntesDoArranqueEmUtc.definir(ultimoMinutoUtc);
   aelPublicarIndicadores(agoraUtc);
   d.reconstrucaoConcluidaEmMs.definir(agoraEmMs());
+  d.duracaoDaReconstrucaoMs.definir(agoraEmMs() - inicioEmMs);
+}
+
+//  Com o reinício anunciado, o minuto e os 5 min que vão a meio vão para as
+//  posições deles, uma vez. Se fecharem antes do reinício, o registo final
+//  escreve por cima.
+static void aelEntregarParciais() {
+  if (aelParciaisEntregues || !vaiReiniciar()) return;
+  MinutoEletrico m;
+  if (eletricoMinutoParcial(aelMotor, m)) {
+    uint8_t bytes[TAMANHO_DO_REGISTO_TRI_ELETRICO];
+    aelMontarMinuto(m, bytes);
+    aelEntregar(aelFamiliaDosMinutos(), m.utc, bytes, aelTamanhoDosMinutos());
+  }
+  ExtremosEletricos x;
+  if (eletricoExtremosParciais(aelMotor, x)) {
+    uint8_t bytes[TAMANHO_DO_REGISTO_TRI_EXTREMOS];
+    aelMontarExtremos(x, bytes);
+    aelEntregar(aelFamiliaDosExtremos(), x.utc, bytes, aelTamanhoDosExtremos());
+  }
+  aelParciaisEntregues = true;
 }
 
 // ---------------------------------------------------------------------------
@@ -887,6 +926,7 @@ static void aelPassagemEmRegime(int64_t agoraUtc) {
 
   aelRecolherLeituras(agoraUtc);
   eletricoFecharPorTempo(aelMotor, agoraUtc);
+  aelEntregarParciais();
 
   for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
     if (!aelSerieExiste(s)) continue;
@@ -922,6 +962,7 @@ static void agregacaoEletricaTarefa(void* /*parametro*/) {
 
     //  O mundo retirado em regime é sempre parar: vem aí um reinício.
     if (situacao == ELETRICA_EM_REGIME && !mundo.apurado) situacao = ELETRICA_PARADA;
+    aelEmRegime = (situacao == ELETRICA_EM_REGIME);
     if (situacao == ELETRICA_PARADA) {
       aelPublicar(situacao, AEL_CADENCIA_A_ESPERA_MS);
       vTaskDelay(pdMS_TO_TICKS(AEL_CADENCIA_A_ESPERA_MS));
@@ -939,7 +980,8 @@ static void agregacaoEletricaTarefa(void* /*parametro*/) {
       aelPreparar(mundo);
       aelPublicar(situacao, AEL_CADENCIA_A_ESPERA_MS);
       aelReconstruir(agoraUtc);
-      situacao = ELETRICA_EM_REGIME;
+      situacao    = ELETRICA_EM_REGIME;
+      aelEmRegime = true;
     }
 
     int64_t agoraUtc = 0;
@@ -954,6 +996,8 @@ static void agregacaoEletricaTarefa(void* /*parametro*/) {
 // ---------------------------------------------------------------------------
 
 void agregacaoEletricaLer(EstadoAgregacaoEletrica& destino) { estadoDaTarefa.ler(destino); }
+
+bool agregacaoEletricaJaSalvou() { return !aelEmRegime || aelParciaisEntregues; }
 
 void agregacaoEletricaConsultar(void (*funcao)(const EstadoAgregacaoEletrica& estado, void* contexto),
                                 void* contexto) {
@@ -1017,10 +1061,6 @@ void agregacaoEletricaIniciar() {
   aelBloco = static_cast<uint8_t*>(heap_caps_malloc(aelTamanhoDoBloco, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   if (aelBloco == nullptr) aelBloco = static_cast<uint8_t*>(heap_caps_malloc(aelTamanhoDoBloco, MALLOC_CAP_8BIT));
   if (aelBloco == nullptr) aelTamanhoDoBloco = 0;
-
-  const size_t bytesDaMarca = (AEL_INTERVALOS_DA_RECONSTRUCAO + 7) / 8;
-  aelComExtremos = static_cast<uint8_t*>(heap_caps_calloc(1, bytesDaMarca, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-  if (aelComExtremos == nullptr) aelComExtremos = static_cast<uint8_t*>(heap_caps_calloc(1, bytesDaMarca, MALLOC_CAP_8BIT));
 
   LOGS_REGISTAR_TRADUTOR(LOG_EXCESSO_NO_ICP,                  aelTraduzirExcesso);
   LOGS_REGISTAR_TRADUTOR(LOG_EXCESSO_NO_ICP_TERMINOU,         aelTraduzirTerminou);

@@ -70,13 +70,16 @@ static const uint16_t ELETRICO_DIAS_DOS_RESUMOS = 31;
 
 //  Um extremo, com o momento em que aconteceu. Medido é o de uma leitura
 //  deste arranque, com o instante dela; o de um ficheiro tem o início do
-//  intervalo de 5 min e o instante a zero.
+//  intervalo de 5 min e o instante a zero. Adaptado é o que veio de uma
+//  média de 1 min, e não de leituras: uma origem indireta. Num empate, a
+//  leitura ganha à média, para ficar o instante dela.
 struct ExtremoEletrico {
   bool     existe;
   bool     medido;
   uint32_t valor;          // décimas de V ou VA
   int64_t  utc;
   int64_t  instanteEmMs;   // 0 = do ficheiro
+  bool     adaptado;
 };
 
 //  Um minuto fechado: as médias, como vão para o ficheiro.
@@ -170,6 +173,20 @@ void eletricoAmostrarAparente(MotorEletrico& m, uint8_t serie, int64_t utc, uint
 //  Fecha os intervalos que já se podem fechar.
 void eletricoFecharPorTempo(MotorEletrico& m, int64_t agoraUtc);
 
+//  O que vai a meio, sem fechar: o minuto e os 5 min abertos mais recentes,
+//  com o que já juntaram. É o que se grava quando um reinício é anunciado.
+//  Falso sem janela aberta.
+bool eletricoMinutoParcial(const MotorEletrico& m, MinutoEletrico& destino);
+bool eletricoExtremosParciais(const MotorEletrico& m, ExtremosEletricos& destino);
+
+//  Retoma o que ficou a meio antes de um reinício, logo a seguir ao
+//  eletricoIniciar e antes de qualquer leitura. O minuto entra como uma
+//  leitura de cada canal (a média quadrática da tensão, pelo seu quadrado):
+//  as leituras seguintes juntam-se a ele, e a média parcial pesa o mesmo do
+//  que uma leitura. Os extremos entram tal como estão.
+void eletricoRetomarMinuto(MotorEletrico& m, const MinutoEletrico& minuto);
+void eletricoRetomarExtremos(MotorEletrico& m, const ExtremosEletricos& extremos);
+
 // ---------------------------------------------------------------------------
 //  Os resumos dos dias
 // ---------------------------------------------------------------------------
@@ -200,18 +217,36 @@ struct ResumoDoDia {
 
 void eletricoLimparResumos(ResumoDoDia* dias);
 
+//  O dia legal em curso, com a fronteira dele: para percorrer muitos
+//  minutos seguidos (a reconstrução), a hora legal só se pergunta quando um
+//  UTC sai do dia. As meias-noites são as da motorMeiaNoite, que corrige os
+//  dias de 23 h e de 25 h da mudança de hora.
+struct DiaLegalEmCurso {
+  int32_t data;          // AAAAMMDD; 0 = nenhum
+  int64_t inicioUtc;
+  int64_t fimUtc;        // a meia-noite seguinte, já fora do dia
+};
+
+//  A data legal de um UTC; zero sem hora legal. Com um dia em curso, usa-o e
+//  atualiza-o.
+int32_t eletricoDataLegal(const LigacoesDoMotorEletrico& ligacoes, int64_t utc, DiaLegalEmCurso* emCurso);
+
 void eletricoSomarMinuto(ResumoDoDia* dias, const LigacoesDoMotorEletrico& ligacoes,
-                         const MinutoEletrico& minuto);
+                         const MinutoEletrico& minuto, DiaLegalEmCurso* emCurso = nullptr);
 
 //  Os extremos de 5 min fechados. Sem contar o tempo, quando não vêm de
 //  leituras: os de um intervalo que se perdeu, tirados das médias dele.
 void eletricoSomarExtremos(ResumoDoDia* dias, const LigacoesDoMotorEletrico& ligacoes,
-                           const ExtremosEletricos& extremos, bool contaNoTempo = true);
+                           const ExtremosEletricos& extremos, bool contaNoTempo = true,
+                           DiaLegalEmCurso* emCurso = nullptr);
 
-//  Os extremos que as médias de um minuto dão: a média como mínima e como
-//  máxima da tensão, e como máxima da aparente, com o instante do minuto. É
-//  o que preenche um intervalo de 5 min sem registo de extremos (um corte
-//  perde o intervalo em curso, mas não os minutos dele que já fecharam).
+//  Os extremos que as médias de um minuto dão, adaptados: a média como
+//  mínima e como máxima da tensão, e como máxima da aparente, com o instante
+//  do minuto. Na reconstrução, cada minuto entra também assim, sem contar no
+//  tempo conhecido: a mínima é a menor dos extremos e das médias, e a máxima
+//  a maior. Com extremos no intervalo, quase nunca mudam nada; sem eles (um
+//  corte perde o intervalo em curso, mas não os minutos que já fecharam),
+//  preenchem o buraco.
 void eletricoExtremosDoMinuto(const MinutoEletrico& minuto, ExtremosEletricos& destino);
 
 // ---------------------------------------------------------------------------
