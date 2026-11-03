@@ -209,13 +209,18 @@ DADO(int64_t, reconstrucaoConcluidaEmMs, BLOCO_DA_AGREGACAO_ENERGIA + 62, 1, SEM
      .rotulo = "Reconstrução concluída", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao",
      .tempo = TEMPO_ISO)
 
+//  Do início ao fim da reconstrução: a leitura dos ficheiros e as contas.
+DADO(int64_t, duracaoDaReconstrucaoMs, BLOCO_DA_AGREGACAO_ENERGIA + 63, 1, SEM_VALOR,
+     .rotulo = "Duração da reconstrução", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao",
+     .tempo = TEMPO_DURACAO)
+
 //  De onde se começou a ler: sete dias antes do primeiro poste, para haver
 //  dia típico.
-DADO(int64_t, reconstrucaoDesdeEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 63, 1, SEM_VALOR,
+DADO(int64_t, reconstrucaoDesdeEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 64, 1, SEM_VALOR,
      .rotulo = "Reconstrução desde", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao",
      .tempo = TEMPO_ISO_DE_UTC)
 
-DADO(uint32_t, registosLidosNaReconstrucao, BLOCO_DA_AGREGACAO_ENERGIA + 64, 1, 0,
+DADO(uint32_t, registosLidosNaReconstrucao, BLOCO_DA_AGREGACAO_ENERGIA + 65, 1, 0,
      .rotulo = "Registos lidos", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao")
 
 // ============================================================================
@@ -312,9 +317,9 @@ AE_PERFIL(L3, SERIE_L3, " (L3)", "perfil_l3", TRI | SEXP | CEXP | HAN0 | HAN1, T
 //  Na média, as grandezas são um dia do dia típico (as últimas 168 h); na
 //  estimativa, até ao fim da fatura. Sem horas válidas que cheguem no dia
 //  típico, a média e a estimativa ficam sem valor, e a média mostra só o tempo
-//  conhecido, para se ver porquê. Os indicadores da estimativa são os mais
-//  fracos da fatura e da média, e o tempo conhecido dela em ms fica sem valor:
-//  não é um tempo medido.
+//  conhecido, para se ver porquê. Na estimativa, o tempo conhecido é o da
+//  fatura contra o mês de faturação inteiro (quanto dela é medido), e o
+//  período certo é o da energia da estimativa toda.
 
 #ifndef AE_GRANDEZA
 //  E é o .existeSe: as fases só existem no trifásico, e o excedente e o

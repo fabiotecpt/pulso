@@ -624,8 +624,6 @@ static void aePublicarSerie(uint8_t s, int64_t agoraUtc, int64_t fimDaFatura) {
   const BaldeDeEnergia* baldes[2]   = {&hoje, &fatura};
   const int64_t         segundos[2] = {segundosDeHoje, segundosDaFatura};
   const uint8_t         ambitos[2]  = {AMBITO_HOJE, AMBITO_FATURA};
-  int64_t               conhecida[2] = {-1, -1};
-  int64_t               certo[2]     = {-1, -1};
   for (uint8_t i = 0; i < 2; i++) {
     const BaldeDeEnergia& b = *baldes[i];
     const uint8_t         a = ambitos[i];
@@ -635,10 +633,8 @@ static void aePublicarSerie(uint8_t s, int64_t agoraUtc, int64_t fimDaFatura) {
     }
     aeDefinirAmbito(a, s, b, 1, 1, b.atualizadoEmMs);
     const int64_t total = aeTotalDoBalde(b);
-    conhecida[i] = aeDecimas(segundos[i], agoraUtc - b.inicioUtc);
-    certo[i]     = aeDecimas(total - b.energiaPeriodoIncerto, total);
-    aeDefinirPercentagem(aeTempoConhecido[a][s], conhecida[i]);
-    aeDefinirPercentagem(aePeriodoCerto[a][s], certo[i]);
+    aeDefinirPercentagem(aeTempoConhecido[a][s], aeDecimas(segundos[i], agoraUtc - b.inicioUtc));
+    aeDefinirPercentagem(aePeriodoCerto[a][s], aeDecimas(total - b.energiaPeriodoIncerto, total));
     if (aeTempoConhecidoMs[a][s] != nullptr) aeTempoConhecidoMs[a][s]->definir(segundos[i] * 1000LL);
   }
 
@@ -650,12 +646,10 @@ static void aePublicarSerie(uint8_t s, int64_t agoraUtc, int64_t fimDaFatura) {
   const bool       temMedia         = aeMediaDoDiaTipico(dt, media);
   const int64_t    janela           = (int64_t)MOTOR_QUARTOS_DO_DIA_TIPICO * MOTOR_QUARTO_S;
   const int64_t    conhecidaDaMedia = feito ? aeDecimas(dt->segundos, janela) : -1;
-  int64_t          certoDaMedia     = -1;
   if (temMedia) {
     aeDefinirAmbito(AMBITO_MEDIA, s, media, 1, 1000, aeDiaTipicoRefeitoEmMs[s]);
     const int64_t total = aeTotalDoBalde(media);
-    certoDaMedia        = aeDecimas(total - media.energiaPeriodoIncerto, total);
-    aeDefinirPercentagem(aePeriodoCerto[AMBITO_MEDIA][s], certoDaMedia);
+    aeDefinirPercentagem(aePeriodoCerto[AMBITO_MEDIA][s], aeDecimas(total - media.energiaPeriodoIncerto, total));
   } else {
     aeAmbitoSemValor(AMBITO_MEDIA, s);
   }
@@ -667,7 +661,10 @@ static void aePublicarSerie(uint8_t s, int64_t agoraUtc, int64_t fimDaFatura) {
 
   // --- a estimativa ---
   //  A fatura até agora, mais o dia típico pelo tempo que falta, com uma
-  //  divisão só, para arredondar uma vez. Vale o que vale a parte mais fraca.
+  //  divisão só, para arredondar uma vez. O tempo conhecido é o da fatura
+  //  contra o mês de faturação inteiro: diz quanto da estimativa é medido. O
+  //  período certo é o da energia da estimativa toda, em mWh: a incerta da
+  //  fatura mais a do resto, que vem do dia típico.
   BaldeDeEnergia resto;
   if (temMedia && fimDaFatura > agoraUtc && fatura.inicioUtc != 0 && aeRestoDaFatura(*dt, media, agoraUtc, resto)) {
     for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) {
@@ -678,14 +675,15 @@ static void aePublicarSerie(uint8_t s, int64_t agoraUtc, int64_t fimDaFatura) {
                    fatura.atualizadoEmMs);
       }
     }
-    const int64_t conhecidaDaFatura = conhecida[1];
-    const int64_t certoDaFatura     = certo[1];
+    const int64_t conhecidos = (segundosDaFatura > 0) ? segundosDaFatura : 0;
     aeDefinirPercentagem(aeTempoConhecido[AMBITO_ESTIMATIVA][s],
-                         (conhecidaDaFatura < 0 || conhecidaDaMedia < conhecidaDaFatura) ? conhecidaDaMedia
-                                                                                         : conhecidaDaFatura);
-    aeDefinirPercentagem(aePeriodoCerto[AMBITO_ESTIMATIVA][s],
-                         (certoDaFatura < 0 || certoDaMedia < certoDaFatura) ? certoDaMedia : certoDaFatura);
-    if (aeTempoConhecidoMs[AMBITO_ESTIMATIVA][s] != nullptr) aeTempoConhecidoMs[AMBITO_ESTIMATIVA][s]->semValor();
+                         aeDecimas(conhecidos, fimDaFatura - fatura.inicioUtc));
+    const int64_t total   = aeTotalDoBalde(fatura) * 1000LL + aeTotalDoBalde(resto);
+    const int64_t incerta = fatura.energiaPeriodoIncerto * 1000LL + resto.energiaPeriodoIncerto;
+    aeDefinirPercentagem(aePeriodoCerto[AMBITO_ESTIMATIVA][s], aeDecimas(total - incerta, total));
+    if (aeTempoConhecidoMs[AMBITO_ESTIMATIVA][s] != nullptr) {
+      aeTempoConhecidoMs[AMBITO_ESTIMATIVA][s]->definir(conhecidos * 1000LL);
+    }
   } else {
     aeAmbitoSemValor(AMBITO_ESTIMATIVA, s);
   }
@@ -1039,7 +1037,8 @@ static LeituraViva aeVivas[NUMERO_DE_SERIES_DA_ENERGIA];
 
 static void aeReconstruir(int64_t agoraUtc) {
   EstadoAgregacaoEnergia& d = aeTrabalho;
-  d.reconstrucaoIniciadaEmMs.definir(agoraEmMs());
+  const int64_t inicioEmMs = agoraEmMs();
+  d.reconstrucaoIniciadaEmMs.definir(inicioEmMs);
 
   // --- as leituras vivas ---
   LeiturasDoCodec l;
@@ -1093,7 +1092,9 @@ static void aeReconstruir(int64_t agoraUtc) {
                       aeComExportacao ? v.valor[MOTOR_EXPORTADA] : 0, 0, 0, v.instanteEmMs[MOTOR_IMPORTADA]);
   }
   for (uint8_t s = 0; s < aeSeries; s++) motorLimparAte(aeMotores[s], agoraUtc / MOTOR_QUARTO_S);
-  d.reconstrucaoConcluidaEmMs.definir(agoraEmMs());
+  const int64_t fimEmMs = agoraEmMs();
+  d.reconstrucaoConcluidaEmMs.definir(fimEmMs);
+  d.duracaoDaReconstrucaoMs.definir(fimEmMs - inicioEmMs);
 }
 
 //  O regime começa na leitura viva: é a primeira leitura de cada totalizador,
