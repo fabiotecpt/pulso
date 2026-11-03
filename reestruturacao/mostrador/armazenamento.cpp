@@ -189,8 +189,8 @@ static const uint8_t ARMAZENAMENTO_TAMANHO_DO_NOME = 48;
 
 static const char ARMAZENAMENTO_SUFIXO_DA_QUARENTENA[] = ".quarentena";
 
-//  O maior registo é o do tri-energia.
-static const uint8_t ARMAZENAMENTO_TAMANHO_MAXIMO_DO_REGISTO = TAMANHO_DO_REGISTO_DE_TRI_ENERGIA;
+//  O maior registo é o do tri-extremos.
+static const uint8_t ARMAZENAMENTO_TAMANHO_MAXIMO_DO_REGISTO = TAMANHO_DO_REGISTO_TRI_EXTREMOS;
 
 // --- os motivos de um registo recusado ----------------------------------------
 static const uint8_t ARMAZENAMENTO_RECUSA_SEM_HORA  = 1;
@@ -220,7 +220,15 @@ static constexpr ArmazenamentoFamilia ARMAZENAMENTO_FAMILIAS[] = {
     {FAMILIA_ENERGIA,     PREFIXO_ENERGIA,     INTERVALO_DOS_REGISTOS_DE_ENERGIA_S,
      TAMANHO_DO_REGISTO_DE_ENERGIA,     false},
     {FAMILIA_TRI_ENERGIA, PREFIXO_TRI_ENERGIA, INTERVALO_DOS_REGISTOS_DE_ENERGIA_S,
-     TAMANHO_DO_REGISTO_DE_TRI_ENERGIA, true}};
+     TAMANHO_DO_REGISTO_DE_TRI_ENERGIA, true},
+    {FAMILIA_MONO_ELETRICO, PREFIXO_MONO_ELETRICO, INTERVALO_DOS_REGISTOS_ELETRICOS_S,
+     TAMANHO_DO_REGISTO_MONO_ELETRICO, true},
+    {FAMILIA_TRI_ELETRICO, PREFIXO_TRI_ELETRICO, INTERVALO_DOS_REGISTOS_ELETRICOS_S,
+     TAMANHO_DO_REGISTO_TRI_ELETRICO, true},
+    {FAMILIA_MONO_EXTREMOS, PREFIXO_MONO_EXTREMOS, INTERVALO_DOS_REGISTOS_DE_EXTREMOS_S,
+     TAMANHO_DO_REGISTO_MONO_EXTREMOS, true},
+    {FAMILIA_TRI_EXTREMOS, PREFIXO_TRI_EXTREMOS, INTERVALO_DOS_REGISTOS_DE_EXTREMOS_S,
+     TAMANHO_DO_REGISTO_TRI_EXTREMOS, true}};
 
 static_assert(sizeof(ARMAZENAMENTO_FAMILIAS) / sizeof(ARMAZENAMENTO_FAMILIAS[0]) ==
                   NUMERO_DE_FAMILIAS_DE_REGISTO,
@@ -271,12 +279,26 @@ struct DadosDaFamilia {
 };
 
 static DadosDaFamilia armazenamentoDadosDaFamilia(EstadoArmazenamento& d, uint8_t familia) {
-  if (familia == FAMILIA_TRI_ENERGIA) {
-    return {&d.ultimoRegistoDeTriEnergiaEmUtc, &d.ultimaGravacaoDeTriEnergiaEmMs,
-            &d.registosDeTriEnergiaGravados, &d.mesesDeTriEnergia, &d.mesMaisAntigoDeTriEnergiaEmUtc};
+  switch (familia) {
+    case FAMILIA_TRI_ENERGIA:
+      return {&d.ultimoRegistoDeTriEnergiaEmUtc, &d.ultimaGravacaoDeTriEnergiaEmMs,
+              &d.registosDeTriEnergiaGravados, &d.mesesDeTriEnergia, &d.mesMaisAntigoDeTriEnergiaEmUtc};
+    case FAMILIA_MONO_ELETRICO:
+      return {&d.ultimoRegistoDeMonoEletricoEmUtc, &d.ultimaGravacaoDeMonoEletricoEmMs,
+              &d.registosDeMonoEletricoGravados, &d.mesesDeMonoEletrico, &d.mesMaisAntigoDeMonoEletricoEmUtc};
+    case FAMILIA_TRI_ELETRICO:
+      return {&d.ultimoRegistoDeTriEletricoEmUtc, &d.ultimaGravacaoDeTriEletricoEmMs,
+              &d.registosDeTriEletricoGravados, &d.mesesDeTriEletrico, &d.mesMaisAntigoDeTriEletricoEmUtc};
+    case FAMILIA_MONO_EXTREMOS:
+      return {&d.ultimoRegistoDeMonoExtremosEmUtc, &d.ultimaGravacaoDeMonoExtremosEmMs,
+              &d.registosDeMonoExtremosGravados, &d.mesesDeMonoExtremos, &d.mesMaisAntigoDeMonoExtremosEmUtc};
+    case FAMILIA_TRI_EXTREMOS:
+      return {&d.ultimoRegistoDeTriExtremosEmUtc, &d.ultimaGravacaoDeTriExtremosEmMs,
+              &d.registosDeTriExtremosGravados, &d.mesesDeTriExtremos, &d.mesMaisAntigoDeTriExtremosEmUtc};
+    default:
+      return {&d.ultimoRegistoDeEnergiaEmUtc, &d.ultimaGravacaoDeEnergiaEmMs, &d.registosDeEnergiaGravados,
+              &d.mesesDeEnergia, &d.mesMaisAntigoDeEnergiaEmUtc};
   }
-  return {&d.ultimoRegistoDeEnergiaEmUtc, &d.ultimaGravacaoDeEnergiaEmMs, &d.registosDeEnergiaGravados,
-          &d.mesesDeEnergia, &d.mesMaisAntigoDeEnergiaEmUtc};
 }
 
 // ---------------------------------------------------------------------------

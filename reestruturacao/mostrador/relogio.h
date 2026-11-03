@@ -66,6 +66,11 @@ bool relogioUtcDe(int64_t instanteEmMs, int64_t& utc);
 //  O UTC de agora.
 bool relogioAgora(int64_t& utc);
 
+//  O contrário da relogioUtcDe: o instante do Mostrador em que começou este
+//  segundo de UTC, pelo acerto em vigor. Serve a quem dá nascimento a um
+//  valor que só conhece pelo UTC (um registo lido de um ficheiro).
+bool relogioInstanteDe(int64_t utc, int64_t& instanteEmMs);
+
 //  UTC para hora legal, para QUALQUER instante, passado ou futuro. Não usa o
 //  bit de verão do contador, que só vale para o instante lido: sai da regra
 //  da UE e do desvio da região.

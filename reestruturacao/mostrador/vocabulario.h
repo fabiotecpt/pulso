@@ -100,6 +100,13 @@ static const uint32_t PILHA_DA_AGREGACAO_ENERGIA      = 8192;
 static const uint8_t  PRIORIDADE_DA_AGREGACAO_ENERGIA = 2;
 static const uint8_t  NUCLEO_DA_AGREGACAO_ENERGIA     = 1;
 
+//  A reconstrução lê os registos aos blocos, para um buffer estático, e os
+//  logs da sessão anterior pela logsPercorrer, que corre na pilha de quem
+//  pede. Os resumos dos dias vivem na PSRAM.
+static const uint32_t PILHA_DA_AGREGACAO_ELETRICA      = 8192;
+static const uint8_t  PRIORIDADE_DA_AGREGACAO_ELETRICA = 2;
+static const uint8_t  NUCLEO_DA_AGREGACAO_ELETRICA     = 1;
+
 // ============================================================================
 //  Blocos de números dos dados
 // ============================================================================
@@ -131,6 +138,10 @@ static const uint16_t BLOCO_DA_AGREGACAO_ENERGIA  = 11000;
 static const uint8_t  BLOCOS_DA_AGREGACAO_ENERGIA = 3;
 
 static const uint16_t BLOCO_DOS_LOGS         = 14000;
+
+//  A agregacao_eletrica: os dados da tarefa nos primeiros 200 números, e os
+//  indicadores a seguir, pela fórmula de baixo.
+static const uint16_t BLOCO_DA_AGREGACAO_ELETRICA = 15000;
 
 //  O arranque não é uma tarefa nem tem dados. Fica com o último bloco, para os
 //  logs dele ficarem no fim e não parecerem do codec_mundo. Nenhuma tarefa usa
@@ -208,6 +219,49 @@ constexpr uint16_t numeroDaEnergia(uint8_t ambito, uint8_t serie, uint8_t conta,
 constexpr uint16_t numeroDoIndicadorDaEnergia(uint8_t ambito, uint8_t serie, uint8_t indicador) {
   return (uint16_t)(INICIO_DAS_GRANDEZAS_DA_ENERGIA + ambito * NUMEROS_POR_AMBITO_DA_ENERGIA +
                     serie * NUMEROS_POR_SERIE_DA_ENERGIA + indicador);
+}
+
+//  OS INDICADORES DA AGREGACAO_ELETRICA numeram-se pela mesma ideia:
+//
+//    número = início do âmbito + série × 40 + indicador
+//
+//    âmbito     200 números cada, a partir de BLOCO + 200: os últimos 30 dias
+//               e os últimos 365, contados ao dia legal com hoje incluído
+//    série      as da energia: o total e as três fases. A tensão não tem
+//               total; no monofásico, a tensão é a L1 e a aparente o total,
+//               como no codec_mundo
+//    indicador  INDICADOR_ELETRICO_*, com folga entre a tensão, a aparente e
+//               os tempos conhecidos
+enum AmbitoEletrico : uint8_t {
+  AMBITO_ULTIMOS_30_DIAS  = 0,
+  AMBITO_ULTIMOS_365_DIAS = 1
+};
+static const uint8_t  NUMERO_DE_AMBITOS_ELETRICOS = 2;
+static const uint16_t DIAS_DOS_AMBITOS_ELETRICOS[NUMERO_DE_AMBITOS_ELETRICOS] = {30, 365};
+
+enum IndicadorEletrico : uint8_t {
+  INDICADOR_TENSAO_MINIMA                  = 0,    // das leituras, em décimas de V
+  INDICADOR_TENSAO_MINIMA_ORIGEM           = 1,
+  INDICADOR_TENSAO_MAXIMA                  = 2,
+  INDICADOR_TENSAO_MAXIMA_ORIGEM           = 3,
+  INDICADOR_TENSAO_MEDIA                   = 4,    // quadrática, das médias de 1 min
+  INDICADOR_APARENTE_MAXIMA                = 10,   // das leituras, em VA
+  INDICADOR_APARENTE_MAXIMA_ORIGEM         = 11,
+  INDICADOR_APARENTE_MEDIA                 = 12,   // aritmética, das médias de 1 min
+  INDICADOR_TEMPO_CONHECIDO_TENSAO_MINIMA  = 20,   // em décimas de %
+  INDICADOR_TEMPO_CONHECIDO_TENSAO_MAXIMA  = 21,
+  INDICADOR_TEMPO_CONHECIDO_TENSAO_MEDIA   = 22,
+  INDICADOR_TEMPO_CONHECIDO_APARENTE_MAXIMA = 23,
+  INDICADOR_TEMPO_CONHECIDO_APARENTE_MEDIA = 24
+};
+
+static const uint16_t INICIO_DOS_INDICADORES_ELETRICOS = BLOCO_DA_AGREGACAO_ELETRICA + 200;
+static const uint16_t NUMEROS_POR_AMBITO_ELETRICO      = 200;
+static const uint16_t NUMEROS_POR_SERIE_ELETRICA       = 40;
+
+constexpr uint16_t numeroDoIndicadorEletrico(uint8_t ambito, uint8_t serie, uint8_t indicador) {
+  return (uint16_t)(INICIO_DOS_INDICADORES_ELETRICOS + ambito * NUMEROS_POR_AMBITO_ELETRICO +
+                    serie * NUMEROS_POR_SERIE_ELETRICA + indicador);
 }
 
 // ============================================================================
@@ -310,6 +364,10 @@ enum : uint16_t {
 //  pela família e pelo UTC.
 #define PREFIXO_ENERGIA           "energia"
 #define PREFIXO_TRI_ENERGIA       "tri-energia"
+#define PREFIXO_MONO_ELETRICO     "mono-eletrico"
+#define PREFIXO_TRI_ELETRICO      "tri-eletrico"
+#define PREFIXO_MONO_EXTREMOS     "mono-extremos"
+#define PREFIXO_TRI_EXTREMOS      "tri-extremos"
 
 //  Os logs não são mensais: são NUMERADOS, "/" + prefixo + "-NNNNNN.bin", e
 //  rodam por tamanho, porque sem hora não há mês. O formato é da logs, que é
@@ -346,6 +404,7 @@ static const uint16_t LOGS_DA_SONDAGEM_MUNDO = BLOCO_DA_SONDAGEM_MUNDO / 10;
 static const uint16_t LOGS_DA_ERSE          = BLOCO_DA_ERSE / 10;
 static const uint16_t LOGS_DA_AGREGACAO_ENERGIA = BLOCO_DA_AGREGACAO_ENERGIA / 10;
 static const uint16_t LOGS_DOS_LOGS         = BLOCO_DOS_LOGS / 10;
+static const uint16_t LOGS_DA_AGREGACAO_ELETRICA = BLOCO_DA_AGREGACAO_ELETRICA / 10;
 static const uint16_t LOGS_DO_ARRANQUE      = BLOCO_DO_ARRANQUE / 10;
 
 enum : uint16_t {
@@ -514,6 +573,20 @@ enum : uint16_t {
   LOG_RECONSTRUCAO_COM_LACUNAS        = LOGS_DA_AGREGACAO_ENERGIA + 6,   // valor = posições em falta
   LOG_LACUNA_REPARTIDA                = LOGS_DA_AGREGACAO_ENERGIA + 7,   // valor = segundos da lacuna
 
+  // --- a agregacao_eletrica -------------------------------------------------
+  //  O ICP simulado pela curva do DEF-C44-506 (anexo B1). Valor = série ×
+  //  1000000 + o resto, com a série da energia (0 o total, 1 a 3 as fases).
+  //  O excesso é EVENTO: tem de chegar à flash antes de o ICP abrir, porque o
+  //  disparo corta a corrente ao Mostrador. O fim do excesso é NOTA. O corte
+  //  provável regista-se no arranque seguinte, quando faltou a energia com um
+  //  excesso aberto, e diz quanto tempo durou o excesso até ao último registo
+  //  elétrico gravado.
+  LOG_EXCESSO_NO_ICP                  = LOGS_DA_AGREGACAO_ELETRICA + 1,  // valor = série × 1000000 + VA
+  LOG_EXCESSO_NO_ICP_TERMINOU         = LOGS_DA_AGREGACAO_ELETRICA + 2,  // valor = série × 1000000 + segundos
+  LOG_CORTE_PROVAVEL_POR_EXCESSO      = LOGS_DA_AGREGACAO_ELETRICA + 3,  // valor = série × 1000000 + segundos
+  LOG_RECONSTRUCAO_ELETRICA_CONCLUIDA = LOGS_DA_AGREGACAO_ELETRICA + 4,  // valor = registos lidos
+  LOG_RECONSTRUCAO_ELETRICA_FALHOU    = LOGS_DA_AGREGACAO_ELETRICA + 5,  // valor = família
+
   // --- os logs --------------------------------------------------------------
   //  Saem todos da logs, que é a dona do conteúdo dos ficheiros dela; o
   //  armazenamento só lhe empresta as funções de ficheiro. O tradutor recusado
@@ -632,6 +705,12 @@ static constexpr NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_RECONSTRUCAO_SEM_DADOS,    "Reconstrução sem dados no início"},
     {LOG_RECONSTRUCAO_COM_LACUNAS,  "Reconstrução com lacunas"},
     {LOG_LACUNA_REPARTIDA,          "Lacuna de energia repartida"},
+
+    {LOG_EXCESSO_NO_ICP,            "Excesso de potência no ICP"},
+    {LOG_EXCESSO_NO_ICP_TERMINOU,   "Excesso de potência no ICP terminou"},
+    {LOG_CORTE_PROVAVEL_POR_EXCESSO, "Corte provável por excesso de potência"},
+    {LOG_RECONSTRUCAO_ELETRICA_CONCLUIDA, "Reconstrução elétrica concluída"},
+    {LOG_RECONSTRUCAO_ELETRICA_FALHOU, "Reconstrução elétrica falhou"},
 
     {LOG_FICHEIRO_DE_LOGS_CRIADO,   "Ficheiro de logs criado"},
     {LOG_FICHEIRO_DE_LOGS_APAGADO,  "Ficheiro de logs apagado"},

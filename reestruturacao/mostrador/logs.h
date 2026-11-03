@@ -23,7 +23,8 @@
 #include "gerar_estado.h"
 
 //  Os quatro primeiros falam do PRODUTO, por ordem de gravidade. O EVENTO é um
-//  facto da instalação que tem de sobreviver a um corte de energia. A FALHA e
+//  facto da instalação que tem de sobreviver a um corte de energia (o excesso
+//  de potência no ICP, a hora legal que mudou). A FALHA e
 //  o EVENTO gravam-se logo; os outros esperam pela cadência da logs.
 enum NivelDeLog : uint8_t {
   LOG_DETALHE = 0,

@@ -261,6 +261,14 @@ bool relogioUtcDe(int64_t instanteEmMs, int64_t& utc) {
 
 bool relogioAgora(int64_t& utc) { return relogioUtcDe(agoraEmMs(), utc); }
 
+bool relogioInstanteDe(int64_t utc, int64_t& instanteEmMs) {
+  instanteEmMs = 0;
+  const AcertoERegiao c = relogioAcertoPublicado();
+  if (!c.temAcerto) return false;
+  instanteEmMs = c.emMs + (utc - c.utc) * 1000LL;
+  return true;
+}
+
 static void relogioDecompor(int64_t utc, Regiao regiao, HoraLegal& destino) {
   const bool    verao  = relogioEstaEmHorarioDeVerao(utc);
   const int64_t desvio = relogioDesvioEmSegundos(regiao, verao);

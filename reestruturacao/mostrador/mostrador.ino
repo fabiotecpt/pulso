@@ -30,6 +30,7 @@
 #include "relogio.h"
 #include "erse.h"
 #include "agregacao_energia.h"
+#include "agregacao_eletrica.h"
 #include "consola.h"
 #include "registo.h"
 
@@ -55,6 +56,7 @@ static const DescritorDeTarefa TAREFAS[] = {
     {"relogio",        relogioIniciar},
     {"erse",           erseIniciar},
     {"agregacao_energia", agregacaoEnergiaIniciar},
+    {"agregacao_eletrica", agregacaoEletricaIniciar},
     {"consola",        consolaIniciar}};
 
 static const uint8_t NUMERO_DE_TAREFAS = sizeof(TAREFAS) / sizeof(TAREFAS[0]);

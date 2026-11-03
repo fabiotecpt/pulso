@@ -1,0 +1,291 @@
+// ============================================================================
+//  ensaio_motor.cpp — O motor elétrico, fora da placa
+//
+//  Compila-se com o motor_eletrico.cpp e o motor_de_energia.cpp (as datas)
+//  para wasm32 e corre no Node. Hora legal = UTC, como em novembro.
+// ============================================================================
+
+#include "motor_eletrico.h"
+
+#include <string.h>
+
+extern "C" void imprimir(const char* texto, int tamanho) __attribute__((import_module("env"), import_name("imprimir")));
+
+extern "C" void* memset(void* d, int v, size_t n) {
+  unsigned char* p = (unsigned char*)d;
+  while (n--) *p++ = (unsigned char)v;
+  return d;
+}
+extern "C" void* memcpy(void* d, const void* s, size_t n) {
+  unsigned char*       a = (unsigned char*)d;
+  const unsigned char* b = (const unsigned char*)s;
+  while (n--) *a++ = *b++;
+  return d;
+}
+
+// --- escrever ---------------------------------------------------------------
+static char linha[256];
+static int  usado = 0;
+static void texto(const char* t) { while (*t && usado < 250) linha[usado++] = *t++; }
+static void numero(int64_t v) {
+  char     tmp[24];
+  int      n        = 0;
+  bool     negativo = v < 0;
+  uint64_t u        = negativo ? (uint64_t)0 - (uint64_t)v : (uint64_t)v;
+  do { tmp[n++] = (char)('0' + u % 10); u /= 10; } while (u);
+  if (negativo) linha[usado++] = '-';
+  while (n) linha[usado++] = tmp[--n];
+}
+static void fim() {
+  imprimir(linha, usado);
+  usado = 0;
+}
+
+static int falhas = 0;
+static void conferir(const char* nome, int64_t obtido, int64_t esperado) {
+  const bool ok = (obtido == esperado);
+  if (!ok) falhas++;
+  texto(ok ? "  ok     " : "  FALHA  ");
+  texto(nome);
+  texto(": ");
+  numero(obtido);
+  if (!ok) {
+    texto(" (esperado ");
+    numero(esperado);
+    texto(")");
+  }
+  fim();
+}
+
+static void titulo(const char* t) {
+  texto(t);
+  fim();
+}
+
+// --- as ligações ------------------------------------------------------------
+static bool horaLegal(void*, int64_t utc, HoraLegalDoMotor& h) {
+  const int32_t data = motorDataDeDias(utc / MOTOR_DIA_S);
+  const int64_t s    = utc % MOTOR_DIA_S;
+  h.ano     = data / 10000;
+  h.mes     = (uint8_t)((data / 100) % 100);
+  h.dia     = (uint8_t)(data % 100);
+  h.hora    = (uint8_t)(s / 3600);
+  h.minuto  = (uint8_t)((s / 60) % 60);
+  h.segundo = (uint8_t)(s % 60);
+  return true;
+}
+
+static MinutoEletrico    ultimoMinuto;
+static ExtremosEletricos ultimosExtremos;
+static int               minutosFechados  = 0;
+static int               extremosFechados = 0;
+
+static void aoFecharMinuto(void*, const MinutoEletrico& m) {
+  ultimoMinuto = m;
+  minutosFechados++;
+}
+static void aoFecharExtremos(void*, const ExtremosEletricos& x) {
+  ultimosExtremos = x;
+  extremosFechados++;
+}
+
+static const LigacoesDoMotorEletrico LIGACOES = {nullptr, horaLegal, aoFecharMinuto, aoFecharExtremos};
+
+//  2026-11-02 00:00:00 UTC.
+static const int64_t DIA = 1793577600LL;
+
+static MotorEletrico motor;
+static ResumoDoDia   dias[ELETRICO_DIAS_DOS_RESUMOS];
+
+// ---------------------------------------------------------------------------
+
+static void ensaiarContas() {
+  titulo("A raiz arredondada");
+  conferir("raiz de 2300^2", (int64_t)eletricoRaizArredondada(2300ULL * 2300ULL), 2300);
+  conferir("raiz de 5 (2,236)", (int64_t)eletricoRaizArredondada(5), 2);
+  conferir("raiz de 7 (2,646)", (int64_t)eletricoRaizArredondada(7), 3);
+  conferir("raiz de 5525000 (2350,53)", (int64_t)eletricoRaizArredondada(5525000ULL), 2351);
+  conferir("raiz de 0", (int64_t)eletricoRaizArredondada(0), 0);
+}
+
+static void ensaiarIcp() {
+  titulo("A curva do ICP (anexo B1)");
+  conferir("mono 6,9 kVA a 1,3x: 500 s", eletricoTempoDeDisparoMs(50, 12, 6900, 8970), 500000);
+  conferir("mono 6,9 kVA a 2x: 62,5 s", eletricoTempoDeDisparoMs(50, 12, 6900, 13800), 62500);
+  conferir("mono 6,9 kVA a 1,2x: nunca", eletricoTempoDeDisparoMs(50, 12, 6900, 8280), -1);
+  conferir("tri 6,9 kVA a 2x: 71,4 s", eletricoTempoDeDisparoMs(50, 13, 6900, 13800), 71429);
+  conferir("limiar mono 6,9 kVA", eletricoLimiarDoIcp(12, 6900), 8280);
+  conferir("limite por fase de 6,9 kVA", eletricoLimiteDoIcpPorFase(6900, 0, 13), 2300);
+  conferir("limite por fase com SPMF 6500", eletricoLimiteDoIcpPorFase(6900, 6500, 13), 5000);
+
+  ContadorDoIcp c = {};
+  conferir("abaixo: sem mudança", eletricoAmostrarIcp(c, 1000, 5000, 50, 12, 6900), ICP_SEM_MUDANCA);
+  conferir("a 2x: começa", eletricoAmostrarIcp(c, 2000, 13800, 50, 12, 6900), ICP_EXCESSO_COMECOU);
+  conferir("disparo previsto", c.disparoPrevistoEmMs, 2000 + 62500);
+  conferir("10 s depois: continua", eletricoAmostrarIcp(c, 12000, 13800, 50, 12, 6900), ICP_SEM_MUDANCA);
+  conferir("Ti", c.tempoEmExcessoMs, 10000);
+  conferir("o disparo previsto não mexe", c.disparoPrevistoEmMs, 2000 + 62500);
+  conferir("a 3x: o disparo aproxima-se", eletricoAmostrarIcp(c, 22000, 20700, 50, 12, 6900), ICP_SEM_MUDANCA);
+  conferir("disparo a 3x (27,8 s, menos os 20 s)", c.disparoPrevistoEmMs, 22000 + 27778 - 20000);
+  conferir("desce: termina", eletricoAmostrarIcp(c, 30000, 4000, 50, 12, 6900), ICP_EXCESSO_TERMINOU);
+  conferir("começou em", c.desdeEmMs, 2000);
+  conferir("Ti a zero", c.tempoEmExcessoMs, 0);
+}
+
+static void ensaiarJanelaHoraria() {
+  titulo("A janela das horas");
+  conferir("3 a 4, às 3", eletricoNaJanelaHoraria(3, 4, 3), 1);
+  conferir("3 a 4, às 5", eletricoNaJanelaHoraria(3, 4, 5), 0);
+  conferir("22 a 2, à 1", eletricoNaJanelaHoraria(22, 2, 1), 1);
+  conferir("22 a 2, às 12", eletricoNaJanelaHoraria(22, 2, 12), 0);
+  HoraLegalDoMotor h = {};
+  horaLegal(nullptr, DIA + 3600, h);   // 2026-11-02 01:00
+  conferir("22 a 2, à 1 de dia 2: começou a 1", eletricoDataDaJanelaHoraria(22, 2, h), 20261101);
+  horaLegal(nullptr, DIA + 23 * 3600, h);
+  conferir("22 a 2, às 23 de dia 2: começou a 2", eletricoDataDaJanelaHoraria(22, 2, h), 20261102);
+  conferir("3 a 4, às 23: fora", eletricoDataDaJanelaHoraria(3, 4, h), 0);
+}
+
+static void ensaiarMotorMonofasico() {
+  titulo("O motor, monofásico");
+  minutosFechados = extremosFechados = 0;
+  ParametrosDoMotorEletrico p = {false, 0};
+  eletricoIniciar(motor, p, LIGACOES);
+
+  const int64_t t = DIA + 600;   // 00:10:00
+  eletricoAmostrarTensao(motor, 0, t + 5, 2300, 1);
+  eletricoAmostrarTensao(motor, 0, t + 35, 2400, 2);
+  eletricoAmostrarAparente(motor, SERIE_TOTAL, t + 5, 1000, 1);
+  eletricoAmostrarAparente(motor, SERIE_TOTAL, t + 35, 2001, 2);
+  eletricoAmostrarTensao(motor, 1, t + 35, 2400, 2);   // a L2 não existe: ignora-se sem contar
+
+  eletricoFecharPorTempo(motor, t + 59);
+  conferir("o minuto ainda não fecha", minutosFechados, 0);
+
+  //  Uma leitura de cada canal no minuto seguinte fecha-o.
+  eletricoAmostrarTensao(motor, 0, t + 65, 2350, 3);
+  eletricoAmostrarAparente(motor, SERIE_TOTAL, t + 65, 1500, 3);
+  eletricoFecharPorTempo(motor, t + 66);
+  conferir("o minuto fecha pelas leituras", minutosFechados, 1);
+  conferir("a tensão quadrática", ultimoMinuto.tensao[0], 2351);
+  conferir("a aparente aritmética", ultimoMinuto.aparente[SERIE_TOTAL], 1501);
+  conferir("a L1 da aparente não existe", ultimoMinuto.temAparente[SERIE_L1], 0);
+
+  //  Uma leitura atrasada de um minuto já fechado.
+  eletricoAmostrarTensao(motor, 0, t + 10, 2000, 4);
+  conferir("leitura de um minuto fechado", motor.amostrasIgnoradas, 1);
+
+  //  Os extremos fecham pelo relógio, no fim do intervalo seguinte.
+  eletricoFecharPorTempo(motor, DIA + 1200 - 1);
+  conferir("os extremos ainda não fecham", extremosFechados, 0);
+  eletricoFecharPorTempo(motor, DIA + 1200);
+  conferir("os extremos fecham pelo relógio", extremosFechados, 1);
+  conferir("a tensão mínima", ultimosExtremos.tensaoMinima[0].valor, 2000);
+  conferir("a tensão máxima", ultimosExtremos.tensaoMaxima[0].valor, 2400);
+  conferir("o instante da máxima", ultimosExtremos.tensaoMaxima[0].instanteEmMs, 2);
+  conferir("a aparente máxima", ultimosExtremos.aparenteMaxima[SERIE_TOTAL].valor, 2001);
+  conferir("medida", ultimosExtremos.aparenteMaxima[SERIE_TOTAL].medido, 1);
+}
+
+static void ensaiarMotorTrifasico() {
+  titulo("O motor, trifásico");
+  minutosFechados = extremosFechados = 0;
+  ParametrosDoMotorEletrico p = {true, 2};
+  eletricoIniciar(motor, p, LIGACOES);
+
+  const int64_t t = DIA + 3600;
+  for (uint8_t f = 0; f < ELETRICO_FASES; f++) {
+    eletricoAmostrarTensao(motor, f, t + 1, 2300, 1);
+    eletricoAmostrarTensao(motor, f, t + 31, 2300, 2);
+    eletricoAmostrarAparente(motor, (uint8_t)(SERIE_L1 + f), t + 1, (uint32_t)(1000 * (f + 1)), 1);
+  }
+  eletricoAmostrarAparente(motor, SERIE_L3, t + 31, 3000, 2);
+  eletricoAmostrarAparente(motor, SERIE_TOTAL, t + 1, 6100, 1);
+  eletricoFecharPorTempo(motor, t + 120);
+  conferir("o minuto fecha pelo relógio", minutosFechados, 1);
+  conferir("tensão da L2", ultimoMinuto.tensao[1], 2300);
+  conferir("a L1 com uma amostra só não chega ao mínimo de 2", ultimoMinuto.temAparente[SERIE_L1], 0);
+  conferir("a L3 com duas", ultimoMinuto.aparente[SERIE_L3], 3000);
+  conferir("sem a L1, não há total", ultimoMinuto.temAparente[SERIE_TOTAL], 0);
+}
+
+static void ensaiarResumos() {
+  titulo("Os resumos e os indicadores");
+  eletricoLimparResumos(dias);
+
+  //  Ontem inteiro a 230,0 V e 500 VA, e hoje até ao meio-dia a 240,0 V.
+  const int64_t ontem = DIA - MOTOR_DIA_S;
+  for (int64_t i = 0; i < 1440; i++) {
+    MinutoEletrico m = {};
+    m.utc            = ontem + i * 60;
+    m.temTensao[0]   = true;
+    m.tensao[0]      = 2300;
+    m.temAparente[SERIE_TOTAL] = true;
+    m.aparente[SERIE_TOTAL]    = 500;
+    eletricoSomarMinuto(dias, LIGACOES, m);
+  }
+  for (int64_t i = 0; i < 720; i++) {
+    MinutoEletrico m = {};
+    m.utc            = DIA + i * 60;
+    m.temTensao[0]   = true;
+    m.tensao[0]      = 2400;
+    m.temAparente[SERIE_TOTAL] = true;
+    m.aparente[SERIE_TOTAL]    = 800;
+    eletricoSomarMinuto(dias, LIGACOES, m);
+  }
+  //  Os extremos de ontem, de um ficheiro, e um de hoje, medido.
+  for (int64_t i = 0; i < 288; i++) {
+    ExtremosEletricos x = {};
+    x.utc               = ontem + i * 300;
+    x.tensaoMinima[0]   = {true, false, (uint32_t)(i == 100 ? 2210 : 2290), x.utc, 0};
+    x.tensaoMaxima[0]   = {true, false, 2310, x.utc, 0};
+    x.aparenteMaxima[SERIE_TOTAL] = {true, false, (uint32_t)(i == 200 ? 9000 : 700), x.utc, 0};
+    eletricoSomarExtremos(dias, LIGACOES, x);
+  }
+  ExtremosEletricos hoje = {};
+  hoje.utc               = DIA + 300;
+  hoje.tensaoMinima[0]   = {true, true, 2380, DIA + 310, 777};
+  hoje.tensaoMaxima[0]   = {true, true, 2450, DIA + 320, 888};
+  eletricoSomarExtremos(dias, LIGACOES, hoje);
+
+  IndicadoresEletricos r = {};
+  eletricoIndicadores(dias, LIGACOES, 2, DIA + 43200, r);
+  conferir("janela de 2 dias começa ontem", r.inicioUtc, ontem);
+  conferir("tensão média quadrática", r.tensao[0].media, 2334);
+  conferir("tempo conhecido da média", r.tensao[0].conhecidoDaMedia, 1000);
+  conferir("tensão mínima, de um ficheiro", r.tensao[0].minima.valor, 2210);
+  conferir("reconstruída", r.tensao[0].minima.medido, 0);
+  conferir("no intervalo dela", r.tensao[0].minima.utc, ontem + 100 * 300);
+  conferir("tensão máxima, medida hoje", r.tensao[0].maxima.valor, 2450);
+  conferir("o instante dela", r.tensao[0].maxima.instanteEmMs, 888);
+  conferir("tempo conhecido dos extremos (289 de 432)", r.tensao[0].conhecidoDosExtremos, 668);
+  conferir("aparente média", r.aparente[SERIE_TOTAL].media, 600);
+  conferir("aparente máxima", r.aparente[SERIE_TOTAL].maxima.valor, 9000);
+  conferir("a L1 não tem nada", r.aparente[SERIE_L1].temMedia, 0);
+
+  eletricoIndicadores(dias, LIGACOES, 30, DIA + 43200, r);
+  conferir("30 dias: tempo conhecido da média", r.tensao[0].conhecidoDaMedia, 50);
+  conferir("30 dias: a mesma média", r.tensao[0].media, 2334);
+
+  //  Hoje só, e um minuto de há um ano, que não pode sujar a casa de hoje.
+  MinutoEletrico velho = {};
+  velho.utc            = DIA - 366 * MOTOR_DIA_S;
+  velho.temTensao[0]   = true;
+  velho.tensao[0]      = 1000;
+  eletricoSomarMinuto(dias, LIGACOES, velho);
+  eletricoIndicadores(dias, LIGACOES, 1, DIA + 43200, r);
+  conferir("só hoje: 240,0 V", r.tensao[0].media, 2400);
+}
+
+extern "C" int correr() {
+  ensaiarContas();
+  ensaiarIcp();
+  ensaiarJanelaHoraria();
+  ensaiarMotorMonofasico();
+  ensaiarMotorTrifasico();
+  ensaiarResumos();
+  texto(falhas == 0 ? "Tudo certo." : "Há falhas: ");
+  if (falhas != 0) numero(falhas);
+  fim();
+  return falhas;
+}

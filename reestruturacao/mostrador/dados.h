@@ -19,4 +19,5 @@
 #include "sistema_dados.h"
 #include "armazenamento_dados.h"
 #include "agregacao_energia_dados.h"
+#include "agregacao_eletrica_dados.h"
 #include "logs_dados.h"

@@ -109,19 +109,35 @@ bool armazenamentoProcurarNumerados(const char* prefixo, uint32_t& menor, uint32
 //  mês do UTC. Os valores vão em big-endian, como o contador os dá, e o que
 //  não existe vai a REGISTO_SEM_VALOR: a ausência nos ficheiros é 0xFF.
 
-static const uint8_t  NUMERO_DE_FAMILIAS_DE_REGISTO       = 2;
+static const uint8_t  NUMERO_DE_FAMILIAS_DE_REGISTO       = 6;
 static const uint8_t  TAMANHO_DO_REGISTO_DE_ENERGIA       = 8;    // o A+ e o A− agregados
 static const uint8_t  TAMANHO_DO_REGISTO_DE_TRI_ENERGIA   = 24;   // o A+ e o A− das fases 1 a 3
 static const int64_t  INTERVALO_DOS_REGISTOS_DE_ENERGIA_S = 300LL;
 static const uint32_t REGISTO_SEM_VALOR                   = 0xFFFFFFFFUL;
 
+//  Os da agregacao_eletrica: a tensão em décimas de V, num uint16, e a
+//  aparente em VA, num uint32, como o codec_mundo as dá. A tensão sem valor é
+//  0xFFFF (REGISTO_SEM_VALOR_16); a aparente, REGISTO_SEM_VALOR.
+//    mono-eletrico   1 min   V, S                                         6 B
+//    tri-eletrico    1 min   V1, V2, V3, S1, S2, S3                      18 B
+//    mono-extremos   5 min   Vmin, Vmax, Smax                             8 B
+//    tri-extremos    5 min   Vmin1, Vmax1, Vmin2, Vmax2, Vmin3, Vmax3,
+//                            Smax1, Smax2, Smax3, Smax agregado          28 B
+static const uint8_t  TAMANHO_DO_REGISTO_MONO_ELETRICO    = 6;
+static const uint8_t  TAMANHO_DO_REGISTO_TRI_ELETRICO     = 18;
+static const uint8_t  TAMANHO_DO_REGISTO_MONO_EXTREMOS    = 8;
+static const uint8_t  TAMANHO_DO_REGISTO_TRI_EXTREMOS     = 28;
+static const int64_t  INTERVALO_DOS_REGISTOS_ELETRICOS_S  = 60LL;
+static const int64_t  INTERVALO_DOS_REGISTOS_DE_EXTREMOS_S = 300LL;
+static const uint16_t REGISTO_SEM_VALOR_16                = 0xFFFFU;
+
 //  Verdadeiro com a flash montada: há ficheiros de registos para ler e gravar.
 //  Falso enquanto a montagem não estiver decidida.
 bool armazenamentoGuardaRegistos();
 
-//  Entrega o registo do limite de 5 min deste UTC — os totalizadores nesse
-//  instante —, e não espera: vai para
-//  a fila de gravação. Com a fila cheia, sai o registo mais antigo dela. Falso
+//  Entrega o registo da posição deste UTC — os totalizadores no limite de
+//  5 min, as médias do minuto, os extremos dos 5 min —, e não espera: vai
+//  para a fila de gravação. Com a fila cheia, sai o registo mais antigo dela. Falso
 //  se for recusado — família ou tamanho errados, sem hora, ou sem flash — e o
 //  motivo vai para o log.
 bool armazenamentoGravarRegisto(FamiliaDeRegisto familia, int64_t utc, const uint8_t* bytes,

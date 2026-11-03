@@ -37,11 +37,16 @@ OPCOES_LISTA(SituacaoDoArmazenamento,
              OPCAO(ARMAZENAMENTO_A_GRAVAR,       "a_gravar",       "A gravar"))
 
 //  As famílias de registos. O NÚMERO É O TIPO NO CABEÇALHO DOS FICHEIROS: não
-//  se renumera. Os números 2 a 5 ficam para as famílias da agregacao_eletrica
-//  (o elétrico e os extremos, mono e tri), quando ela migrar.
+//  se renumera. As 0 e 1 são da agregacao_energia; as 2 a 5, da
+//  agregacao_eletrica: as médias de cada minuto e os extremos de cada 5 min,
+//  no monofásico e no trifásico.
 OPCOES_LISTA(FamiliaDeRegisto,
-             OPCAO_COM_VALOR(FAMILIA_ENERGIA,     0, "energia",     "Energia"),
-             OPCAO_COM_VALOR(FAMILIA_TRI_ENERGIA, 1, "tri_energia", "Energia por fase"))
+             OPCAO_COM_VALOR(FAMILIA_ENERGIA,       0, "energia",       "Energia"),
+             OPCAO_COM_VALOR(FAMILIA_TRI_ENERGIA,   1, "tri_energia",   "Energia por fase"),
+             OPCAO_COM_VALOR(FAMILIA_MONO_ELETRICO, 2, "mono_eletrico", "Médias de 1 min, monofásico"),
+             OPCAO_COM_VALOR(FAMILIA_TRI_ELETRICO,  3, "tri_eletrico",  "Médias de 1 min, trifásico"),
+             OPCAO_COM_VALOR(FAMILIA_MONO_EXTREMOS, 4, "mono_extremos", "Extremos de 5 min, monofásico"),
+             OPCAO_COM_VALOR(FAMILIA_TRI_EXTREMOS,  5, "tri_extremos",  "Extremos de 5 min, trifásico"))
 
 //  Onde falhou a escrita de um registo.
 OPCOES_LISTA(EtapaDaEscrita,
@@ -127,6 +132,36 @@ DADO(int64_t, mesMaisAntigoDeTriEnergiaEmUtc, BLOCO_DO_ARMAZENAMENTO + 13, 1, SE
      .rotulo = "Mês mais antigo de energia por fase", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "ficheiros", .tempo = TEMPO_ISO_DE_UTC)
 
+//  As famílias da agregacao_eletrica, com os números a seguir aos comuns: só
+//  as do mundo em vigor ganham meses.
+DADO(uint16_t, mesesDeMonoEletrico, BLOCO_DO_ARMAZENAMENTO + 38, 1, SEM_VALOR,
+     .rotulo = "Meses de médias, monofásico", .leitura = CANAIS_DE_CONSULTA, .grupo = "ficheiros")
+
+DADO(int64_t, mesMaisAntigoDeMonoEletricoEmUtc, BLOCO_DO_ARMAZENAMENTO + 39, 1, SEM_VALOR,
+     .rotulo = "Mês mais antigo de médias, monofásico", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "ficheiros", .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(uint16_t, mesesDeTriEletrico, BLOCO_DO_ARMAZENAMENTO + 40, 1, SEM_VALOR,
+     .rotulo = "Meses de médias, trifásico", .leitura = CANAIS_DE_CONSULTA, .grupo = "ficheiros")
+
+DADO(int64_t, mesMaisAntigoDeTriEletricoEmUtc, BLOCO_DO_ARMAZENAMENTO + 41, 1, SEM_VALOR,
+     .rotulo = "Mês mais antigo de médias, trifásico", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "ficheiros", .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(uint16_t, mesesDeMonoExtremos, BLOCO_DO_ARMAZENAMENTO + 42, 1, SEM_VALOR,
+     .rotulo = "Meses de extremos, monofásico", .leitura = CANAIS_DE_CONSULTA, .grupo = "ficheiros")
+
+DADO(int64_t, mesMaisAntigoDeMonoExtremosEmUtc, BLOCO_DO_ARMAZENAMENTO + 43, 1, SEM_VALOR,
+     .rotulo = "Mês mais antigo de extremos, monofásico", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "ficheiros", .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(uint16_t, mesesDeTriExtremos, BLOCO_DO_ARMAZENAMENTO + 44, 1, SEM_VALOR,
+     .rotulo = "Meses de extremos, trifásico", .leitura = CANAIS_DE_CONSULTA, .grupo = "ficheiros")
+
+DADO(int64_t, mesMaisAntigoDeTriExtremosEmUtc, BLOCO_DO_ARMAZENAMENTO + 45, 1, SEM_VALOR,
+     .rotulo = "Mês mais antigo de extremos, trifásico", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "ficheiros", .tempo = TEMPO_ISO_DE_UTC)
+
 //  Ficheiros cujo cabeçalho não batia, postos de lado com ".quarentena" no
 //  nome. Saem ao 13.º mês, e são os primeiros a sair por espaço.
 DADO(uint16_t, ficheirosEmQuarentena, BLOCO_DO_ARMAZENAMENTO + 14, 1, SEM_VALOR,
@@ -162,6 +197,54 @@ DADO(int64_t, ultimaGravacaoDeTriEnergiaEmMs, BLOCO_DO_ARMAZENAMENTO + 19, 1, SE
 
 DADO(uint32_t, registosDeTriEnergiaGravados, BLOCO_DO_ARMAZENAMENTO + 20, 1, SEM_VALOR,
      .rotulo = "Registos de energia por fase gravados", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "registos")
+
+DADO(int64_t, ultimoRegistoDeMonoEletricoEmUtc, BLOCO_DO_ARMAZENAMENTO + 46, 1, SEM_VALOR,
+     .rotulo = "Último registo de médias, monofásico", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "registos", .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(int64_t, ultimaGravacaoDeMonoEletricoEmMs, BLOCO_DO_ARMAZENAMENTO + 47, 1, SEM_VALOR,
+     .rotulo = "Última gravação de médias, monofásico", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "registos", .tempo = TEMPO_IDADE)
+
+DADO(uint32_t, registosDeMonoEletricoGravados, BLOCO_DO_ARMAZENAMENTO + 48, 1, SEM_VALOR,
+     .rotulo = "Registos de médias gravados, monofásico", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "registos")
+
+DADO(int64_t, ultimoRegistoDeTriEletricoEmUtc, BLOCO_DO_ARMAZENAMENTO + 49, 1, SEM_VALOR,
+     .rotulo = "Último registo de médias, trifásico", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "registos", .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(int64_t, ultimaGravacaoDeTriEletricoEmMs, BLOCO_DO_ARMAZENAMENTO + 50, 1, SEM_VALOR,
+     .rotulo = "Última gravação de médias, trifásico", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "registos", .tempo = TEMPO_IDADE)
+
+DADO(uint32_t, registosDeTriEletricoGravados, BLOCO_DO_ARMAZENAMENTO + 51, 1, SEM_VALOR,
+     .rotulo = "Registos de médias gravados, trifásico", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "registos")
+
+DADO(int64_t, ultimoRegistoDeMonoExtremosEmUtc, BLOCO_DO_ARMAZENAMENTO + 52, 1, SEM_VALOR,
+     .rotulo = "Último registo de extremos, monofásico", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "registos", .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(int64_t, ultimaGravacaoDeMonoExtremosEmMs, BLOCO_DO_ARMAZENAMENTO + 53, 1, SEM_VALOR,
+     .rotulo = "Última gravação de extremos, monofásico", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "registos", .tempo = TEMPO_IDADE)
+
+DADO(uint32_t, registosDeMonoExtremosGravados, BLOCO_DO_ARMAZENAMENTO + 54, 1, SEM_VALOR,
+     .rotulo = "Registos de extremos gravados, monofásico", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "registos")
+
+DADO(int64_t, ultimoRegistoDeTriExtremosEmUtc, BLOCO_DO_ARMAZENAMENTO + 55, 1, SEM_VALOR,
+     .rotulo = "Último registo de extremos, trifásico", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "registos", .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(int64_t, ultimaGravacaoDeTriExtremosEmMs, BLOCO_DO_ARMAZENAMENTO + 56, 1, SEM_VALOR,
+     .rotulo = "Última gravação de extremos, trifásico", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "registos", .tempo = TEMPO_IDADE)
+
+DADO(uint32_t, registosDeTriExtremosGravados, BLOCO_DO_ARMAZENAMENTO + 57, 1, SEM_VALOR,
+     .rotulo = "Registos de extremos gravados, trifásico", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "registos")
 
 //  A última escrita que falhou: de que família, em que etapa e quando. Sem

@@ -1,0 +1,294 @@
+// ============================================================================
+//  motor_eletrico.h — A tensão e a aparente no tempo, e a curva do ICP
+//
+//  MÓDULO PURO, como o motor_de_energia: não conhece o Arduino, o FreeRTOS,
+//  as tarefas nem as tabelas. Só contas sobre inteiros; o que precisa de fora
+//  entra pelas ligações (a hora legal, para onde vão os minutos e os extremos
+//  que fecham). Corre no ESP32 e, mais tarde, compilado para WebAssembly, no
+//  browser (arquitetura.md, ponto 22).
+//
+//  OS CANAIS: a tensão de cada fase (0 a 2, a L1 a L3) e a aparente de cada
+//  série, com as séries da energia (SERIE_TOTAL e SERIE_L1 a L3). No
+//  monofásico há a tensão da L1 e a aparente total, como no codec_mundo.
+//
+//  AS JANELAS
+//    Cada leitura nova entra na janela do SEU instante, e não no de quem a
+//    vê: o minuto (as médias) e os 5 min (os extremos). Um intervalo fecha
+//    quando todos os canais de que depende já mostraram uma leitura depois do
+//    fim dele, ou, no máximo, quando o relógio passa o fim do intervalo
+//    seguinte. Por isso há até duas janelas abertas de cada. Uma leitura de
+//    um intervalo já fechado ignora-se e conta-se.
+//
+//  AS MÉDIAS DO MINUTO: a da tensão é quadrática, a da aparente aritmética.
+//  No trifásico, a aparente total do minuto é a soma das médias das fases (é
+//  o que se guarda no ficheiro e o que a reconstrução refaz); a aparente
+//  total lida só serve o máximo dos extremos, que é o das leituras e não a
+//  soma dos máximos das fases, que podem ter acontecido em instantes
+//  diferentes.
+//
+//  OS RESUMOS DOS DIAS: um por dia legal, num anel de 366 dias, com os
+//  extremos, as somas das médias e o tempo conhecido de cada canal. Os
+//  indicadores dos últimos N dias saem deles. A memória é de quem os cria.
+//
+//  O ICP: a curva de disparo do DEF-C44-506 (E-REDES, JUL 2020, anexo B1),
+//    Tdisp = Q / (S / Slimite − k)
+//  contada só enquanto S > k × Slimite. O contador de tempo sobe com o tempo
+//  entre leituras e volta a zero logo que se desce.
+// ============================================================================
+
+#pragma once
+
+#include <stdint.h>
+#include <stddef.h>
+
+#include "vocabulario.h"
+#include "motor_de_energia.h"   // as datas legais e a HoraLegalDoMotor
+
+//  A marca do motor. Muda sempre que o método muda, para o .wasm embutido no
+//  firmware se poder conferir contra o motor que compilou com ele.
+static const uint16_t VERSAO_DO_MOTOR_ELETRICO = 1;
+
+// ---------------------------------------------------------------------------
+//  Medidas
+// ---------------------------------------------------------------------------
+static const int64_t ELETRICO_MINUTO_S    = 60LL;
+static const int64_t ELETRICO_INTERVALO_S = 300LL;    // os extremos
+
+static const uint8_t ELETRICO_FASES  = 3;
+static const uint8_t ELETRICO_SERIES = NUMERO_DE_SERIES_DA_ENERGIA;
+
+static const uint8_t ELETRICO_JANELAS_ABERTAS = 2;
+
+//  Hoje e os 365 dias anteriores.
+static const uint16_t ELETRICO_DIAS_DOS_RESUMOS = 366;
+
+// ---------------------------------------------------------------------------
+//  O que entra e sai do motor
+// ---------------------------------------------------------------------------
+
+//  Um extremo, com o momento em que aconteceu. Medido é o de uma leitura
+//  deste arranque, com o instante dela; o de um ficheiro tem o início do
+//  intervalo de 5 min e o instante a zero.
+struct ExtremoEletrico {
+  bool     existe;
+  bool     medido;
+  uint32_t valor;          // décimas de V ou VA
+  int64_t  utc;
+  int64_t  instanteEmMs;   // 0 = do ficheiro
+};
+
+//  Um minuto fechado: as médias, como vão para o ficheiro.
+struct MinutoEletrico {
+  int64_t  utc;                                // o início do minuto
+  bool     temTensao[ELETRICO_FASES];
+  uint16_t tensao[ELETRICO_FASES];             // décimas de V, quadrática
+  bool     temAparente[ELETRICO_SERIES];
+  uint32_t aparente[ELETRICO_SERIES];          // VA
+};
+
+//  Os extremos de 5 min fechados.
+struct ExtremosEletricos {
+  int64_t         utc;                         // o início do intervalo
+  ExtremoEletrico tensaoMinima[ELETRICO_FASES];
+  ExtremoEletrico tensaoMaxima[ELETRICO_FASES];
+  ExtremoEletrico aparenteMaxima[ELETRICO_SERIES];
+};
+
+struct LigacoesDoMotorEletrico {
+  void* contexto;
+
+  //  A hora legal de um UTC. Falso sem hora legal.
+  bool (*horaLegal)(void* contexto, int64_t utc, HoraLegalDoMotor& destino);
+
+  //  Um minuto fechado: o registo do ficheiro elétrico. Pode ser nulo.
+  void (*minutoFechado)(void* contexto, const MinutoEletrico& minuto);
+
+  //  Os extremos de 5 min fechados: o registo do ficheiro de extremos. Pode
+  //  ser nulo.
+  void (*extremosFechados)(void* contexto, const ExtremosEletricos& extremos);
+};
+
+struct ParametrosDoMotorEletrico {
+  bool    trifasico;
+  uint8_t minimoDeAmostras;    // abaixo disto a média fica sem valor; 0 = qualquer
+};
+
+// ---------------------------------------------------------------------------
+//  O motor
+// ---------------------------------------------------------------------------
+
+struct JanelaDoMinuto {
+  int64_t  inicio;                                     // UTC; 0 = livre
+  uint64_t somaDosQuadrados[ELETRICO_FASES];           // décimas de V ao quadrado
+  uint32_t amostrasDaTensao[ELETRICO_FASES];
+  uint64_t somaDaAparente[ELETRICO_SERIES];            // VA
+  uint32_t amostrasDaAparente[ELETRICO_SERIES];
+};
+
+struct JanelaDosExtremos {
+  int64_t         inicio;                              // UTC; 0 = livre
+  ExtremoEletrico tensaoMinima[ELETRICO_FASES];
+  ExtremoEletrico tensaoMaxima[ELETRICO_FASES];
+  ExtremoEletrico aparenteMaxima[ELETRICO_SERIES];
+};
+
+struct MotorEletrico {
+  ParametrosDoMotorEletrico parametros;
+  LigacoesDoMotorEletrico   ligacoes;
+
+  bool tensaoExiste[ELETRICO_FASES];
+  bool aparenteExiste[ELETRICO_SERIES];
+
+  JanelaDoMinuto    minutos[ELETRICO_JANELAS_ABERTAS];
+  JanelaDosExtremos extremos[ELETRICO_JANELAS_ABERTAS];
+  int64_t           ultimoMinutoFechado;               // UTC do início; 0 = nenhum
+  int64_t           ultimosExtremosFechados;
+
+  //  O UTC da última leitura de cada canal; 0 = nenhuma.
+  int64_t vistoTensao[ELETRICO_FASES];
+  int64_t vistoAparente[ELETRICO_SERIES];
+
+  uint32_t amostrasIgnoradas;                          // de janelas já fechadas
+};
+
+//  Tudo a zero. Os canais que existem saem dos parâmetros: no monofásico a
+//  tensão da L1 e a aparente total; no trifásico as três tensões e as quatro
+//  aparentes.
+void eletricoIniciar(MotorEletrico& m, const ParametrosDoMotorEletrico& parametros,
+                     const LigacoesDoMotorEletrico& ligacoes);
+
+//  Uma leitura nova da tensão de uma fase (0 a 2), em décimas de V.
+void eletricoAmostrarTensao(MotorEletrico& m, uint8_t fase, int64_t utc, uint16_t valor,
+                            int64_t instanteEmMs);
+
+//  Uma leitura nova da aparente de uma série (SERIE_*), em VA.
+void eletricoAmostrarAparente(MotorEletrico& m, uint8_t serie, int64_t utc, uint32_t valor,
+                              int64_t instanteEmMs);
+
+//  Fecha os intervalos que já se podem fechar.
+void eletricoFecharPorTempo(MotorEletrico& m, int64_t agoraUtc);
+
+// ---------------------------------------------------------------------------
+//  Os resumos dos dias
+// ---------------------------------------------------------------------------
+//  A casa de um dia é o número dele desde 1970 módulo 366. Uma casa de outro
+//  dia limpa-se ao receber o primeiro valor do dia novo; um valor de um dia
+//  mais antigo do que o da casa ignora-se.
+
+struct ResumoDaTensao {
+  ExtremoEletrico minima;
+  ExtremoEletrico maxima;
+  uint64_t        somaDosQuadrados;     // das médias de 1 min
+  uint16_t        minutos;              // com média
+  uint16_t        intervalos;           // de 5 min com extremos
+};
+
+struct ResumoDaAparente {
+  ExtremoEletrico maxima;
+  uint64_t        somaDasMedias;        // das médias de 1 min
+  uint16_t        minutos;
+  uint16_t        intervalos;
+};
+
+struct ResumoDoDia {
+  int32_t          data;                // AAAAMMDD legal; 0 = casa vazia
+  ResumoDaTensao   tensao[ELETRICO_FASES];
+  ResumoDaAparente aparente[ELETRICO_SERIES];
+};
+
+void eletricoLimparResumos(ResumoDoDia* dias);
+
+void eletricoSomarMinuto(ResumoDoDia* dias, const LigacoesDoMotorEletrico& ligacoes,
+                         const MinutoEletrico& minuto);
+
+void eletricoSomarExtremos(ResumoDoDia* dias, const LigacoesDoMotorEletrico& ligacoes,
+                           const ExtremosEletricos& extremos);
+
+// ---------------------------------------------------------------------------
+//  Os indicadores dos últimos N dias
+// ---------------------------------------------------------------------------
+//  Os N dias legais até hoje, com hoje incluído até agora. O tempo conhecido
+//  conta-se contra a janela inteira, em décimas de %; -1 sem janela.
+
+struct IndicadoresDaTensao {
+  ExtremoEletrico minima;
+  ExtremoEletrico maxima;
+  bool            temMedia;
+  uint16_t        media;                // quadrática
+  int16_t         conhecidoDosExtremos;
+  int16_t         conhecidoDaMedia;
+};
+
+struct IndicadoresDaAparente {
+  ExtremoEletrico maxima;
+  bool            temMedia;
+  uint32_t        media;
+  int16_t         conhecidoDaMaxima;
+  int16_t         conhecidoDaMedia;
+};
+
+struct IndicadoresEletricos {
+  int64_t               inicioUtc;      // a meia-noite legal em que a janela começa; 0 = sem hora
+  IndicadoresDaTensao   tensao[ELETRICO_FASES];
+  IndicadoresDaAparente aparente[ELETRICO_SERIES];
+};
+
+void eletricoIndicadores(const ResumoDoDia* dias, const LigacoesDoMotorEletrico& ligacoes,
+                         uint16_t numeroDeDias, int64_t agoraUtc, IndicadoresEletricos& destino);
+
+// ---------------------------------------------------------------------------
+//  A janela das horas da potência mínima
+// ---------------------------------------------------------------------------
+//  Em hora legal, com as duas horas incluídas: 3 e 4 é das 03:00 às 04:59. Um
+//  início depois do fim atravessa a meia-noite; iguais são uma hora só.
+
+bool eletricoNaJanelaHoraria(uint8_t inicio, uint8_t fim, uint8_t hora);
+
+//  A data legal (AAAAMMDD) em que começou a janela a que esta hora pertence:
+//  é ela que diz se uma leitura é da mesma janela que a anterior. Zero fora
+//  da janela.
+int32_t eletricoDataDaJanelaHoraria(uint8_t inicio, uint8_t fim, const HoraLegalDoMotor& hora);
+
+// ---------------------------------------------------------------------------
+//  O ICP
+// ---------------------------------------------------------------------------
+//  As tolerâncias em décimas (12 é 1,2), e as potências em VA.
+
+//  k × limite: acima disto o contador de tempo anda.
+int64_t eletricoLimiarDoIcp(uint8_t toleranciaEmDecimas, int64_t limiteVa);
+
+//  O limite por fase: o maior de contratada / 3 e SPMF / k.
+int64_t eletricoLimiteDoIcpPorFase(int64_t contratadaVa, int64_t potenciaMaximaPorFaseVa,
+                                   uint8_t toleranciaEmDecimas);
+
+//  O tempo de disparo para esta aparente, em ms; -1 se não passa o limiar
+//  (o tempo é infinito) ou sem limite.
+int64_t eletricoTempoDeDisparoMs(uint16_t constanteQ, uint8_t toleranciaEmDecimas, int64_t limiteVa,
+                                 int64_t aparenteVa);
+
+//  O contador de tempo de uma série.
+struct ContadorDoIcp {
+  bool    emExcesso;
+  int64_t desdeEmMs;              // o instante da leitura que abriu o excesso
+  int64_t tempoEmExcessoMs;       // o Ti do documento
+  int64_t ultimaLeituraEmMs;
+  int64_t disparoPrevistoEmMs;    // só com o excesso aberto
+  int64_t aparenteVa;             // a da última leitura
+};
+
+static const uint8_t ICP_SEM_MUDANCA      = 0;
+static const uint8_t ICP_EXCESSO_COMECOU  = 1;
+static const uint8_t ICP_EXCESSO_TERMINOU = 2;
+
+//  Uma leitura nova da aparente de uma série. Devolve o que mudou. Quando o
+//  excesso termina, o desdeEmMs fica com o início dele, para se saber quanto
+//  durou.
+uint8_t eletricoAmostrarIcp(ContadorDoIcp& c, int64_t instanteEmMs, int64_t aparenteVa,
+                            uint16_t constanteQ, uint8_t toleranciaEmDecimas, int64_t limiteVa);
+
+// ---------------------------------------------------------------------------
+//  Contas
+// ---------------------------------------------------------------------------
+
+//  A raiz quadrada inteira, arredondada ao mais próximo.
+uint64_t eletricoRaizArredondada(uint64_t q);

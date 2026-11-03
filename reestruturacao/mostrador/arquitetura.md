@@ -16,11 +16,11 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 
 2.1. É o Mostrador do Contador Inteligente: ESP32-S3, Arduino IDE, pacote ESP32 da Espressif 3.3.11, compilado em C++20 (`-std=gnu++2a`). Usa a biblioteca ArduinoJson 7.
 
-2.2. É um projeto novo, começado de raiz. Tem dez tarefas completas, a rede, a base, a sondagem_mundo, o codec_mundo, a relogio, a erse, o sistema, a agregacao_energia, o armazenamento e a logs. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
+2.2. É um projeto novo, começado de raiz. Tem onze tarefas completas, a rede, a base, a sondagem_mundo, o codec_mundo, a relogio, a erse, o sistema, a agregacao_energia, o armazenamento, a logs e a agregacao_eletrica. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
 
 2.3. O projeto está em desenvolvimento. Nada está em campo: os números dos dados, os ficheiros e os formatos podem mudar à vontade. Passam a ser contrato quando houver produto em casa de clientes.
 
-2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo`, `estados codec_mundo`, `estados relogio` (com `tempo=idade|instante|iso` nos nascimentos), `estados erse`, `estados sistema` (com o reinício pedido e o não anunciado), `estados agregacao_energia` (com `ocultar=1` e `grupo=`), `estados armazenamento` (o primeiro registo gravado, o ficheiro do mês criado e enchido a 0xFF até à posição, e a reconstrução da agregacao_energia a ler-o depois de um reinício, que saiu na espera mínima com a fila vazia), `estados logs` (a gravação no arranque, o histórico a atravessar sessões, e a gravação antes de um reinício pedido), os comandos `anel` e `ficheiros` e `logs` na consola, e a gravação da `regiao` e do `diaDeFaturacao`, com o reinício.
+2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo`, `estados codec_mundo`, `estados relogio` (com `tempo=idade|instante|iso` nos nascimentos), `estados erse`, `estados sistema` (com o reinício pedido e o não anunciado), `estados agregacao_energia` (com `ocultar=1` e `grupo=`), `estados armazenamento` (o primeiro registo gravado, o ficheiro do mês criado e enchido a 0xFF até à posição, e a reconstrução da agregacao_energia a ler-o depois de um reinício, que saiu na espera mínima com a fila vazia), `estados logs` (a gravação no arranque, o histórico a atravessar sessões, e a gravação antes de um reinício pedido), `estados agregacao_eletrica` (num monofásico: os minutos e os extremos gravados nos ficheiros novos, os indicadores com a origem medida e, depois de um reinício, reconstruída, a potência mínima medida, o último minuto antes do arranque e o corte julgado sem falta de energia; a reconstrução dos 365 dias, com os ficheiros quase vazios, em 9 a 14 s), os comandos `anel` e `ficheiros` e `logs` na consola, e a gravação da `regiao`, do `diaDeFaturacao` e das horas da potência mínima, com o reinício.
 
 ## 3. Termos
 
@@ -134,6 +134,8 @@ mostrador/
 ├── sistema.h / sistema.cpp / sistema_dados.h   ← o reinício, os arranques e a memória
 ├── agregacao_energia.h / .cpp / _dados.h        ← a energia por quarto, nos baldes e no anel
 ├── motor_de_energia.h / .cpp                    ← o método da energia, puro (sem Arduino)
+├── agregacao_eletrica.h / .cpp / _dados.h       ← a tensão e a aparente, os indicadores e o ICP
+├── motor_eletrico.h / .cpp                      ← o método elétrico e a curva do ICP, puro
 ├── armazenamento.h / .cpp / _dados.h            ← a flash: a montagem, os ficheiros e os registos
 ├── logs.h / logs.cpp / logs_dados.h            ← o registo de eventos: a fila, o anel e os ficheiros
 ├── tabela_erse.h          ← a tabela da ERSE do código, em JSON
@@ -268,10 +270,10 @@ OPCOES_LISTA(CaminhoParaABase,
 7.2. Blocos:
 - 7.2.1. o codec_mundo tem os blocos 0 a 2 (0–2999): as grandezas primárias no 0, com o número igual ao endereço do registo Modbus; as derivadas no 1, a partir de 1001; os dados da tarefa no 2, a partir de 2001. Uma tarefa com mais de um bloco define `BLOCOS_DA_TAREFA` antes do `gerar_tabela.h`;
 - 7.2.2. a rede tem o 4000;
-- 7.2.3. as outras tarefas, pela ordem em que entrarem: as que já entraram têm o 3000 (a relogio), o 5000 a 9000, o 10000 (a erse), o 11000 a 13999 (a agregacao_energia, com três blocos) e o 14000 (a logs); as seguintes ficam com o 15000 para cima. A lista é a das constantes no `vocabulario.h`, e não se repete em mais lado nenhum;
+- 7.2.3. as outras tarefas, pela ordem em que entrarem: as que já entraram têm o 3000 (a relogio), o 5000 a 9000, o 10000 (a erse), o 11000 a 13999 (a agregacao_energia, com três blocos), o 14000 (a logs) e o 15000 (a agregacao_eletrica); as seguintes ficam com o 16000 para cima. A lista é a das constantes no `vocabulario.h`, e não se repete em mais lado nenhum;
 - 7.2.4. o arranque, que não é tarefa nem tem dados, tem o último bloco (`BLOCO_DO_ARRANQUE = 65000`), para os logs dele ficarem no fim e não parecerem do codec_mundo.
 
-7.3. **Onde se escreve o número**: na própria linha, como `BLOCO_DA_REDE + 5`. Só quando outro código precisa de pedir um dado pelo número (por exemplo, o ecrã) é que o número passa a uma constante no `vocabulario.h`, e a linha passa a usar essa constante. Hoje: `NUMERO_DA_REGIAO` (3006) e `NUMERO_DO_CICLO_HORARIO` (9006), que a erse pede para os textos e os rótulos das opções, e `NUMERO_DA_RAZAO_DO_RESET` (8003), que o `mostrador.ino` pede para o rótulo do log do arranque. As grandezas da agregacao_energia numeram-se pela `numeroDaEnergia` (ponto 20.2).
+7.3. **Onde se escreve o número**: na própria linha, como `BLOCO_DA_REDE + 5`. Só quando outro código precisa de pedir um dado pelo número (por exemplo, o ecrã) é que o número passa a uma constante no `vocabulario.h`, e a linha passa a usar essa constante. Hoje: `NUMERO_DA_REGIAO` (3006) e `NUMERO_DO_CICLO_HORARIO` (9006), que a erse pede para os textos e os rótulos das opções, e `NUMERO_DA_RAZAO_DO_RESET` (8003), que o `mostrador.ino` pede para o rótulo do log do arranque. As grandezas da agregacao_energia numeram-se pela `numeroDaEnergia` (ponto 20.2), e os indicadores da agregacao_eletrica pela `numeroDoIndicadorEletrico` (ponto 24.5).
 
 7.4. Em desenvolvimento podem renumerar-se à vontade. Quando houver produto em campo, os números ficam gravados nos ficheiros e na configuração dos ecrãs, e deixam de se renumerar ou reutilizar.
 
@@ -483,7 +485,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 ## 18. A hora
 
-18.1. **A relogio é a dona da hora e de todas as conversões de horas** (`relogio.h`): `relogioUtcDe`, `relogioAgora`, `relogioParaHoraLegal`, `relogioFormatarIsoUtc`, `relogioFormatarIsoLegal` e `relogioFormatarInstanteIso`. Devolvem falso sem hora. Mais ninguém converte horas.
+18.1. **A relogio é a dona da hora e de todas as conversões de horas** (`relogio.h`): `relogioUtcDe` e a inversa `relogioInstanteDe` (o instante de um UTC, para o nascimento de um valor lido de um ficheiro), `relogioAgora`, `relogioParaHoraLegal`, `relogioFormatarIsoUtc`, `relogioFormatarIsoLegal` e `relogioFormatarInstanteIso`. Devolvem falso sem hora. Mais ninguém converte horas.
 
 18.2. **Uma fonte só**: o dado `relogio` do codec_mundo (número 1), os doze bytes crus. A relogio parte-os e julga-os; o motivo da última recusa fica no `motivoDaRecusa`.
 
@@ -559,14 +561,14 @@ OPCOES_LISTA(CaminhoParaABase,
 21.3. **Quem espera pela flash**: a `armazenamentoEsperarMontagem()` espera, sem prazo, que a montagem tenha resultado (a configuracao e a erse); a `armazenamentoMontagemDecidida()` pergunta sem esperar (a agregacao_energia, que entretanto diz "À espera da flash"). Sem prazo, porque a tarefa chega sempre a um resultado, e um prazo cortava uma formatação lenta.
 
 21.4. **Os ficheiros de registos**: um por família e por mês do UTC, `/<prefixo>-AAAA-MM.bin`, com um cabeçalho de 20 B (assinatura, versão, família, início do mês, intervalo, tamanho do registo). A posição é o instante, e o que não existe é 0xFF, escrito à mão. Cada registo é um fecho, que o põe a salvo de um corte de energia. Um ficheiro cujo cabeçalho não bate fica de lado com `.quarentena` no nome, e começa-se outro.
-- 21.4.1. As famílias (`FamiliaDeRegisto`): o energia (0), o A+ e o A− agregados, e o tri-energia (1), o A+ e o A− das três fases, ambos de 5 min. O número é o tipo no cabeçalho; os números 2 a 5 ficam para as famílias da agregacao_eletrica.
+- 21.4.1. As famílias (`FamiliaDeRegisto`): o energia (0), o A+ e o A− agregados, e o tri-energia (1), o A+ e o A− das três fases, ambos de 5 min; e as da agregacao_eletrica (ponto 24.2): o mono-eletrico (2) e o tri-eletrico (3), as médias de 1 min, e o mono-extremos (4) e o tri-extremos (5), os extremos de 5 min. O número é o tipo no cabeçalho.
 - 21.4.2. Os meses dos nomes calculam-se no armazenamento, em UTC: é o calendário dos ficheiros, e não uma hora que se mostre (a exceção à 18.1).
 
-21.5. **A fila de gravação**: 128 lugares na PSRAM. Quem entrega (`armazenamentoGravarRegisto`) não espera: com a fila cheia, sai o registo mais antigo, e o episódio vai ao log. Um registo com família ou tamanho errados, sem hora, ou sem flash é recusado à entrega, com o motivo no log. O `armazenamentoJaSalvou()` (a fila vazia e nenhum registo a meio) entra na `sistemaReinicioTodosJaSalvaram()`.
+21.5. **A fila de gravação**: 128 lugares de 40 B na PSRAM (o maior registo é o tri-extremos, com 28 B). Quem entrega (`armazenamentoGravarRegisto`) não espera: com a fila cheia, sai o registo mais antigo, e o episódio vai ao log. Um registo com família ou tamanho errados, sem hora, ou sem flash é recusado à entrega, com o motivo no log. O `armazenamentoJaSalvou()` (a fila vazia e nenhum registo a meio) entra na `sistemaReinicioTodosJaSalvaram()`.
 
 21.6. **O espaço**, de minuto a minuto: mede-se, e percorre-se a pasta.
 - 21.6.1. **A reserva** é a maior de 1/6 da partição e de 2 MB: com 16 MB vale o chão, com 32 MB a fração. Não é só espaço: segura a vida útil (o LittleFS reparte o desgaste pelos blocos livres) e a mudança de sítio do superbloco, que o LittleFS só faz com mais de 1/8 livre.
-- 21.6.2. **Por idade**: os meses dos rotativos (hoje o tri-energia) e as quarentenas de qualquer família saem ao 13.º mês, contado a partir do mês mais recente da família, e não do relógio.
+- 21.6.2. **Por idade**: os meses dos rotativos (todos menos o energia) e as quarentenas de qualquer família saem ao 13.º mês, contado a partir do mês mais recente da família, e não do relógio.
 - 21.6.3. **Por espaço**, abaixo da reserva: primeiro as quarentenas, depois o mês mais antigo dos rotativos, e só sem mais nada o mês mais antigo do energia, que é o que se fatura. O mês mais recente de cada família nunca sai. O `abaixoDaReserva` só fica verdadeiro quando já não há nada que apagar.
 - 21.6.4. O resumo da pasta vai para o estado: os meses de cada família, o mais antigo, e as quarentenas. A lista completa vê-se pelo comando `ficheiros`.
 
@@ -594,13 +596,16 @@ OPCOES_LISTA(CaminhoParaABase,
 - 22.2.8. a tabela da ERSE como documento: a ligacao_local serve-a em JSON (ver num site, descarregar), pela `erseTabelaEmUso`, e no futuro aceita uma tabela nova, que se grava em `FICHEIRO_DA_TABELA_ERSE` e entra no arranque seguinte se for mais recente do que a do código;
 - 22.2.9. o `REINICIO_POR_OTA` usa-se quando a ota migrar. Por validar em bancada: a linha do `pedirReinicioComLog` só repetida quando não chegou ao ficheiro dos logs (23.7); os dois que a usam, a hora que saltou e o mundo que mudou, não se provocam na bancada;
 - 22.2.10. com a ota, o sistema ganha a partição em execução (`app0` ou `app1`), o estado da imagem (por confirmar ou válida) e o espaço livre para uma imagem nova;
-- 22.2.11. o motor de energia em WebAssembly, para a página reconstruir um intervalo qualquer no browser, num Web Worker: compila-se o mesmo `motor_de_energia.cpp` (clang, alvo `wasm32`), embute-se num `.h` servido da flash, e confere-se a `VERSAO_DO_MOTOR_DE_ENERGIA` dos dois lados em compilação. A conversão para hora legal (a da relogio) tem de passar a pura também, para ir no mesmo módulo. Entra com a ligacao_local;
+- 22.2.11. o motor de energia (e o elétrico, `motor_eletrico.cpp`, com a `VERSAO_DO_MOTOR_ELETRICO`) em WebAssembly, para a página reconstruir um intervalo qualquer no browser, num Web Worker: compila-se o mesmo `motor_de_energia.cpp` (clang, alvo `wasm32`), embute-se num `.h` servido da flash, e confere-se a `VERSAO_DO_MOTOR_DE_ENERGIA` dos dois lados em compilação. A conversão para hora legal (a da relogio) tem de passar a pura também, para ir no mesmo módulo. Entra com a ligacao_local;
 - 22.2.12. por validar em bancada na agregacao_energia: uma lacuna repartida (a Base desligada mais de 10 min), o dia típico com horas válidas (a interpolação, a média e a estimativa), e a reconstrução com dias de registos. Pedem dias de registos nos ficheiros, que só existem desde 2026-11-01 20:40 (o anel refaz-se deles a cada arranque): as primeiras horas válidas chegam a 2026-11-03, e as 168 h completas a 2026-11-08. Já visto: a reconstrução a encontrar o primeiro poste nos ficheiros, e o dia típico sem horas válidas (a média e a estimativa sem valor, o perfil a zero) e refeito a cada quarto. Ensaiado no PC (`ensaios/motor_de_energia/correr.cmd`, ao lado de `inicial` e `reestruturacao`), com o motor compilado para `wasm32` (clang 23) e corrido no Node: a semana constante pelos dois ciclos, a interpolação, o mínimo de 12 horas, a hora incerta, e uma lacuna pelo perfil e a potência constante. A média e a estimativa, que são da tarefa e não do motor, só se veem em bancada;
-- 22.2.13. a RAM interna: mede-se a cada tarefa migrada (a memória livre e a mínima do sistema, a folga de pilha de cada tarefa). Se ficar crítica (com as ligações TLS e o ecrã, que a gastam mais), averigua-se mover partes para a PSRAM, a começar pelos estados grandes (as cópias de trabalho e publicada da agregacao_energia, uns 12 KB cada);
+- 22.2.13. a RAM interna: mede-se a cada tarefa migrada (a memória livre e a mínima do sistema, a folga de pilha de cada tarefa). Se ficar crítica (com as ligações TLS e o ecrã, que a gastam mais), averigua-se mover partes para a PSRAM, a começar pelos estados grandes (as cópias de trabalho e publicada da agregacao_energia, uns 12 KB cada). Com a agregacao_eletrica: 82 KB livres de 289 KB (28,5 %), mínima exata 75 KB; a pilha dela com 5 KB livres de 8 KB;
 - 22.2.14. a tabela de partições para a flash de 32 MB do produto, antes de haver produto em campo, porque mudar a tabela apaga a flash. Hoje ensaia-se numa de 16 MB, onde um trifásico não chega aos 12 meses de rotativos;
 - 22.2.15. por validar em bancada no armazenamento: a reposição total (formata, e apaga também as credenciais do Wi-Fi), uma quarentena, a rotação por idade e por espaço, e a falha da montagem;
-- 22.2.16. o que o armazenamento ganha com outras tarefas: as famílias do elétrico e dos extremos (os números 2 a 5) com a agregacao_eletrica; a lista dos ficheiros com a ligacao_local (22.2.4). A leitura aos pedaços (`armazenamentoLerPedaco`) já existe, com a logs;
+- 22.2.16. o que o armazenamento ganha com outras tarefas: a lista dos ficheiros com a ligacao_local (22.2.4). A leitura aos pedaços (`armazenamentoLerPedaco`) já existe, com a logs;
 - 22.2.17. por validar em bancada na logs: a rotação ao 17.º ficheiro, uma gravação falhada, as mensagens descartadas numa rajada, e uma falta de energia.
+- 22.2.18. por validar em bancada na agregacao_eletrica: um excesso no ICP (o EVENTO, o disparo previsto e o fim), o corte provável no arranque seguinte (pede um ICP a abrir de verdade), a janela da potência mínima a atravessar a meia-noite, e o trifásico (com 22.2.7). Ensaiado no PC (`ensaios/motor_eletrico/correr.cmd`): as médias, os fechos, os extremos, os resumos e os indicadores, a curva do ICP e a janela das horas;
+- 22.2.19. a potência contratada recomendada, para a página (com a ligacao_local): a curva do ICP (24.6) corrida sobre as médias de 1 min dos ficheiros, para cada escalão do Quadro 12 da ERSE (1,15 a 20,7 kVA, e 27,6 a 41,4 kVA acima disso), com os disparos simulados por escalão e o tempo em cada faixa entre escalões. Os escalões valem nos dois mundos (há trifásicos de 5,75 kVA); um destino monofásico conta só o total, com o k do monofásico; um trifásico, o total e as fases, que um monofásico não conhece (a simulação dele para um trifásico é otimista). Os percentis ficaram de fora: custavam 1,2 MB de PSRAM por ano;
+- 22.2.20. medir o desgaste da flash: o armazenamento conta os blocos escritos por dia, para confirmar em bancada a conta que deixou o elétrico de minuto a minuto (estimativa: décadas, com os 100 000 ciclos da ficha do módulo).
 
 ## 23. Os logs
 
@@ -627,3 +632,37 @@ OPCOES_LISTA(CaminhoParaABase,
 23.6. **Percorrer** (`logsPercorrer`, com um `FiltroDeLogs`): o anel e depois os ficheiros, do mais recente para trás. O filtro é igual em todos os canais: a sessão, a contar para trás da atual (`sessoesParaTras`, ou `TODAS_AS_SESSOES`), o nível mínimo, `saltar` e `quantos`. O `saltar` e o `quantos` contam-se depois da sessão e do nível. Quem recebe o pedido só traduz os argumentos para o filtro.
 
 23.7. **O "já salvou"** (`logsJaSalvou`): a fila vazia e o anel todo nos ficheiros; sem flash, sim; com a montagem por decidir, não. Entra na `sistemaReinicioTodosJaSalvaram()`. O sistema marca na RTC, ao reiniciar, se os logs tinham salvo; a linha que o `pedirReinicioComLog` guarda na RTC só se volta a registar no arranque seguinte quando não tinham.
+
+## 24. A agregação elétrica
+
+24.1. **O que faz** (`agregacao_eletrica.h`): lê do codec_mundo a tensão de cada fase, a aparente de cada série e a potência ativa, e entrega-as ao motor elétrico (`motor_eletrico.h`, puro, ensaiado no PC). Os canais são os do codec_mundo: no monofásico, a tensão é a L1 e a aparente e a ativa são o total; no trifásico há tudo. A tensão não tem total.
+
+24.2. **Os ficheiros**: um registo por minuto com as médias (a tensão quadrática, a aparente aritmética), e um por 5 min com os extremos das leituras, em famílias separadas. A tensão vai em décimas de V num `uint16`, a aparente em VA num `uint32`, como o codec_mundo as dá. Gravar de minuto a minuto faz um corte perder no máximo um minuto de médias.
+
+| N.º | Família | Intervalo | Conteúdo | B | MB por ano |
+|---|---|---|---|---|---|
+| 24.2.1 | mono-eletrico (2) | 1 min | V, S | 6 | 3,15 |
+| 24.2.2 | tri-eletrico (3) | 1 min | V1–V3, S1–S3 | 18 | 9,46 |
+| 24.2.3 | mono-extremos (4) | 5 min | Vmin, Vmax, Smax | 8 | 0,84 |
+| 24.2.4 | tri-extremos (5) | 5 min | Vmin/Vmax ×3, Smax ×3, Smax agregado | 28 | 2,94 |
+
+- 24.2.5. No trifásico, a aparente total de um minuto é a soma das médias das fases, e não se guarda: refaz-se ao ler. O Smax agregado é o das leituras da aparente agregada, e não a soma dos máximos das fases, que podem ter acontecido em instantes diferentes.
+- 24.2.6. Um intervalo fecha quando todos os canais de que depende já mostraram uma leitura depois do fim dele, ou, no máximo, quando o relógio passa o fim do intervalo seguinte. Uma média com menos leituras do que o `minimoDeAmostrasPorMedia` (0 de fábrica: as que houver) fica sem valor. O parâmetro é só desta tarefa: a energia sai de totalizadores e não precisa dele.
+
+24.3. **Os resumos dos dias**: um por dia legal, num anel de 366 em PSRAM (~130 KB): por canal, os extremos (com o instante e a origem), as somas das médias de 1 min, os minutos com média e os intervalos com extremos. Recebem os minutos e os extremos que fecham em regime, e no arranque os dos ficheiros.
+
+24.4. **A reconstrução** lê os ficheiros dos últimos 365 dias legais, sem pressa (é um arranque): ~630 000 registos em 14 s com os ficheiros quase vazios. O último minuto gravado (`ultimoRegistoAntesDoArranqueEmUtc`) diz até quando o Mostrador esteve vivo.
+
+24.5. **Os indicadores**: os últimos 30 e os últimos 365 dias legais, com hoje incluído até agora, saídos dos resumos. Numeram-se por `numeroDoIndicadorEletrico(âmbito, série, indicador)`: o âmbito de 200 em 200 a partir de 15200, a série de 40 em 40.
+- 24.5.1. tensão: a mínima e a máxima das leituras, cada uma com nascimento (o instante dela) e origem (`OrigemDoValor`: medido, ou reconstruído dos ficheiros, com o início do intervalo de 5 min como instante); a média quadrática das médias de 1 min; o tempo conhecido de cada uma, em % da janela.
+- 24.5.2. aparente: a máxima das leituras, com nascimento e origem; a média aritmética; o tempo conhecido das duas.
+- 24.5.3. Os nomes vão por âmbito, grandeza, estatística e fase, com a origem no fim: `ultimos30DiasTensaoMinimaL1`, `ultimos30DiasTensaoMinimaL1Origem`, `ultimos365DiasTempoConhecidoAparenteMaxima`.
+
+24.6. **O ICP**: a curva de disparo do DEF-C44-506 (E-REDES, JUL 2020, anexo B1), Tdisp = Q / (S / Slimite − k), corrida sobre as leituras. Só conta acima de k × Slimite; o contador de tempo sobe com o tempo entre leituras e volta a zero logo que se desce.
+- 24.6.1. O total conta contra a potência contratada; no trifásico, cada fase também, contra o maior de contratada/3 e SPMF/k.
+- 24.6.2. A aparente é a importada, com o controlo da exportação desligado; ligado, no total a maior das duas e numa fase a que não for zero. Sem as parcelas lidas (HAN V0), é a junção V × I do codec_mundo.
+- 24.6.3. Os parâmetros (Q = 50, k = 1,2 no monofásico e 1,3 no trifásico, SPMF = 0, o controlo da exportação desligado) são os de fábrica do documento. O distribuidor pode tê-los mudado no contador e não há como os ler: ficam como parâmetros para se acertarem à mão. Os períodos de gestão da procura ignoram-se: o limite é sempre a contratada.
+- 24.6.4. Por série: `emExcessoNoIcp` e `disparoDoIcpPrevistoEmMs` (pela idade, "daqui a x"). O ecrã lê os booleanos e decide.
+- 24.6.5. O excesso é EVENTO, gravado logo, antes de o ICP abrir; o fim é NOTA. No arranque seguinte, se faltou a energia (`arranquesSemFaltarEnergia` a 1) e o último excesso da sessão anterior não tem fim, o último minuto gravado diz se o corte caiu no tempo de disparo dele (mais 2 min de folga): se sim, `corteAnteriorPorExcessoNoIcp` e o EVENTO "Corte provável por excesso de potência". O fim do excesso perdido (uma NOTA ainda por gravar) não engana: o último minuto gravado fica longe do tempo de disparo.
+
+24.7. **A potência ativa mínima do dia**: a mínima das leituras da ativa, com sinal, entre duas horas legais dos parâmetros (03:00 às 04:59 de fábrica, com as duas horas incluídas e a passagem pela meia-noite). Conta uma leitura quando ela e o agora estão dentro da janela; a primeira de cada janela recomeça a conta, e até lá fica a anterior. Não vai para a flash: no arranque, reconstrói-se dos dois últimos dias das médias de 1 min da aparente (uma aproximação por cima), com a origem a dizê-lo; uma leitura medida menor passa-a a medida. O `aMedirPotenciaAtivaMinimaDoDia` diz se a janela está aberta.
