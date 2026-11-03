@@ -72,13 +72,13 @@ DADO(uint8_t, minimoDeAmostrasPorMedia, BLOCO_DA_AGREGACAO_ELETRICA + 1, 1, 0,
 //  Em hora LEGAL e com as duas horas incluídas: 3 e 4 é das 03:00 às 04:59.
 //  Um início depois do fim atravessa a meia-noite, e iguais são uma hora só.
 DADO(uint8_t, inicioDaMedicaoDaPotenciaAtivaMinima, BLOCO_DA_AGREGACAO_ELETRICA + 2, 1, 3,
-     .rotulo = "Início da medição da potência mínima", .unidade = "h", .restricao = intervalo(0, 23),
+     .rotulo = "Início da medição da potência mínima (inclusive)", .unidade = "h", .restricao = intervalo(0, 23),
      .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "parametros",
      .ajuda = "Hora legal. A medição inclui as duas horas e pode atravessar a meia-noite.")
 
 DADO(uint8_t, fimDaMedicaoDaPotenciaAtivaMinima, BLOCO_DA_AGREGACAO_ELETRICA + 3, 1, 4,
-     .rotulo = "Fim da medição da potência mínima", .unidade = "h", .restricao = intervalo(0, 23),
+     .rotulo = "Fim da medição da potência mínima (inclusive)", .unidade = "h", .restricao = intervalo(0, 23),
      .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "parametros",
      .ajuda = "Hora legal. A medição inclui as duas horas e pode atravessar a meia-noite.")
@@ -292,19 +292,19 @@ DADO(int64_t, reconstrucaoConcluidaEmMs, BLOCO_DA_AGREGACAO_ELETRICA + 62, 1, SE
      .rotulo = "Reconstrução concluída", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao",
      .tempo = TEMPO_ISO)
 
-DADO(int64_t, reconstrucaoDesdeEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 63, 1, SEM_VALOR,
-     .rotulo = "Reconstrução desde", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao",
-     .tempo = TEMPO_ISO_DE_UTC)
-
-DADO(uint32_t, registosLidosNaReconstrucao, BLOCO_DA_AGREGACAO_ELETRICA + 64, 1, 0,
-     .rotulo = "Registos lidos", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao")
-
 //  Do início ao fim da reconstrução: a leitura dos ficheiros e as contas.
-DADO(int64_t, duracaoDaReconstrucaoMs, BLOCO_DA_AGREGACAO_ELETRICA + 66, 1, SEM_VALOR,
+DADO(int64_t, duracaoDaReconstrucaoMs, BLOCO_DA_AGREGACAO_ELETRICA + 63, 1, SEM_VALOR,
      .rotulo = "Duração da reconstrução", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao",
      .tempo = TEMPO_DURACAO)
 
-DADO(int64_t, ultimoRegistoAntesDoArranqueEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 65, 1, SEM_VALOR,
+DADO(int64_t, reconstrucaoDesdeEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 64, 1, SEM_VALOR,
+     .rotulo = "Reconstrução desde", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao",
+     .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(uint32_t, registosLidosNaReconstrucao, BLOCO_DA_AGREGACAO_ELETRICA + 65, 1, 0,
+     .rotulo = "Registos lidos", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao")
+
+DADO(int64_t, ultimoRegistoAntesDoArranqueEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 66, 1, SEM_VALOR,
      .rotulo = "Último minuto gravado antes do arranque", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "reconstrucao", .tempo = TEMPO_ISO_DE_UTC)
 

@@ -471,9 +471,11 @@ static T* aelCampo(uint8_t ambito, uint8_t serie, uint8_t indicador) {
   return static_cast<T*>(aelIndicador[ambito][serie][indicador]);
 }
 
+//  Uma série que o contador em vigor não tem fica sem valor, e não com o 0 %
+//  que a conta daria.
 static void aelDefinirDecimas(CampoDecimas* campo, int16_t decimas) {
   if (campo == nullptr) return;
-  if (decimas < 0) campo->semValor();
+  if (decimas < 0 || !campo->existeNoContadorFuncao()) campo->semValor();
   else             campo->definir((uint16_t)decimas);
 }
 
