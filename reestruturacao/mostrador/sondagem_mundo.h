@@ -29,3 +29,9 @@ void sondagemMundoLer(EstadoSondagemMundo& destino);
 //  lhe interessa, e mais nada.
 void sondagemMundoConsultar(void (*funcao)(const EstadoSondagemMundo& estado, void* contexto),
                             void* contexto);
+
+//  O mundo do retrato, com uma opção por eixo, para a marcarExistenciaNoMundo
+//  (comum.h). Só vale com o retrato apurado.
+inline uint8_t sondagemMundoDoRetrato(const EstadoSondagemMundo& e) {
+  return mundoDe(e.numeroDeFases.valor == FASES_TRIFASICO, e.temExportacao.valor, e.versaoHan.valor);
+}

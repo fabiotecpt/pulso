@@ -134,37 +134,37 @@ DADO(int64_t, mesMaisAntigoDeTriEnergiaEmUtc, BLOCO_DO_ARMAZENAMENTO + 13, 1, SE
 
 //  As famílias da agregacao_eletrica, com os números a seguir aos comuns: só
 //  as do mundo em vigor ganham meses.
-DADO(uint16_t, mesesDeMonoEletrico, BLOCO_DO_ARMAZENAMENTO + 38, 1, SEM_VALOR,
+DADO(uint16_t, mesesDeMonoEletrico, BLOCO_DO_ARMAZENAMENTO + 14, 1, SEM_VALOR,
      .rotulo = "Meses de médias, monofásico", .leitura = CANAIS_DE_CONSULTA, .grupo = "ficheiros")
 
-DADO(int64_t, mesMaisAntigoDeMonoEletricoEmUtc, BLOCO_DO_ARMAZENAMENTO + 39, 1, SEM_VALOR,
+DADO(int64_t, mesMaisAntigoDeMonoEletricoEmUtc, BLOCO_DO_ARMAZENAMENTO + 15, 1, SEM_VALOR,
      .rotulo = "Mês mais antigo de médias, monofásico", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "ficheiros", .tempo = TEMPO_ISO_DE_UTC)
 
-DADO(uint16_t, mesesDeTriEletrico, BLOCO_DO_ARMAZENAMENTO + 40, 1, SEM_VALOR,
+DADO(uint16_t, mesesDeTriEletrico, BLOCO_DO_ARMAZENAMENTO + 16, 1, SEM_VALOR,
      .rotulo = "Meses de médias, trifásico", .leitura = CANAIS_DE_CONSULTA, .grupo = "ficheiros")
 
-DADO(int64_t, mesMaisAntigoDeTriEletricoEmUtc, BLOCO_DO_ARMAZENAMENTO + 41, 1, SEM_VALOR,
+DADO(int64_t, mesMaisAntigoDeTriEletricoEmUtc, BLOCO_DO_ARMAZENAMENTO + 17, 1, SEM_VALOR,
      .rotulo = "Mês mais antigo de médias, trifásico", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "ficheiros", .tempo = TEMPO_ISO_DE_UTC)
 
-DADO(uint16_t, mesesDeMonoExtremos, BLOCO_DO_ARMAZENAMENTO + 42, 1, SEM_VALOR,
+DADO(uint16_t, mesesDeMonoExtremos, BLOCO_DO_ARMAZENAMENTO + 18, 1, SEM_VALOR,
      .rotulo = "Meses de extremos, monofásico", .leitura = CANAIS_DE_CONSULTA, .grupo = "ficheiros")
 
-DADO(int64_t, mesMaisAntigoDeMonoExtremosEmUtc, BLOCO_DO_ARMAZENAMENTO + 43, 1, SEM_VALOR,
+DADO(int64_t, mesMaisAntigoDeMonoExtremosEmUtc, BLOCO_DO_ARMAZENAMENTO + 19, 1, SEM_VALOR,
      .rotulo = "Mês mais antigo de extremos, monofásico", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "ficheiros", .tempo = TEMPO_ISO_DE_UTC)
 
-DADO(uint16_t, mesesDeTriExtremos, BLOCO_DO_ARMAZENAMENTO + 44, 1, SEM_VALOR,
+DADO(uint16_t, mesesDeTriExtremos, BLOCO_DO_ARMAZENAMENTO + 20, 1, SEM_VALOR,
      .rotulo = "Meses de extremos, trifásico", .leitura = CANAIS_DE_CONSULTA, .grupo = "ficheiros")
 
-DADO(int64_t, mesMaisAntigoDeTriExtremosEmUtc, BLOCO_DO_ARMAZENAMENTO + 45, 1, SEM_VALOR,
+DADO(int64_t, mesMaisAntigoDeTriExtremosEmUtc, BLOCO_DO_ARMAZENAMENTO + 21, 1, SEM_VALOR,
      .rotulo = "Mês mais antigo de extremos, trifásico", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "ficheiros", .tempo = TEMPO_ISO_DE_UTC)
 
 //  Ficheiros cujo cabeçalho não batia, postos de lado com ".quarentena" no
 //  nome. Saem ao 13.º mês, e são os primeiros a sair por espaço.
-DADO(uint16_t, ficheirosEmQuarentena, BLOCO_DO_ARMAZENAMENTO + 14, 1, SEM_VALOR,
+DADO(uint16_t, ficheirosEmQuarentena, BLOCO_DO_ARMAZENAMENTO + 22, 1, SEM_VALOR,
      .rotulo = "Ficheiros em quarentena", .leitura = CANAIS_DE_CONSULTA, .grupo = "ficheiros")
 
 // ============================================================================
@@ -176,86 +176,86 @@ DADO(uint16_t, ficheirosEmQuarentena, BLOCO_DO_ARMAZENAMENTO + 14, 1, SEM_VALOR,
 //  arranque e ficam SEM VALOR até ao primeiro: uma família que este contador
 //  não usa (o tri-energia num monofásico) fica sempre com "—".
 
-DADO(int64_t, ultimoRegistoDeEnergiaEmUtc, BLOCO_DO_ARMAZENAMENTO + 15, 1, SEM_VALOR,
+DADO(int64_t, ultimoRegistoDeEnergiaEmUtc, BLOCO_DO_ARMAZENAMENTO + 23, 1, SEM_VALOR,
      .rotulo = "Último registo de energia", .leitura = CANAIS_DE_CONSULTA, .grupo = "registos",
      .tempo = TEMPO_ISO_DE_UTC)
 
-DADO(int64_t, ultimaGravacaoDeEnergiaEmMs, BLOCO_DO_ARMAZENAMENTO + 16, 1, SEM_VALOR,
+DADO(int64_t, ultimaGravacaoDeEnergiaEmMs, BLOCO_DO_ARMAZENAMENTO + 24, 1, SEM_VALOR,
      .rotulo = "Última gravação de energia", .leitura = CANAIS_DE_CONSULTA, .grupo = "registos",
      .tempo = TEMPO_IDADE)
 
-DADO(uint32_t, registosDeEnergiaGravados, BLOCO_DO_ARMAZENAMENTO + 17, 1, SEM_VALOR,
+DADO(uint32_t, registosDeEnergiaGravados, BLOCO_DO_ARMAZENAMENTO + 25, 1, SEM_VALOR,
      .rotulo = "Registos de energia gravados", .leitura = CANAIS_DE_CONSULTA, .grupo = "registos")
 
-DADO(int64_t, ultimoRegistoDeTriEnergiaEmUtc, BLOCO_DO_ARMAZENAMENTO + 18, 1, SEM_VALOR,
+DADO(int64_t, ultimoRegistoDeTriEnergiaEmUtc, BLOCO_DO_ARMAZENAMENTO + 26, 1, SEM_VALOR,
      .rotulo = "Último registo de energia por fase", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "registos", .tempo = TEMPO_ISO_DE_UTC)
 
-DADO(int64_t, ultimaGravacaoDeTriEnergiaEmMs, BLOCO_DO_ARMAZENAMENTO + 19, 1, SEM_VALOR,
+DADO(int64_t, ultimaGravacaoDeTriEnergiaEmMs, BLOCO_DO_ARMAZENAMENTO + 27, 1, SEM_VALOR,
      .rotulo = "Última gravação de energia por fase", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "registos", .tempo = TEMPO_IDADE)
 
-DADO(uint32_t, registosDeTriEnergiaGravados, BLOCO_DO_ARMAZENAMENTO + 20, 1, SEM_VALOR,
+DADO(uint32_t, registosDeTriEnergiaGravados, BLOCO_DO_ARMAZENAMENTO + 28, 1, SEM_VALOR,
      .rotulo = "Registos de energia por fase gravados", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "registos")
 
-DADO(int64_t, ultimoRegistoDeMonoEletricoEmUtc, BLOCO_DO_ARMAZENAMENTO + 46, 1, SEM_VALOR,
+DADO(int64_t, ultimoRegistoDeMonoEletricoEmUtc, BLOCO_DO_ARMAZENAMENTO + 29, 1, SEM_VALOR,
      .rotulo = "Último registo de médias, monofásico", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "registos", .tempo = TEMPO_ISO_DE_UTC)
 
-DADO(int64_t, ultimaGravacaoDeMonoEletricoEmMs, BLOCO_DO_ARMAZENAMENTO + 47, 1, SEM_VALOR,
+DADO(int64_t, ultimaGravacaoDeMonoEletricoEmMs, BLOCO_DO_ARMAZENAMENTO + 30, 1, SEM_VALOR,
      .rotulo = "Última gravação de médias, monofásico", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "registos", .tempo = TEMPO_IDADE)
 
-DADO(uint32_t, registosDeMonoEletricoGravados, BLOCO_DO_ARMAZENAMENTO + 48, 1, SEM_VALOR,
+DADO(uint32_t, registosDeMonoEletricoGravados, BLOCO_DO_ARMAZENAMENTO + 31, 1, SEM_VALOR,
      .rotulo = "Registos de médias gravados, monofásico", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "registos")
 
-DADO(int64_t, ultimoRegistoDeTriEletricoEmUtc, BLOCO_DO_ARMAZENAMENTO + 49, 1, SEM_VALOR,
+DADO(int64_t, ultimoRegistoDeTriEletricoEmUtc, BLOCO_DO_ARMAZENAMENTO + 32, 1, SEM_VALOR,
      .rotulo = "Último registo de médias, trifásico", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "registos", .tempo = TEMPO_ISO_DE_UTC)
 
-DADO(int64_t, ultimaGravacaoDeTriEletricoEmMs, BLOCO_DO_ARMAZENAMENTO + 50, 1, SEM_VALOR,
+DADO(int64_t, ultimaGravacaoDeTriEletricoEmMs, BLOCO_DO_ARMAZENAMENTO + 33, 1, SEM_VALOR,
      .rotulo = "Última gravação de médias, trifásico", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "registos", .tempo = TEMPO_IDADE)
 
-DADO(uint32_t, registosDeTriEletricoGravados, BLOCO_DO_ARMAZENAMENTO + 51, 1, SEM_VALOR,
+DADO(uint32_t, registosDeTriEletricoGravados, BLOCO_DO_ARMAZENAMENTO + 34, 1, SEM_VALOR,
      .rotulo = "Registos de médias gravados, trifásico", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "registos")
 
-DADO(int64_t, ultimoRegistoDeMonoExtremosEmUtc, BLOCO_DO_ARMAZENAMENTO + 52, 1, SEM_VALOR,
+DADO(int64_t, ultimoRegistoDeMonoExtremosEmUtc, BLOCO_DO_ARMAZENAMENTO + 35, 1, SEM_VALOR,
      .rotulo = "Último registo de extremos, monofásico", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "registos", .tempo = TEMPO_ISO_DE_UTC)
 
-DADO(int64_t, ultimaGravacaoDeMonoExtremosEmMs, BLOCO_DO_ARMAZENAMENTO + 53, 1, SEM_VALOR,
+DADO(int64_t, ultimaGravacaoDeMonoExtremosEmMs, BLOCO_DO_ARMAZENAMENTO + 36, 1, SEM_VALOR,
      .rotulo = "Última gravação de extremos, monofásico", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "registos", .tempo = TEMPO_IDADE)
 
-DADO(uint32_t, registosDeMonoExtremosGravados, BLOCO_DO_ARMAZENAMENTO + 54, 1, SEM_VALOR,
+DADO(uint32_t, registosDeMonoExtremosGravados, BLOCO_DO_ARMAZENAMENTO + 37, 1, SEM_VALOR,
      .rotulo = "Registos de extremos gravados, monofásico", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "registos")
 
-DADO(int64_t, ultimoRegistoDeTriExtremosEmUtc, BLOCO_DO_ARMAZENAMENTO + 55, 1, SEM_VALOR,
+DADO(int64_t, ultimoRegistoDeTriExtremosEmUtc, BLOCO_DO_ARMAZENAMENTO + 38, 1, SEM_VALOR,
      .rotulo = "Último registo de extremos, trifásico", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "registos", .tempo = TEMPO_ISO_DE_UTC)
 
-DADO(int64_t, ultimaGravacaoDeTriExtremosEmMs, BLOCO_DO_ARMAZENAMENTO + 56, 1, SEM_VALOR,
+DADO(int64_t, ultimaGravacaoDeTriExtremosEmMs, BLOCO_DO_ARMAZENAMENTO + 39, 1, SEM_VALOR,
      .rotulo = "Última gravação de extremos, trifásico", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "registos", .tempo = TEMPO_IDADE)
 
-DADO(uint32_t, registosDeTriExtremosGravados, BLOCO_DO_ARMAZENAMENTO + 57, 1, SEM_VALOR,
+DADO(uint32_t, registosDeTriExtremosGravados, BLOCO_DO_ARMAZENAMENTO + 40, 1, SEM_VALOR,
      .rotulo = "Registos de extremos gravados, trifásico", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "registos")
 
 //  A última escrita que falhou: de que família, em que etapa e quando. Sem
 //  valor até à primeira.
-DADO(FamiliaDeRegisto, familiaDaUltimaFalha, BLOCO_DO_ARMAZENAMENTO + 21, 1, SEM_VALOR,
+DADO(FamiliaDeRegisto, familiaDaUltimaFalha, BLOCO_DO_ARMAZENAMENTO + 41, 1, SEM_VALOR,
      .rotulo = "Família da última falha", .leitura = CANAIS_DE_CONSULTA, .grupo = "registos")
 
-DADO(EtapaDaEscrita, etapaDaUltimaFalha, BLOCO_DO_ARMAZENAMENTO + 22, 1, SEM_VALOR,
+DADO(EtapaDaEscrita, etapaDaUltimaFalha, BLOCO_DO_ARMAZENAMENTO + 42, 1, SEM_VALOR,
      .rotulo = "Etapa da última falha", .leitura = CANAIS_DE_CONSULTA, .grupo = "registos")
 
-DADO(int64_t, ultimaFalhaEmMs, BLOCO_DO_ARMAZENAMENTO + 23, 1, SEM_VALOR,
+DADO(int64_t, ultimaFalhaEmMs, BLOCO_DO_ARMAZENAMENTO + 43, 1, SEM_VALOR,
      .rotulo = "Última falha", .leitura = CANAIS_DE_CONSULTA, .grupo = "registos",
      .tempo = TEMPO_ISO)
 
@@ -265,16 +265,16 @@ DADO(int64_t, ultimaFalhaEmMs, BLOCO_DO_ARMAZENAMENTO + 23, 1, SEM_VALOR,
 //  Quem entrega nunca espera: com a fila cheia, sai o registo mais antigo. O
 //  máximo compara-se com os lugares, para ver se a fila está bem dimensionada.
 
-DADO(uint16_t, registosNaFila, BLOCO_DO_ARMAZENAMENTO + 24, 1, 0,
+DADO(uint16_t, registosNaFila, BLOCO_DO_ARMAZENAMENTO + 44, 1, 0,
      .rotulo = "Registos na fila", .leitura = CANAIS_DE_CONSULTA, .grupo = "fila")
 
-DADO(uint16_t, maximoDeRegistosNaFila, BLOCO_DO_ARMAZENAMENTO + 25, 1, 0,
+DADO(uint16_t, maximoDeRegistosNaFila, BLOCO_DO_ARMAZENAMENTO + 45, 1, 0,
      .rotulo = "Máximo de registos na fila", .leitura = CANAIS_DE_CONSULTA, .grupo = "fila")
 
-DADO(uint16_t, lugaresDaFila, BLOCO_DO_ARMAZENAMENTO + 26, 1, LUGARES_DA_FILA_DO_ARMAZENAMENTO,
+DADO(uint16_t, lugaresDaFila, BLOCO_DO_ARMAZENAMENTO + 46, 1, LUGARES_DA_FILA_DO_ARMAZENAMENTO,
      .rotulo = "Lugares da fila", .leitura = CANAIS_DE_CONSULTA, .grupo = "fila")
 
-DADO(uint32_t, registosDescartadosComAFilaCheia, BLOCO_DO_ARMAZENAMENTO + 27, 1, 0,
+DADO(uint32_t, registosDescartadosComAFilaCheia, BLOCO_DO_ARMAZENAMENTO + 47, 1, 0,
      .rotulo = "Registos descartados com a fila cheia", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "fila")
 
@@ -282,30 +282,30 @@ DADO(uint32_t, registosDescartadosComAFilaCheia, BLOCO_DO_ARMAZENAMENTO + 27, 1,
 //  Os contadores, desde o arranque
 // ============================================================================
 
-DADO(uint32_t, ficheirosCriados, BLOCO_DO_ARMAZENAMENTO + 28, 1, 0,
+DADO(uint32_t, ficheirosCriados, BLOCO_DO_ARMAZENAMENTO + 48, 1, 0,
      .rotulo = "Ficheiros criados", .leitura = CANAIS_DE_CONSULTA, .grupo = "contadores")
 
 //  As posições enchidas a 0xFF entre o fim de um ficheiro e um registo mais à
 //  frente: o tempo em que ninguém entregou nada.
-DADO(uint32_t, posicoesPreenchidasSemDados, BLOCO_DO_ARMAZENAMENTO + 29, 1, 0,
+DADO(uint32_t, posicoesPreenchidasSemDados, BLOCO_DO_ARMAZENAMENTO + 49, 1, 0,
      .rotulo = "Posições preenchidas sem dados", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "contadores")
 
-DADO(uint32_t, ficheirosApagadosPorEspaco, BLOCO_DO_ARMAZENAMENTO + 30, 1, 0,
+DADO(uint32_t, ficheirosApagadosPorEspaco, BLOCO_DO_ARMAZENAMENTO + 50, 1, 0,
      .rotulo = "Ficheiros apagados por espaço", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "contadores")
 
 //  Os meses dos rotativos e as quarentenas, ao 13.º mês.
-DADO(uint32_t, ficheirosApagadosPorIdade, BLOCO_DO_ARMAZENAMENTO + 31, 1, 0,
+DADO(uint32_t, ficheirosApagadosPorIdade, BLOCO_DO_ARMAZENAMENTO + 51, 1, 0,
      .rotulo = "Ficheiros apagados por idade", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "contadores")
 
 //  Recusados à entrega, de todas as tarefas que entregam: família ou tamanho
 //  errados, sem hora, ou sem flash. O motivo está no log.
-DADO(uint32_t, registosRecusados, BLOCO_DO_ARMAZENAMENTO + 32, 1, 0,
+DADO(uint32_t, registosRecusados, BLOCO_DO_ARMAZENAMENTO + 52, 1, 0,
      .rotulo = "Registos recusados", .leitura = CANAIS_DE_CONSULTA, .grupo = "contadores")
 
-DADO(uint32_t, escritasFalhadas, BLOCO_DO_ARMAZENAMENTO + 33, 1, 0,
+DADO(uint32_t, escritasFalhadas, BLOCO_DO_ARMAZENAMENTO + 53, 1, 0,
      .rotulo = "Escritas falhadas", .leitura = CANAIS_DE_CONSULTA, .grupo = "contadores")
 
 // ============================================================================
@@ -314,16 +314,16 @@ DADO(uint32_t, escritasFalhadas, BLOCO_DO_ARMAZENAMENTO + 33, 1, 0,
 //  Os quatro dados que todas as tarefas têm (arquitetura.md). A cadência é a
 //  espera máxima pela fila.
 
-DADO(uint32_t, pilhaMinimaLivre, BLOCO_DO_ARMAZENAMENTO + 34, 1, SEM_VALOR,
+DADO(uint32_t, pilhaMinimaLivre, BLOCO_DO_ARMAZENAMENTO + 54, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "tarefa")
 
-DADO(uint32_t, pilhaTotal, BLOCO_DO_ARMAZENAMENTO + 35, 1, PILHA_DO_ARMAZENAMENTO,
+DADO(uint32_t, pilhaTotal, BLOCO_DO_ARMAZENAMENTO + 55, 1, PILHA_DO_ARMAZENAMENTO,
      .rotulo = "Pilha", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
 
-DADO(int64_t, cadenciaMs, BLOCO_DO_ARMAZENAMENTO + 36, 1, SEM_VALOR,
+DADO(int64_t, cadenciaMs, BLOCO_DO_ARMAZENAMENTO + 56, 1, SEM_VALOR,
      .rotulo = "Cadência", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa", .tempo = TEMPO_DURACAO)
 
-DADO(int64_t, estadoAtualizadoEmMs, BLOCO_DO_ARMAZENAMENTO + 37, 1, SEM_VALOR,
+DADO(int64_t, estadoAtualizadoEmMs, BLOCO_DO_ARMAZENAMENTO + 57, 1, SEM_VALOR,
      .rotulo = "Estado atualizado", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa",
      .tempo = TEMPO_IDADE)

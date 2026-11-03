@@ -732,6 +732,50 @@ enum FormaDoTempo : uint8_t {
   TEMPO_DURACAO    = 4
 };
 
+//  Em que mundos o dado existe: o contador em vigor, pelos três eixos do
+//  retrato da sondagem_mundo. Dentro de um eixo, as opções juntam-se com "ou";
+//  entre eixos, com "e":
+//      .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1    trifásico, com ou sem
+//                                                     exportação, qualquer HAN
+//  Um eixo sem nenhuma opção faz o dado nunca existir, e não compila.
+//  INDEPENDENTE (o de omissão) é um dado que não depende do contador: existe
+//  sempre, numa versão HAN nova também. Um dado do contador que existe em
+//  todos os mundos de hoje escreve as seis opções, para ser revisto quando
+//  chegar uma opção nova.
+static constexpr uint8_t MONO         = 0x01;
+static constexpr uint8_t TRI          = 0x02;
+static constexpr uint8_t SEXP         = 0x04;
+static constexpr uint8_t CEXP         = 0x08;
+static constexpr uint8_t HAN0         = 0x10;
+static constexpr uint8_t HAN1         = 0x20;
+static constexpr uint8_t INDEPENDENTE = 0x40;
+
+static constexpr uint8_t EIXO_DAS_FASES      = MONO | TRI;
+static constexpr uint8_t EIXO_DA_EXPORTACAO  = SEXP | CEXP;
+static constexpr uint8_t EIXO_DA_VERSAO_HAN  = HAN0 | HAN1;
+static constexpr uint8_t OPCOES_DOS_MUNDOS   = EIXO_DAS_FASES | EIXO_DA_EXPORTACAO | EIXO_DA_VERSAO_HAN;
+
+//  O mundo em vigor, com uma opção por eixo. Uma versão HAN que o produto não
+//  conhece fica sem opção nesse eixo: nada que dependa da versão existe.
+constexpr uint8_t mundoDe(bool trifasico, bool comExportacao, uint8_t versaoHan) {
+  return (uint8_t)((trifasico ? TRI : MONO) | (comExportacao ? CEXP : SEXP) |
+                   (versaoHan == 0 ? HAN0 : versaoHan == 1 ? HAN1 : 0));
+}
+
+constexpr bool existeNoMundo(uint8_t existeSe, uint8_t mundo) {
+  if (existeSe & INDEPENDENTE) return true;
+  return (existeSe & mundo & EIXO_DAS_FASES) != 0 && (existeSe & mundo & EIXO_DA_EXPORTACAO) != 0 &&
+         (existeSe & mundo & EIXO_DA_VERSAO_HAN) != 0;
+}
+
+//  Uma máscara que se pode escrever: INDEPENDENTE sozinho, ou pelo menos uma
+//  opção em cada eixo, e nada fora deles.
+constexpr bool existeSeValido(uint8_t existeSe) {
+  if (existeSe == INDEPENDENTE) return true;
+  return (existeSe & ~OPCOES_DOS_MUNDOS) == 0 && (existeSe & EIXO_DAS_FASES) != 0 &&
+         (existeSe & EIXO_DA_EXPORTACAO) != 0 && (existeSe & EIXO_DA_VERSAO_HAN) != 0;
+}
+
 struct Propriedades {
   //  Nome legível, com acentos. nullptr = o nome.
   const char*       rotulo         = nullptr;
@@ -784,6 +828,10 @@ struct Propriedades {
   //  que diz quando aconteceu (um extremo, uma mínima). Quem pede pode
   //  mandar mostrar todos os nascimentos numa forma só.
   FormaDoTempo      nascimentoComo = TEMPO_IDADE;
+
+  //  Em que mundos o dado existe (ver MONO a HAN1). A dona marca-o com a
+  //  marcarExistenciaNoMundo quando o mundo fica apurado.
+  uint8_t           existeSe       = INDEPENDENTE;
 };
 
 // ============================================================================
@@ -818,6 +866,18 @@ inline const char* rotuloDaLinha(const LinhaDado& linha) {
   return (linha.p.rotulo != nullptr) ? linha.p.rotulo : linha.nome;
 }
 
+//  A marca naoExisteNoContador de cada linha da tabela, no estado dado, pelo
+//  .existeSe dela e pelo mundo em vigor (mundoDe). A dona chama-a uma vez,
+//  quando o mundo fica apurado: o mundo não muda até ao reinício seguinte.
+inline void marcarExistenciaNoMundo(const LinhaDado* tabela, uint16_t numeroDeDados, void* estado,
+                                    uint8_t mundo) {
+  uint8_t* base = static_cast<uint8_t*>(estado);
+  for (uint16_t i = 0; i < numeroDeDados; i++) {
+    const LinhaDado& l = tabela[i];
+    base[l.posicaoDoNaoExisteNoContador] = existeNoMundo(l.p.existeSe, mundo) ? 0 : 1;
+  }
+}
+
 // ============================================================================
 //  OS DADOS — a verificação da tabela, em compilação
 // ============================================================================
@@ -847,6 +907,10 @@ inline const char* rotuloDaLinha(const LinhaDado& linha) {
 //    15  HEXADECIMAL_SEPARADO num dado de um só elemento: não há o que separar
 //    16  .nascimentoComo numa linha sem .nascimento, ou noutra forma que não
 //        TEMPO_IDADE ou TEMPO_ISO
+//    17  .existeSe com um eixo sem nenhuma opção (o dado nunca existiria), ou
+//        INDEPENDENTE junto com opções
+//    18  .existeSe num dado guardado em ficheiro: um parâmetro vê-se e
+//        configura-se em qualquer mundo
 static constexpr int32_t TABELA_COERENTE = -1;
 
 constexpr bool instanteSimples(const LinhaDado& l) {
@@ -909,6 +973,8 @@ constexpr int32_t primeiraLinhaDoente(const LinhaDado* tabela, uint16_t numero,
     if (l.p.nascimentoComo != TEMPO_IDADE && (!l.p.nascimento || l.p.nascimentoComo != TEMPO_ISO)) {
       return e + 16;
     }
+    if (!existeSeValido(l.p.existeSe)) return e + 17;
+    if (l.p.ficheiro != FICHEIRO_NENHUM && l.p.existeSe != INDEPENDENTE) return e + 18;
   }
   return TABELA_COERENTE;
 }

@@ -20,7 +20,7 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 
 2.3. O projeto está em desenvolvimento. Nada está em campo: os números dos dados, os ficheiros e os formatos podem mudar à vontade. Passam a ser contrato quando houver produto em casa de clientes.
 
-2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo`, `estados codec_mundo`, `estados relogio` (com `tempo=idade|instante|iso` nos nascimentos), `estados erse`, `estados sistema` (com o reinício pedido e o não anunciado), `estados agregacao_energia` (com `ocultar=1` e `grupo=`), `estados armazenamento` (o primeiro registo gravado, o ficheiro do mês criado e enchido a 0xFF até à posição, e a reconstrução da agregacao_energia a ler-o depois de um reinício, que saiu na espera mínima com a fila vazia), `estados logs` (a gravação no arranque, o histórico a atravessar sessões, e a gravação antes de um reinício pedido), `estados agregacao_eletrica` (num monofásico: os minutos e os extremos gravados nos ficheiros novos, os intervalos abertos, os indicadores de hoje e dos 30 dias com a origem medida e, depois de um reinício, reconstruída, os nascimentos dos extremos e da potência mínima na hora ISO, a potência mínima medida e reconstruída (adaptada), o último minuto antes do arranque, e o minuto a meio gravado antes de um reinício pedido, que saiu na espera mínima; a reconstrução dos 30 dias em 0,9 s, com dois dias de registos), os comandos `anel` e `ficheiros` e `logs` na consola, e a gravação da `regiao`, do `diaDeFaturacao` e das horas da potência mínima, com o reinício.
+2.4. Validado em bancada: os comandos `estados rede`, `estados base`, `estados sondagem_mundo`, `estados codec_mundo`, `estados relogio` (com `tempo=idade|instante|iso` nos nascimentos), `estados erse`, `estados sistema` (com o reinício pedido e o não anunciado), `estados agregacao_energia` (com `ocultar=1` e `grupo=`), `estados armazenamento` (o primeiro registo gravado, o ficheiro do mês criado e enchido a 0xFF até à posição, e a reconstrução da agregacao_energia a ler-o depois de um reinício, que saiu na espera mínima com a fila vazia), `estados logs` (a gravação no arranque, o histórico a atravessar sessões, e a gravação antes de um reinício pedido), `estados agregacao_eletrica` (num monofásico: os minutos e os extremos gravados nos ficheiros novos, os intervalos abertos, os indicadores de hoje e dos 30 dias com a origem medida e, depois de um reinício, reconstruída, os nascimentos dos extremos e da potência mínima na hora ISO, a potência mínima medida e reconstruída (adaptada), o último minuto antes do arranque, e o minuto a meio gravado antes de um reinício pedido, que saiu na espera mínima; a reconstrução dos 30 dias em 0,9 s, com dois dias de registos), os comandos `anel` e `ficheiros` e `logs` na consola, e a gravação da `regiao`, do `diaDeFaturacao` e das horas da potência mínima, com o reinício. E o `.existeSe` (6.2.19), num monofásico com exportação e V1: o `ocultar=1` do codec_mundo, da agregacao_eletrica e da agregacao_energia esconde as mesmas linhas que as marcações à mão que ele substituiu (26, 62 e 164 linhas à vista).
 
 ## 3. Termos
 
@@ -68,7 +68,7 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 3.17. **Leitura parcial**: cópia, debaixo de uma só tranca, de um dado ou de um conjunto de dados de uma tarefa, sem copiar o estado inteiro.
 
 3.18. **Sem valor**: um dado que neste momento não tem valor. Qualquer dado pode estar sem valor, e não se declara nada para isso (ponto 6.6). Zero, um texto vazio ou uma opção são valores, e nunca querem dizer ausência.
-- 3.18.1. **Não existe no contador**: um dado que o contador em vigor não tem (por exemplo, a tensão da fase 2 num monofásico). Não é ausência de valor: é uma linha que não se aplica. A dona marca-o (`naoExisteNoContador`). Mostra-se na mesma, e esconde-o quem pede (`ocultar=1` na consola).
+- 3.18.1. **Não existe no contador**: um dado que o contador em vigor não tem (por exemplo, a tensão da fase 2 num monofásico). Não é ausência de valor: é uma linha que não se aplica. A linha diz em que mundos existe (`.existeSe`, 6.2.19), e a dona marca-o (`naoExisteNoContador`) quando o mundo fica apurado. Mostra-se na mesma, e esconde-o quem pede (`ocultar=1` na consola).
 
 3.19. **Instante**: um `agoraEmMs()`, guardado num `int64_t`. É sempre no relógio interno do Mostrador, e pode ser negativo (uma leitura de antes do arranque); a tarefa relogio converte-o em hora UTC/ISO.
 - 3.19.1. **Dado de tempo**: um dado cujo valor é tempo — um instante (de uma coisa que já aconteceu, ou marcada para depois), um UTC, ou uma duração. A propriedade `.tempo` diz como se mostra (6.2.9).
@@ -200,8 +200,16 @@ mostrador/
 | 6.2.14 | `.ofuscar` | `0` | canais onde o dado aparece ofuscado; tem de estar contido na `.leitura` (ponto 10.3) |
 | 6.2.15 | `.nascimento` | `false` | o dado guarda o seu nascimento (3.19.2), que se escreve com o valor: `d.tensaoL1.definir(2301, nascimento)`. Na consola sai à frente do valor, pela idade |
 | 6.2.16 | `.nascimentoComo` | `TEMPO_IDADE` | como o nascimento se mostra, numa linha com `.nascimento`: pela idade, que diz se o valor está vivo, ou `TEMPO_ISO`, na hora legal, que diz quando aconteceu (um extremo, uma mínima do dia). Na consola, o `tempo=` manda sobre todas as linhas (10.1.6) |
+| 6.2.17 | `.existeSe` | `INDEPENDENTE` | em que mundos o dado existe, pelos eixos do retrato da sondagem_mundo (6.2.19) |
 
-6.2.17. **Que forma de `.tempo`**: um acontecimento passado vai em `TEMPO_ISO` (diz quando foi); o que se repete a cada passagem ou quase (a atualização do estado, a última resposta e o último pedido da base) vai em `TEMPO_IDADE`, porque o que diz é se aquilo está vivo; uma coisa marcada para depois vai em `TEMPO_IDADE` ("daqui a x") se o instante varia, e em `TEMPO_ISO` se é a uma hora fixa (a revisão diária); as durações vão em `TEMPO_DURACAO`.
+6.2.18. **Que forma de `.tempo`**: um acontecimento passado vai em `TEMPO_ISO` (diz quando foi); o que se repete a cada passagem ou quase (a atualização do estado, a última resposta e o último pedido da base) vai em `TEMPO_IDADE`, porque o que diz é se aquilo está vivo; uma coisa marcada para depois vai em `TEMPO_IDADE` ("daqui a x") se o instante varia, e em `TEMPO_ISO` se é a uma hora fixa (a revisão diária); as durações vão em `TEMPO_DURACAO`.
+
+6.2.19. **O `.existeSe`**: as opções são `MONO` e `TRI` (as fases), `SEXP` e `CEXP` (sem e com exportação) e `HAN0` e `HAN1` (a versão HAN). Dentro de um eixo juntam-se com "ou", entre eixos com "e": `.existeSe = TRI | CEXP | HAN0 | HAN1` é um trifásico com exportação, em qualquer versão HAN.
+- 6.2.19.1. Um eixo sem nenhuma opção faria o dado nunca existir, e não compila (8.4, motivo 17).
+- 6.2.19.2. `INDEPENDENTE`, o de omissão, é um dado que não depende do contador: existe sempre, numa versão HAN nova também. Um dado do contador que existe em todos os mundos de hoje escreve as seis opções, para ser revisto quando chegar uma opção nova; no codec_mundo, uma grandeza `INDEPENDENTE` não compila (8.5).
+- 6.2.19.3. Um parâmetro (um dado com `.ficheiro`) é sempre `INDEPENDENTE`: vê-se e configura-se em qualquer mundo (8.4, motivo 18).
+- 6.2.19.4. Nas linhas geradas por macros (os indicadores da agregacao_eletrica e as séries da agregacao_energia), a máscara entra pela macro, por série e por conta.
+- 6.2.19.5. Ocupa um byte na `Propriedades`, na flash: com uma opção nova num eixo (uma `HAN2`), passa aos 8 bits; para lá disso, a `uint16_t`.
 
 6.3. **Exemplo**, com várias propriedades:
 
@@ -245,7 +253,7 @@ OPCOES_LISTA(CaminhoParaABase,
 - 6.6.1. `valor`, o valor;
 - 6.6.2. `valorJaExiste`, se o valor já chegou. Sem ele, a consola mostra `—` e a API mostrará `null`. A lista não declara nada para isso, e não há booleanos de ausência;
 - 6.6.3. o `nascimento`, só nas linhas com `.nascimento` (numa linha sem a propriedade o campo não existe e não ocupa nada). Sem valor, o nascimento vai com ele;
-- 6.6.4. `naoExisteNoContador`, a falso de origem: a dona chama `d.x.definirExisteNoContador(false)` nos dados que o contador em vigor não tem. Não é ausência de valor (3.18.1): o dado mostra-se, e só se esconde quando quem pede o diz (`ocultar=1`);
+- 6.6.4. `naoExisteNoContador`, a falso de origem: quando o mundo fica apurado, a dona chama `marcarExistenciaNoMundo(TABELA_DE_DADOS, NUMERO_DE_DADOS, &estado, mundo)` (`comum.h`), com o mundo do retrato (`sondagemMundoDoRetrato`), e cada linha fica marcada pelo seu `.existeSe` (6.2.19). O mundo não muda até ao reinício seguinte. Não é ausência de valor (3.18.1): o dado mostra-se, e só se esconde quando quem pede o diz (`ocultar=1`);
 - 6.6.5. as funções levam `Funcao` no nome, porque o campo já tem o nome curto: `valorJaExisteFuncao()` e `existeNoContadorFuncao()`.
 - 6.6.6. Na tarefa dona:
   ```cpp
@@ -313,8 +321,10 @@ OPCOES_LISTA(CaminhoParaABase,
 | 14 | (deixou de existir) |
 | 15 | `HEXADECIMAL_SEPARADO` num dado de um só elemento |
 | 16 | `.nascimentoComo` numa linha sem `.nascimento`, ou noutra forma que não `TEMPO_IDADE` ou `TEMPO_ISO` |
+| 17 | `.existeSe` com um eixo sem nenhuma opção, ou `INDEPENDENTE` junto com opções |
+| 18 | `.existeSe` num dado guardado em ficheiro |
 
-8.5. **O catálogo de tramas do codec_mundo** confere-se também em compilação: o nome `MX_nn`, o hexadecimal, o CRC, os limites do contrato e os campos de cada trama, e as listas dos mundos. O erro é `CatalogoDoCodec<N>` ou `ListaDoCodec<N>`, com os motivos escritos no `codec_mundo.cpp`.
+8.5. **O catálogo de tramas do codec_mundo** confere-se também em compilação: o nome `MX_nn`, o hexadecimal, o CRC, os limites do contrato e os campos de cada trama, e as listas dos mundos. O erro é `CatalogoDoCodec<N>` ou `ListaDoCodec<N>`, com os motivos escritos no `codec_mundo.cpp`. O `.existeSe` das grandezas confere-se contra as listas, nos oito mundos: uma primária existe no mundo de uma lista se e só se uma trama da lista a traz, e nenhuma grandeza é `INDEPENDENTE`. O erro é `ExistenciaDoCodec<N>`, com N = lista × 1000 + número da grandeza (a lista conta-se a partir de 1; com a lista 0, a grandeza é `INDEPENDENTE`). As listas continuam a dizer só o que se pede à Base e de que trama vem cada grandeza.
 
 ## 9. Leitura
 
@@ -440,8 +450,8 @@ OPCOES_LISTA(CaminhoParaABase,
 | 16.1.2 | Só existe para mostrar (um texto já formatado, uma duração já escrita)? | sai; formata-se pelas propriedades |
 | 16.1.3 | Muda de significado conforme outro dado? | parte-se em dois, um por significado |
 | 16.1.4 | Usa o zero, um texto vazio, um "por saber" ou outro valor especial para dizer "sem valor", ou um booleano à parte para o dizer? | passa a ficar sem valor (ponto 6.6), e o booleano sai |
-| 16.1.5 | É um "segundos até" calculado ao publicar? | passa a instante, com `.tempo` (6.2.17) |
-| 16.1.6 | É um instante mostrado como número cru? | mostra-se pelo `.tempo` (6.2.17) |
+| 16.1.5 | É um "segundos até" calculado ao publicar? | passa a instante, com `.tempo` (6.2.18) |
+| 16.1.6 | É um instante mostrado como número cru? | mostra-se pelo `.tempo` (6.2.18) |
 | 16.1.7 | É uma constante do código? | só fica se servir para comparar com um dado (como a `pilhaTotal`) |
 | 16.1.8 | O nome não se percebe sem ler o código, ou não diz a escala do tempo (3.19.4)? | muda de nome (por exemplo, "referência" passou a "ponto bom", `rssi` a `sinalDaSta`) |
 | 16.1.9 | Ninguém o usa, e não serve para perceber o que a tarefa está a fazer nem para nenhum propósito previsto? | sai |
@@ -461,7 +471,7 @@ OPCOES_LISTA(CaminhoParaABase,
 17.3. **`<tarefa>_dados.h`**: primeiro a revisão dos dados (ponto 16), decidida na conversa. Depois as `OPCOES_LISTA` e uma linha `DADO` por dado, acabando nos quatro dados comuns (ponto 15). Por cada dado:
 - 17.3.1. o que se faz com ele: o grupo (o assunto), a leitura, a escrita, o ofuscar e o ficheiro;
 - 17.3.2. o valor inicial, ou `SEM_VALOR` se arranca sem valor; quando fica sem valor, di-lo a tarefa no código (ponto 6.6);
-- 17.3.3. se o valor é tempo: a forma, `.tempo` (6.2.17); se o valor tem um nascimento que nenhum outro dado diz: `.nascimento` (15.2);
+- 17.3.3. se o valor é tempo: a forma, `.tempo` (6.2.18); se o valor tem um nascimento que nenhum outro dado diz: `.nascimento` (15.2);
 - 17.3.4. se é parâmetro: `.ficheiro`, `.restricao`, `.ambito` e `.ajuda`.
 
 17.4. **`<tarefa>.h`**: o contrato (ponto 5.6). Os enums e estruturas que as outras tarefas usam vêm para aqui.
@@ -608,7 +618,8 @@ OPCOES_LISTA(CaminhoParaABase,
 - 22.2.18. por validar em bancada na agregacao_eletrica: um excesso no ICP (os dois EVENTO e o disparo previsto), o controlo da exportação, a janela da potência mínima a atravessar a meia-noite, e o trifásico (com 22.2.7): confirmar que o S+ e o S− agregados não são diferentes de zero ao mesmo tempo, e que a aparente total derivada bate com o S+ total, que é a aparente que o ICP conta. Ensaiado no PC (`ensaios/motor_eletrico/correr.cmd`): as médias, os fechos, os extremos, os resumos e os indicadores (com as janelas abertas e os extremos tirados das médias), a curva do ICP, a janela das horas, o dia legal pela fronteira (com os dias de 23 h e de 25 h), o empate entre uma leitura e uma média, e o minuto e os 5 min retomados depois de um reinício;
 - 22.2.19. a potência contratada recomendada, para a página (com a ligacao_local): a curva do ICP (24.6) corrida sobre as médias de 1 min dos ficheiros, para cada escalão do Quadro 12 da ERSE (1,15 a 20,7 kVA, e 27,6 a 41,4 kVA acima disso), com os disparos simulados por escalão e o tempo em cada faixa entre escalões. Os escalões valem nos dois mundos (há trifásicos de 5,75 kVA); um destino monofásico conta só o total, com o k do monofásico; um trifásico, o total e as fases, que um monofásico não conhece (a simulação dele para um trifásico é otimista). Os percentis ficaram de fora: custavam 1,2 MB de PSRAM por ano;
 - 22.2.20. medir o desgaste da flash: o armazenamento conta os blocos escritos por dia, para confirmar em bancada a conta que deixou o elétrico de minuto a minuto (estimativa: décadas, com os 100 000 ciclos da ficha do módulo).
-- 22.2.21. na página (com a ligacao_local): julgar os cortes pelo ICP. Antes de cada lacuna dos ficheiros elétricos, ver se a aparente das médias de 1 min estava a subir acima do limiar do ICP; os EVENTO do excesso sem fim, quando os houver, reforçam-no. O produto não julga: mostra só o que existe. A página dá também os âmbitos maiores (os 365 dias, reservados na fórmula dos indicadores, ou o que o utilizador escolher), lendo os ficheiros pelo motor elétrico em WebAssembly.
+- 22.2.21. na página (com a ligacao_local): julgar os cortes pelo ICP. Antes de cada lacuna dos ficheiros elétricos, ver se a aparente das médias de 1 min estava a subir acima do limiar do ICP; os EVENTO do excesso sem fim, quando os houver, reforçam-no. O produto não julga: mostra só o que existe. A página dá também os âmbitos maiores (os 365 dias, reservados na fórmula dos indicadores, ou o que o utilizador escolher), lendo os ficheiros pelo motor elétrico em WebAssembly;
+- 22.2.22. o `.existeSe` (6.2.19) nos outros sete mundos: só o monofásico com exportação e V1 foi visto em bancada. No codec_mundo, a verificação em compilação garante que as máscaras batem com as listas (8.5); nas outras tarefas, as máscaras foram revistas uma a uma, mas só se veem com um contador desse mundo. A revisão faz-se com a ferramenta `ferramentas/existencia_por_mundo` (ao lado de `inicial` e `reestruturacao`).
 
 ## 23. Os logs
 

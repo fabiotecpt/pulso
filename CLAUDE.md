@@ -24,6 +24,8 @@ A `rotas.ino` antiga não é tarefa: reparte-se pelas tarefas que a usam. Esta t
 
 1.6. **`ensaios`**: ensaios no PC do código puro do projeto novo, compilado tal como está em `reestruturacao\mostrador` (não é uma cópia). `ensaios\motor_de_energia\correr.cmd` compila o `motor_de_energia.cpp` para WebAssembly (LLVM, em `C:\Program Files\LLVM`) e corre-o no Node; o `ensaios\motor_eletrico\correr.cmd` faz o mesmo ao `motor_eletrico.cpp`. Uma mudança num motor corre o ensaio dele; se mudar o comportamento, o ensaio atualiza-se na mesma passagem.
 
+1.7. **`ferramentas`**: ferramentas no PC sobre o projeto novo, lido tal como está em `reestruturacao\mostrador`. `ferramentas\existencia_por_mundo` extrai o `.existeSe` de todas as linhas DADO e monta uma página para os rever (`arquitetura.md`, 6.2.19); o `LEIAME.md` diz como se corre. Uma tarefa nova, ou uma opção nova num eixo do mundo, revê-se com ela.
+
 ## 2. Dados técnicos
 
 2.1. **arduino-cli** (não está no PATH):

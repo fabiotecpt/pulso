@@ -273,28 +273,30 @@ DADO(uint32_t, duracaoMaximaCalculoDoDiaTipico, BLOCO_DA_AGREGACAO_ENERGIA + 84,
 //  típico.
 
 #ifndef AE_PERFIL
-#define AE_PERFIL(S_NOME, S_I, S_R, G)                                                            \
+//  E é o .existeSe da série; E_EXPORTACAO, o do excedente e do cancelado, que
+//  só existem com exportação.
+#define AE_PERFIL(S_NOME, S_I, S_R, G, E, E_EXPORTACAO)                                           \
   DADO(uint32_t, perfilDoConsumo##S_NOME, BLOCO_DA_AGREGACAO_ENERGIA + 100 + (S_I) * 10, 24,      \
        SEM_VALOR, .rotulo = "Perfil do consumo" S_R, .unidade = "W",                              \
-       .leitura = CANAIS_DE_CONSULTA, .grupo = G)                                                 \
+       .leitura = CANAIS_DE_CONSULTA, .grupo = G, .existeSe = E)                                  \
   DADO(uint32_t, perfilDoExcedente##S_NOME, BLOCO_DA_AGREGACAO_ENERGIA + 101 + (S_I) * 10, 24,    \
        SEM_VALOR, .rotulo = "Perfil do excedente" S_R, .unidade = "W",                            \
-       .leitura = CANAIS_DE_CONSULTA, .grupo = G)                                                 \
+       .leitura = CANAIS_DE_CONSULTA, .grupo = G, .existeSe = E_EXPORTACAO)                       \
   DADO(uint32_t, perfilDoCancelado##S_NOME, BLOCO_DA_AGREGACAO_ENERGIA + 102 + (S_I) * 10, 24,    \
        SEM_VALOR, .rotulo = "Perfil do cancelado" S_R, .unidade = "W",                            \
-       .leitura = CANAIS_DE_CONSULTA, .grupo = G)                                                 \
+       .leitura = CANAIS_DE_CONSULTA, .grupo = G, .existeSe = E_EXPORTACAO)                       \
   DADO(bool, perfilHorasValidas##S_NOME, BLOCO_DA_AGREGACAO_ENERGIA + 103 + (S_I) * 10, 24,       \
        SEM_VALOR, .rotulo = "Perfil, horas válidas" S_R, .leitura = CANAIS_DE_CONSULTA,           \
-       .grupo = G)                                                                                \
+       .grupo = G, .existeSe = E)                                                                 \
   DADO(int64_t, ultimaLacunaPeloPerfil##S_NOME##EmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 104 + (S_I) * 10, \
        1, SEM_VALOR, .rotulo = "Última lacuna pelo perfil" S_R, .leitura = CANAIS_DE_CONSULTA,    \
-       .grupo = G, .tempo = TEMPO_ISO_DE_UTC)
+       .grupo = G, .tempo = TEMPO_ISO_DE_UTC, .existeSe = E)
 #endif
 
-AE_PERFIL(, SERIE_TOTAL, "", "perfil")
-AE_PERFIL(L1, SERIE_L1, " (L1)", "perfil_l1")
-AE_PERFIL(L2, SERIE_L2, " (L2)", "perfil_l2")
-AE_PERFIL(L3, SERIE_L3, " (L3)", "perfil_l3")
+AE_PERFIL(, SERIE_TOTAL, "", "perfil", INDEPENDENTE, MONO | TRI | CEXP | HAN0 | HAN1)
+AE_PERFIL(L1, SERIE_L1, " (L1)", "perfil_l1", TRI | SEXP | CEXP | HAN0 | HAN1, TRI | CEXP | HAN0 | HAN1)
+AE_PERFIL(L2, SERIE_L2, " (L2)", "perfil_l2", TRI | SEXP | CEXP | HAN0 | HAN1, TRI | CEXP | HAN0 | HAN1)
+AE_PERFIL(L3, SERIE_L3, " (L3)", "perfil_l3", TRI | SEXP | CEXP | HAN0 | HAN1, TRI | CEXP | HAN0 | HAN1)
 
 // ============================================================================
 //  As grandezas
@@ -315,43 +317,66 @@ AE_PERFIL(L3, SERIE_L3, " (L3)", "perfil_l3")
 //  não é um tempo medido.
 
 #ifndef AE_GRANDEZA
-#define AE_GRANDEZA(NOME, A_I, S_I, C_I, CASA, R, G)                                             \
+//  E é o .existeSe: as fases só existem no trifásico, e o excedente e o
+//  cancelado só com exportação.
+#define AE_GRANDEZA(NOME, A_I, S_I, C_I, CASA, R, G, E)                                          \
   DADO(int64_t, NOME, numeroDaEnergia(A_I, S_I, C_I, CASA), 1, SEM_VALOR, .rotulo = R,            \
        .unidade = "kWh", .decimais = 3, .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G,         \
-       .nascimento = true)
+       .nascimento = true, .existeSe = E)
 
 //  O nome e o rótulo vão pela ordem âmbito, ciclo, conta, período e fase, a fase
 //  no fim como no codec_mundo; o simples ocupa o lugar do ciclo e não tem
 //  período, e o total não tem fase.
-#define AE_CICLO(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R, K_NOME, K_BASE, K_R)      AE_GRANDEZA(A_NOME##Ciclo##K_NOME##C_NOME##Vazio##S_NOME, A_I, S_I, C_I,                                      (K_BASE) + PERIODO_VAZIO, A_R " Ciclo " K_R " " C_R " Vazio" S_R, G)                  AE_GRANDEZA(A_NOME##Ciclo##K_NOME##C_NOME##Ponta##S_NOME, A_I, S_I, C_I,                                      (K_BASE) + PERIODO_PONTA, A_R " Ciclo " K_R " " C_R " Ponta" S_R, G)                  AE_GRANDEZA(A_NOME##Ciclo##K_NOME##C_NOME##Cheia##S_NOME, A_I, S_I, C_I,                                      (K_BASE) + PERIODO_CHEIA, A_R " Ciclo " K_R " " C_R " Cheia" S_R, G)                  AE_GRANDEZA(A_NOME##Ciclo##K_NOME##C_NOME##ForaDeVazio##S_NOME, A_I, S_I, C_I,                                (K_BASE) + CASA_DO_FORA_DE_VAZIO, A_R " Ciclo " K_R " " C_R " Fora de Vazio" S_R, G)
+#define AE_CICLO(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R, K_NOME, K_BASE, K_R, E)  \
+  AE_GRANDEZA(A_NOME##Ciclo##K_NOME##C_NOME##Vazio##S_NOME, A_I, S_I, C_I,                        \
+              (K_BASE) + PERIODO_VAZIO, A_R " Ciclo " K_R " " C_R " Vazio" S_R, G, E)             \
+  AE_GRANDEZA(A_NOME##Ciclo##K_NOME##C_NOME##Ponta##S_NOME, A_I, S_I, C_I,                        \
+              (K_BASE) + PERIODO_PONTA, A_R " Ciclo " K_R " " C_R " Ponta" S_R, G, E)             \
+  AE_GRANDEZA(A_NOME##Ciclo##K_NOME##C_NOME##Cheia##S_NOME, A_I, S_I, C_I,                        \
+              (K_BASE) + PERIODO_CHEIA, A_R " Ciclo " K_R " " C_R " Cheia" S_R, G, E)             \
+  AE_GRANDEZA(A_NOME##Ciclo##K_NOME##C_NOME##ForaDeVazio##S_NOME, A_I, S_I, C_I,                  \
+              (K_BASE) + CASA_DO_FORA_DE_VAZIO, A_R " Ciclo " K_R " " C_R " Fora de Vazio" S_R, G, E)
 
-#define AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R)                           AE_GRANDEZA(A_NOME##Simples##C_NOME##S_NOME, A_I, S_I, C_I, CASA_DO_SIMPLES,                                  A_R " Simples " C_R S_R, G)                                                           AE_CICLO(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R, Diario,                                  CASAS_DO_CICLO_DIARIO, "Diário")                                                         AE_CICLO(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R, Semanal,                                 CASAS_DO_CICLO_SEMANAL, "Semanal")
+#define AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R, E)                      \
+  AE_GRANDEZA(A_NOME##Simples##C_NOME##S_NOME, A_I, S_I, C_I, CASA_DO_SIMPLES,                    \
+              A_R " Simples " C_R S_R, G, E)                                                      \
+  AE_CICLO(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R, Diario,                       \
+           CASAS_DO_CICLO_DIARIO, "Diário", E)                                                    \
+  AE_CICLO(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, C_NOME, C_I, C_R, Semanal,                      \
+           CASAS_DO_CICLO_SEMANAL, "Semanal", E)
 
-#define AE_INDICADORES(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G)                                     \
+#define AE_INDICADORES(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, E)                                  \
   DADO(uint16_t, A_NOME##TempoConhecido##S_NOME,                                                  \
        numeroDoIndicadorDaEnergia(A_I, S_I, INDICADOR_TEMPO_CONHECIDO), 1, SEM_VALOR,             \
        .rotulo = A_R ": tempo conhecido" S_R, .unidade = "%", .decimais = 1,                      \
-       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G)                                          \
+       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .existeSe = E)                           \
   DADO(uint16_t, A_NOME##PeriodoCerto##S_NOME,                                                    \
        numeroDoIndicadorDaEnergia(A_I, S_I, INDICADOR_PERIODO_CERTO), 1, SEM_VALOR,               \
        .rotulo = A_R ": período certo" S_R, .unidade = "%", .decimais = 1,                        \
-       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G)                                          \
+       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .existeSe = E)                           \
   DADO(int64_t, A_NOME##TempoConhecido##S_NOME##Ms,                                               \
        numeroDoIndicadorDaEnergia(A_I, S_I, INDICADOR_TEMPO_CONHECIDO_MS), 1, SEM_VALOR,          \
        .rotulo = A_R ": tempo conhecido" S_R, .leitura = CANAIS_DE_CONSULTA,                      \
-       .grupo = G, .tempo = TEMPO_DURACAO)
+       .grupo = G, .tempo = TEMPO_DURACAO, .existeSe = E)
 
-#define AE_SERIE(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G)                                           \
-  AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, Consumo, CONTA_CONSUMO, "Consumo")              \
-  AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, Excedente, CONTA_EXCEDENTE, "Excedente")        \
-  AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, Cancelado, CONTA_CANCELADO, "Cancelado")        \
-  AE_INDICADORES(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G)
+//  E é o .existeSe da série; E_EXPORTACAO, o do excedente e do cancelado.
+#define AE_SERIE(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, E, E_EXPORTACAO)                          \
+  AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, Consumo, CONTA_CONSUMO, "Consumo", E)           \
+  AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, Excedente, CONTA_EXCEDENTE, "Excedente",        \
+           E_EXPORTACAO)                                                                          \
+  AE_CONTA(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, Cancelado, CONTA_CANCELADO, "Cancelado",        \
+           E_EXPORTACAO)                                                                          \
+  AE_INDICADORES(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, E)
 
 #define AE_AMBITO(A_NOME, A_I, A_R, G)                                                            \
-  AE_SERIE(A_NOME, A_I, A_R, , SERIE_TOTAL, "", G)                                                \
-  AE_SERIE(A_NOME, A_I, A_R, L1, SERIE_L1, " (L1)", G "_l1")                                      \
-  AE_SERIE(A_NOME, A_I, A_R, L2, SERIE_L2, " (L2)", G "_l2")                                      \
-  AE_SERIE(A_NOME, A_I, A_R, L3, SERIE_L3, " (L3)", G "_l3")
+  AE_SERIE(A_NOME, A_I, A_R, , SERIE_TOTAL, "", G, INDEPENDENTE,                                  \
+           MONO | TRI | CEXP | HAN0 | HAN1)                                                       \
+  AE_SERIE(A_NOME, A_I, A_R, L1, SERIE_L1, " (L1)", G "_l1", TRI | SEXP | CEXP | HAN0 | HAN1,     \
+           TRI | CEXP | HAN0 | HAN1)                                                              \
+  AE_SERIE(A_NOME, A_I, A_R, L2, SERIE_L2, " (L2)", G "_l2", TRI | SEXP | CEXP | HAN0 | HAN1,     \
+           TRI | CEXP | HAN0 | HAN1)                                                              \
+  AE_SERIE(A_NOME, A_I, A_R, L3, SERIE_L3, " (L3)", G "_l3", TRI | SEXP | CEXP | HAN0 | HAN1,     \
+           TRI | CEXP | HAN0 | HAN1)
 #endif
 
 AE_AMBITO(hoje,       AMBITO_HOJE,       "Hoje",                 "hoje")

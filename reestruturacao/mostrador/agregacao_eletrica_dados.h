@@ -179,11 +179,13 @@ DADO(uint16_t, ultimoMinutoTensaoL1, BLOCO_DA_AGREGACAO_ELETRICA + 21, 1, SEM_VA
 
 DADO(uint16_t, ultimoMinutoTensaoL2, BLOCO_DA_AGREGACAO_ELETRICA + 22, 1, SEM_VALOR,
      .rotulo = "Tensão (L2)", .unidade = "V", .decimais = 1, .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "ultimo_minuto")
+     .grupo = "ultimo_minuto",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint16_t, ultimoMinutoTensaoL3, BLOCO_DA_AGREGACAO_ELETRICA + 23, 1, SEM_VALOR,
      .rotulo = "Tensão (L3)", .unidade = "V", .decimais = 1, .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "ultimo_minuto")
+     .grupo = "ultimo_minuto",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint32_t, ultimoMinutoAparente, BLOCO_DA_AGREGACAO_ELETRICA + 24, 1, SEM_VALOR,
      .rotulo = "Potência aparente", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA,
@@ -191,15 +193,18 @@ DADO(uint32_t, ultimoMinutoAparente, BLOCO_DA_AGREGACAO_ELETRICA + 24, 1, SEM_VA
 
 DADO(uint32_t, ultimoMinutoAparenteL1, BLOCO_DA_AGREGACAO_ELETRICA + 25, 1, SEM_VALOR,
      .rotulo = "Potência aparente (L1)", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "ultimo_minuto")
+     .grupo = "ultimo_minuto",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint32_t, ultimoMinutoAparenteL2, BLOCO_DA_AGREGACAO_ELETRICA + 26, 1, SEM_VALOR,
      .rotulo = "Potência aparente (L2)", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "ultimo_minuto")
+     .grupo = "ultimo_minuto",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint32_t, ultimoMinutoAparenteL3, BLOCO_DA_AGREGACAO_ELETRICA + 27, 1, SEM_VALOR,
      .rotulo = "Potência aparente (L3)", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "ultimo_minuto")
+     .grupo = "ultimo_minuto",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 // ============================================================================
 //  Os últimos extremos fechados
@@ -221,11 +226,13 @@ DADO(uint16_t, ultimosExtremosTensaoMinimaL1, BLOCO_DA_AGREGACAO_ELETRICA + 31, 
 
 DADO(uint16_t, ultimosExtremosTensaoMinimaL2, BLOCO_DA_AGREGACAO_ELETRICA + 32, 1, SEM_VALOR,
      .rotulo = "Tensão mínima (L2)", .unidade = "V", .decimais = 1, .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "ultimos_extremos")
+     .grupo = "ultimos_extremos",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint16_t, ultimosExtremosTensaoMinimaL3, BLOCO_DA_AGREGACAO_ELETRICA + 33, 1, SEM_VALOR,
      .rotulo = "Tensão mínima (L3)", .unidade = "V", .decimais = 1, .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "ultimos_extremos")
+     .grupo = "ultimos_extremos",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint16_t, ultimosExtremosTensaoMaximaL1, BLOCO_DA_AGREGACAO_ELETRICA + 34, 1, SEM_VALOR,
      .rotulo = "Tensão máxima (L1)", .unidade = "V", .decimais = 1, .leitura = CANAIS_DE_CONSULTA,
@@ -233,11 +240,13 @@ DADO(uint16_t, ultimosExtremosTensaoMaximaL1, BLOCO_DA_AGREGACAO_ELETRICA + 34, 
 
 DADO(uint16_t, ultimosExtremosTensaoMaximaL2, BLOCO_DA_AGREGACAO_ELETRICA + 35, 1, SEM_VALOR,
      .rotulo = "Tensão máxima (L2)", .unidade = "V", .decimais = 1, .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "ultimos_extremos")
+     .grupo = "ultimos_extremos",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint16_t, ultimosExtremosTensaoMaximaL3, BLOCO_DA_AGREGACAO_ELETRICA + 36, 1, SEM_VALOR,
      .rotulo = "Tensão máxima (L3)", .unidade = "V", .decimais = 1, .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "ultimos_extremos")
+     .grupo = "ultimos_extremos",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint32_t, ultimosExtremosAparenteMaxima, BLOCO_DA_AGREGACAO_ELETRICA + 37, 1, SEM_VALOR,
      .rotulo = "Potência aparente máxima", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA,
@@ -245,15 +254,18 @@ DADO(uint32_t, ultimosExtremosAparenteMaxima, BLOCO_DA_AGREGACAO_ELETRICA + 37, 
 
 DADO(uint32_t, ultimosExtremosAparenteMaximaL1, BLOCO_DA_AGREGACAO_ELETRICA + 38, 1, SEM_VALOR,
      .rotulo = "Potência aparente máxima (L1)", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "ultimos_extremos")
+     .grupo = "ultimos_extremos",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint32_t, ultimosExtremosAparenteMaximaL2, BLOCO_DA_AGREGACAO_ELETRICA + 39, 1, SEM_VALOR,
      .rotulo = "Potência aparente máxima (L2)", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "ultimos_extremos")
+     .grupo = "ultimos_extremos",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint32_t, ultimosExtremosAparenteMaximaL3, BLOCO_DA_AGREGACAO_ELETRICA + 40, 1, SEM_VALOR,
      .rotulo = "Potência aparente máxima (L3)", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "ultimos_extremos")
+     .grupo = "ultimos_extremos",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 // ============================================================================
 //  O motor e os ficheiros
@@ -334,29 +346,35 @@ DADO(OrigemDoValor, potenciaAtivaMinimaDoDiaOrigem, BLOCO_DA_AGREGACAO_ELETRICA 
 DADO(int32_t, potenciaAtivaMinimaDoDiaL1, BLOCO_DA_AGREGACAO_ELETRICA + 73, 1, SEM_VALOR,
      .rotulo = "Potência ativa mínima do dia (L1)", .unidade = "W",
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "potencia_minima", .nascimento = true,
-     .nascimentoComo = TEMPO_ISO)
+     .nascimentoComo = TEMPO_ISO,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(OrigemDoValor, potenciaAtivaMinimaDoDiaL1Origem, BLOCO_DA_AGREGACAO_ELETRICA + 74, 1, SEM_VALOR,
      .rotulo = "Origem da potência ativa mínima (L1)", .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "potencia_minima")
+     .grupo = "potencia_minima",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(int32_t, potenciaAtivaMinimaDoDiaL2, BLOCO_DA_AGREGACAO_ELETRICA + 75, 1, SEM_VALOR,
      .rotulo = "Potência ativa mínima do dia (L2)", .unidade = "W",
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "potencia_minima", .nascimento = true,
-     .nascimentoComo = TEMPO_ISO)
+     .nascimentoComo = TEMPO_ISO,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(OrigemDoValor, potenciaAtivaMinimaDoDiaL2Origem, BLOCO_DA_AGREGACAO_ELETRICA + 76, 1, SEM_VALOR,
      .rotulo = "Origem da potência ativa mínima (L2)", .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "potencia_minima")
+     .grupo = "potencia_minima",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(int32_t, potenciaAtivaMinimaDoDiaL3, BLOCO_DA_AGREGACAO_ELETRICA + 77, 1, SEM_VALOR,
      .rotulo = "Potência ativa mínima do dia (L3)", .unidade = "W",
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "potencia_minima", .nascimento = true,
-     .nascimentoComo = TEMPO_ISO)
+     .nascimentoComo = TEMPO_ISO,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(OrigemDoValor, potenciaAtivaMinimaDoDiaL3Origem, BLOCO_DA_AGREGACAO_ELETRICA + 78, 1, SEM_VALOR,
      .rotulo = "Origem da potência ativa mínima (L3)", .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "potencia_minima")
+     .grupo = "potencia_minima",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 // ============================================================================
 //  O ICP
@@ -374,7 +392,8 @@ DADO(uint32_t, limiarDoIcp, BLOCO_DA_AGREGACAO_ELETRICA + 90, 1, SEM_VALOR,
 
 DADO(uint32_t, limiarDoIcpPorFase, BLOCO_DA_AGREGACAO_ELETRICA + 91, 1, SEM_VALOR,
      .rotulo = "Limiar do ICP por fase", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "icp")
+     .grupo = "icp",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(bool, emExcessoNoIcp, BLOCO_DA_AGREGACAO_ELETRICA + 92, 1, SEM_VALOR,
      .rotulo = "Em excesso no ICP", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "icp")
@@ -384,25 +403,31 @@ DADO(int64_t, disparoDoIcpPrevistoEmMs, BLOCO_DA_AGREGACAO_ELETRICA + 93, 1, SEM
      .tempo = TEMPO_IDADE)
 
 DADO(bool, emExcessoNoIcpL1, BLOCO_DA_AGREGACAO_ELETRICA + 94, 1, SEM_VALOR,
-     .rotulo = "Em excesso no ICP (L1)", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "icp")
+     .rotulo = "Em excesso no ICP (L1)", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "icp",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(int64_t, disparoDoIcpPrevistoL1EmMs, BLOCO_DA_AGREGACAO_ELETRICA + 95, 1, SEM_VALOR,
      .rotulo = "Disparo do ICP previsto (L1)", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "icp",
-     .tempo = TEMPO_IDADE)
+     .tempo = TEMPO_IDADE,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(bool, emExcessoNoIcpL2, BLOCO_DA_AGREGACAO_ELETRICA + 96, 1, SEM_VALOR,
-     .rotulo = "Em excesso no ICP (L2)", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "icp")
+     .rotulo = "Em excesso no ICP (L2)", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "icp",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(int64_t, disparoDoIcpPrevistoL2EmMs, BLOCO_DA_AGREGACAO_ELETRICA + 97, 1, SEM_VALOR,
      .rotulo = "Disparo do ICP previsto (L2)", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "icp",
-     .tempo = TEMPO_IDADE)
+     .tempo = TEMPO_IDADE,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(bool, emExcessoNoIcpL3, BLOCO_DA_AGREGACAO_ELETRICA + 98, 1, SEM_VALOR,
-     .rotulo = "Em excesso no ICP (L3)", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "icp")
+     .rotulo = "Em excesso no ICP (L3)", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "icp",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(int64_t, disparoDoIcpPrevistoL3EmMs, BLOCO_DA_AGREGACAO_ELETRICA + 99, 1, SEM_VALOR,
      .rotulo = "Disparo do ICP previsto (L3)", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "icp",
-     .tempo = TEMPO_IDADE)
+     .tempo = TEMPO_IDADE,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 // ============================================================================
 //  Os indicadores de hoje e dos últimos 30 dias
@@ -422,73 +447,73 @@ DADO(int64_t, disparoDoIcpPrevistoL3EmMs, BLOCO_DA_AGREGACAO_ELETRICA + 99, 1, S
 //  legal: diz quando aconteceram.
 
 #ifndef AEL_AMBITO
-#define AEL_TENSAO(A_NOME, A_I, A_R, F_NOME, F_I, F_R, G)                                        \
+#define AEL_TENSAO(A_NOME, A_I, A_R, F_NOME, F_I, F_R, G, E)                                        \
   DADO(uint16_t, A_NOME##TensaoMinima##F_NOME,                                                   \
        numeroDoIndicadorEletrico(A_I, F_I, INDICADOR_TENSAO_MINIMA), 1, SEM_VALOR,               \
        .rotulo = A_R ": tensão mínima" F_R, .unidade = "V", .decimais = 1,                       \
        .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .nascimento = true,                     \
-       .nascimentoComo = TEMPO_ISO)                                                          \
+       .nascimentoComo = TEMPO_ISO, .existeSe = E)                                                          \
   DADO(OrigemDoValor, A_NOME##TensaoMinima##F_NOME##Origem,                                      \
        numeroDoIndicadorEletrico(A_I, F_I, INDICADOR_TENSAO_MINIMA_ORIGEM), 1, SEM_VALOR,        \
        .rotulo = A_R ": origem da tensão mínima" F_R, .leitura = CANAIS_DE_CONSULTA | ECRA,      \
-       .grupo = G)                                                                               \
+       .grupo = G, .existeSe = E)                                                                               \
   DADO(uint16_t, A_NOME##TensaoMaxima##F_NOME,                                                   \
        numeroDoIndicadorEletrico(A_I, F_I, INDICADOR_TENSAO_MAXIMA), 1, SEM_VALOR,               \
        .rotulo = A_R ": tensão máxima" F_R, .unidade = "V", .decimais = 1,                       \
        .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .nascimento = true,                     \
-       .nascimentoComo = TEMPO_ISO)                                                          \
+       .nascimentoComo = TEMPO_ISO, .existeSe = E)                                                          \
   DADO(OrigemDoValor, A_NOME##TensaoMaxima##F_NOME##Origem,                                      \
        numeroDoIndicadorEletrico(A_I, F_I, INDICADOR_TENSAO_MAXIMA_ORIGEM), 1, SEM_VALOR,        \
        .rotulo = A_R ": origem da tensão máxima" F_R, .leitura = CANAIS_DE_CONSULTA | ECRA,      \
-       .grupo = G)                                                                               \
+       .grupo = G, .existeSe = E)                                                                               \
   DADO(uint16_t, A_NOME##TensaoMedia##F_NOME,                                                    \
        numeroDoIndicadorEletrico(A_I, F_I, INDICADOR_TENSAO_MEDIA), 1, SEM_VALOR,                \
        .rotulo = A_R ": tensão média" F_R, .unidade = "V", .decimais = 1,                        \
-       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G)                                         \
+       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .existeSe = E)                                         \
   DADO(uint16_t, A_NOME##TempoConhecidoTensaoMinima##F_NOME,                                     \
        numeroDoIndicadorEletrico(A_I, F_I, INDICADOR_TEMPO_CONHECIDO_TENSAO_MINIMA), 1,          \
        SEM_VALOR, .rotulo = A_R ": tempo conhecido da tensão mínima" F_R, .unidade = "%",        \
-       .decimais = 1, .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G)                          \
+       .decimais = 1, .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .existeSe = E)                          \
   DADO(uint16_t, A_NOME##TempoConhecidoTensaoMaxima##F_NOME,                                     \
        numeroDoIndicadorEletrico(A_I, F_I, INDICADOR_TEMPO_CONHECIDO_TENSAO_MAXIMA), 1,          \
        SEM_VALOR, .rotulo = A_R ": tempo conhecido da tensão máxima" F_R, .unidade = "%",        \
-       .decimais = 1, .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G)                          \
+       .decimais = 1, .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .existeSe = E)                          \
   DADO(uint16_t, A_NOME##TempoConhecidoTensaoMedia##F_NOME,                                      \
        numeroDoIndicadorEletrico(A_I, F_I, INDICADOR_TEMPO_CONHECIDO_TENSAO_MEDIA), 1,           \
        SEM_VALOR, .rotulo = A_R ": tempo conhecido da tensão média" F_R, .unidade = "%",         \
-       .decimais = 1, .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G)
+       .decimais = 1, .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .existeSe = E)
 
-#define AEL_APARENTE(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G)                                      \
+#define AEL_APARENTE(A_NOME, A_I, A_R, S_NOME, S_I, S_R, G, E)                                      \
   DADO(uint32_t, A_NOME##AparenteMaxima##S_NOME,                                                 \
        numeroDoIndicadorEletrico(A_I, S_I, INDICADOR_APARENTE_MAXIMA), 1, SEM_VALOR,             \
        .rotulo = A_R ": potência aparente máxima" S_R, .unidade = "VA",                          \
        .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .nascimento = true,                     \
-       .nascimentoComo = TEMPO_ISO)                                                          \
+       .nascimentoComo = TEMPO_ISO, .existeSe = E)                                                          \
   DADO(OrigemDoValor, A_NOME##AparenteMaxima##S_NOME##Origem,                                    \
        numeroDoIndicadorEletrico(A_I, S_I, INDICADOR_APARENTE_MAXIMA_ORIGEM), 1, SEM_VALOR,      \
        .rotulo = A_R ": origem da potência aparente máxima" S_R,                                 \
-       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G)                                         \
+       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .existeSe = E)                                         \
   DADO(uint32_t, A_NOME##AparenteMedia##S_NOME,                                                  \
        numeroDoIndicadorEletrico(A_I, S_I, INDICADOR_APARENTE_MEDIA), 1, SEM_VALOR,              \
        .rotulo = A_R ": potência aparente média" S_R, .unidade = "VA",                           \
-       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G)                                         \
+       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .existeSe = E)                                         \
   DADO(uint16_t, A_NOME##TempoConhecidoAparenteMaxima##S_NOME,                                   \
        numeroDoIndicadorEletrico(A_I, S_I, INDICADOR_TEMPO_CONHECIDO_APARENTE_MAXIMA), 1,        \
        SEM_VALOR, .rotulo = A_R ": tempo conhecido da potência aparente máxima" S_R,             \
-       .unidade = "%", .decimais = 1, .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G)          \
+       .unidade = "%", .decimais = 1, .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .existeSe = E)          \
   DADO(uint16_t, A_NOME##TempoConhecidoAparenteMedia##S_NOME,                                    \
        numeroDoIndicadorEletrico(A_I, S_I, INDICADOR_TEMPO_CONHECIDO_APARENTE_MEDIA), 1,         \
        SEM_VALOR, .rotulo = A_R ": tempo conhecido da potência aparente média" S_R,              \
-       .unidade = "%", .decimais = 1, .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G)
+       .unidade = "%", .decimais = 1, .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .existeSe = E)
 
 #define AEL_AMBITO(A_NOME, A_I, A_R, G)                                                          \
-  AEL_APARENTE(A_NOME, A_I, A_R, , SERIE_TOTAL, "", G "_agregado")                               \
-  AEL_TENSAO(A_NOME, A_I, A_R, L1, SERIE_L1, " (L1)", G "_l1")                                   \
-  AEL_APARENTE(A_NOME, A_I, A_R, L1, SERIE_L1, " (L1)", G "_l1")                                 \
-  AEL_TENSAO(A_NOME, A_I, A_R, L2, SERIE_L2, " (L2)", G "_l2")                                   \
-  AEL_APARENTE(A_NOME, A_I, A_R, L2, SERIE_L2, " (L2)", G "_l2")                                 \
-  AEL_TENSAO(A_NOME, A_I, A_R, L3, SERIE_L3, " (L3)", G "_l3")                                   \
-  AEL_APARENTE(A_NOME, A_I, A_R, L3, SERIE_L3, " (L3)", G "_l3")
+  AEL_APARENTE(A_NOME, A_I, A_R, , SERIE_TOTAL, "", G "_agregado", INDEPENDENTE)                               \
+  AEL_TENSAO(A_NOME, A_I, A_R, L1, SERIE_L1, " (L1)", G "_l1", INDEPENDENTE)                                   \
+  AEL_APARENTE(A_NOME, A_I, A_R, L1, SERIE_L1, " (L1)", G "_l1", TRI | SEXP | CEXP | HAN0 | HAN1)                                 \
+  AEL_TENSAO(A_NOME, A_I, A_R, L2, SERIE_L2, " (L2)", G "_l2", TRI | SEXP | CEXP | HAN0 | HAN1)                                   \
+  AEL_APARENTE(A_NOME, A_I, A_R, L2, SERIE_L2, " (L2)", G "_l2", TRI | SEXP | CEXP | HAN0 | HAN1)                                 \
+  AEL_TENSAO(A_NOME, A_I, A_R, L3, SERIE_L3, " (L3)", G "_l3", TRI | SEXP | CEXP | HAN0 | HAN1)                                   \
+  AEL_APARENTE(A_NOME, A_I, A_R, L3, SERIE_L3, " (L3)", G "_l3", TRI | SEXP | CEXP | HAN0 | HAN1)
 #endif
 
 AEL_AMBITO(hoje,          AMBITO_ELETRICO_HOJE,   "Hoje",            "hoje")

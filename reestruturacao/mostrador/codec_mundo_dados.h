@@ -69,181 +69,219 @@ OPCOES_LISTA(CanalDosDados,
 //  valida a trama e não julga os campos; parti-los e julgá-los é do relogio.
 DADO(uint8_t, relogioDoContadorCru, REGISTO_RELOGIO, 12, SEM_VALOR,
      .rotulo = "Relógio do contador (cru)", .leitura = CANAIS_DE_CONSULTA, .grupo = "relogio",
-     .hexadecimal = HEXADECIMAL_JUNTO, .nascimento = true)
+     .hexadecimal = HEXADECIMAL_JUNTO, .nascimento = true,
+     .existeSe = MONO | TRI | SEXP | CEXP | HAN0 | HAN1)
 
 //  O primeiro byte do registo; o segundo vem a zero.
 DADO(PeriodoHorario, periodoDoContador, REGISTO_PERIODO_DO_CONTADOR, 1, SEM_VALOR,
      .rotulo = "Período do contador", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "energia",
-     .nascimento = true)
+     .nascimento = true,
+     .existeSe = MONO | TRI | SEXP | CEXP | HAN0 | HAN1)
 
 // --- energia, em Wh; mostra-se em kWh ---------------------------------------
 
 DADO(uint32_t, energiaImportada, REGISTO_ENERGIA_ATIVA_IMPORTADA, 1, SEM_VALOR,
      .rotulo = "Energia importada", .unidade = "kWh", .decimais = 3,
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "energia",
-     .nascimento = true)
+     .nascimento = true,
+     .existeSe = MONO | TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint32_t, energiaExportada, REGISTO_ENERGIA_ATIVA_EXPORTADA, 1, SEM_VALOR,
      .rotulo = "Energia exportada", .unidade = "kWh", .decimais = 3,
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "energia",
-     .nascimento = true)
+     .nascimento = true,
+     .existeSe = MONO | TRI | CEXP | HAN0 | HAN1)
 
 DADO(uint32_t, energiaImportadaL1, REGISTO_ENERGIA_ATIVA_IMPORTADA_L1, 1, SEM_VALOR,
      .rotulo = "Energia importada (L1)", .unidade = "kWh", .decimais = 3,
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "energia",
-     .nascimento = true)
+     .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint32_t, energiaImportadaL2, REGISTO_ENERGIA_ATIVA_IMPORTADA_L2, 1, SEM_VALOR,
      .rotulo = "Energia importada (L2)", .unidade = "kWh", .decimais = 3,
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "energia",
-     .nascimento = true)
+     .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint32_t, energiaImportadaL3, REGISTO_ENERGIA_ATIVA_IMPORTADA_L3, 1, SEM_VALOR,
      .rotulo = "Energia importada (L3)", .unidade = "kWh", .decimais = 3,
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "energia",
-     .nascimento = true)
+     .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint32_t, energiaExportadaL1, REGISTO_ENERGIA_ATIVA_EXPORTADA_L1, 1, SEM_VALOR,
      .rotulo = "Energia exportada (L1)", .unidade = "kWh", .decimais = 3,
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "energia",
-     .nascimento = true)
+     .nascimento = true,
+     .existeSe = TRI | CEXP | HAN0 | HAN1)
 
 DADO(uint32_t, energiaExportadaL2, REGISTO_ENERGIA_ATIVA_EXPORTADA_L2, 1, SEM_VALOR,
      .rotulo = "Energia exportada (L2)", .unidade = "kWh", .decimais = 3,
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "energia",
-     .nascimento = true)
+     .nascimento = true,
+     .existeSe = TRI | CEXP | HAN0 | HAN1)
 
 DADO(uint32_t, energiaExportadaL3, REGISTO_ENERGIA_ATIVA_EXPORTADA_L3, 1, SEM_VALOR,
      .rotulo = "Energia exportada (L3)", .unidade = "kWh", .decimais = 3,
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "energia",
-     .nascimento = true)
+     .nascimento = true,
+     .existeSe = TRI | CEXP | HAN0 | HAN1)
 
 // --- tensão e corrente, em décimas ------------------------------------------
 
 DADO(uint16_t, tensaoL1, REGISTO_TENSAO_L1, 1, SEM_VALOR,
      .rotulo = "Tensão (L1)", .unidade = "V", .decimais = 1,
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "tensao e corrente",
-     .nascimento = true)
+     .nascimento = true,
+     .existeSe = MONO | TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint16_t, correnteL1, REGISTO_CORRENTE_L1, 1, SEM_VALOR,
      .rotulo = "Corrente (L1)", .unidade = "A", .decimais = 1,
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "tensao e corrente",
-     .nascimento = true)
+     .nascimento = true,
+     .existeSe = MONO | TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint16_t, tensaoL2, REGISTO_TENSAO_L2, 1, SEM_VALOR,
      .rotulo = "Tensão (L2)", .unidade = "V", .decimais = 1,
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "tensao e corrente",
-     .nascimento = true)
+     .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint16_t, correnteL2, REGISTO_CORRENTE_L2, 1, SEM_VALOR,
      .rotulo = "Corrente (L2)", .unidade = "A", .decimais = 1,
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "tensao e corrente",
-     .nascimento = true)
+     .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint16_t, tensaoL3, REGISTO_TENSAO_L3, 1, SEM_VALOR,
      .rotulo = "Tensão (L3)", .unidade = "V", .decimais = 1,
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "tensao e corrente",
-     .nascimento = true)
+     .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint16_t, correnteL3, REGISTO_CORRENTE_L3, 1, SEM_VALOR,
      .rotulo = "Corrente (L3)", .unidade = "A", .decimais = 1,
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "tensao e corrente",
-     .nascimento = true)
+     .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint16_t, correnteSoma, REGISTO_CORRENTE_SOMA, 1, SEM_VALOR,
      .rotulo = "Corrente (soma das fases)", .unidade = "A", .decimais = 1,
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "tensao e corrente",
-     .nascimento = true)
+     .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 // --- potência ativa, em W: as parcelas das junções --------------------------
 
-DADO(uint32_t, potenciaImportadaL1, REGISTO_POTENCIA_ATIVA_IMPORTADA_L1, 1, SEM_VALOR,
-     .rotulo = "Potência importada (L1)", .unidade = "W", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "potencia", .nascimento = true)
+DADO(uint32_t, potenciaAtivaImportadaL1, REGISTO_POTENCIA_ATIVA_IMPORTADA_L1, 1, SEM_VALOR,
+     .rotulo = "Potência ativa importada (L1)", .unidade = "W", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "potencia", .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
-DADO(uint32_t, potenciaExportadaL1, REGISTO_POTENCIA_ATIVA_EXPORTADA_L1, 1, SEM_VALOR,
-     .rotulo = "Potência exportada (L1)", .unidade = "W", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "potencia", .nascimento = true)
+DADO(uint32_t, potenciaAtivaExportadaL1, REGISTO_POTENCIA_ATIVA_EXPORTADA_L1, 1, SEM_VALOR,
+     .rotulo = "Potência ativa exportada (L1)", .unidade = "W", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "potencia", .nascimento = true,
+     .existeSe = TRI | CEXP | HAN0 | HAN1)
 
-DADO(uint32_t, potenciaImportadaL2, REGISTO_POTENCIA_ATIVA_IMPORTADA_L2, 1, SEM_VALOR,
-     .rotulo = "Potência importada (L2)", .unidade = "W", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "potencia", .nascimento = true)
+DADO(uint32_t, potenciaAtivaImportadaL2, REGISTO_POTENCIA_ATIVA_IMPORTADA_L2, 1, SEM_VALOR,
+     .rotulo = "Potência ativa importada (L2)", .unidade = "W", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "potencia", .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
-DADO(uint32_t, potenciaExportadaL2, REGISTO_POTENCIA_ATIVA_EXPORTADA_L2, 1, SEM_VALOR,
-     .rotulo = "Potência exportada (L2)", .unidade = "W", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "potencia", .nascimento = true)
+DADO(uint32_t, potenciaAtivaExportadaL2, REGISTO_POTENCIA_ATIVA_EXPORTADA_L2, 1, SEM_VALOR,
+     .rotulo = "Potência ativa exportada (L2)", .unidade = "W", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "potencia", .nascimento = true,
+     .existeSe = TRI | CEXP | HAN0 | HAN1)
 
-DADO(uint32_t, potenciaImportadaL3, REGISTO_POTENCIA_ATIVA_IMPORTADA_L3, 1, SEM_VALOR,
-     .rotulo = "Potência importada (L3)", .unidade = "W", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "potencia", .nascimento = true)
+DADO(uint32_t, potenciaAtivaImportadaL3, REGISTO_POTENCIA_ATIVA_IMPORTADA_L3, 1, SEM_VALOR,
+     .rotulo = "Potência ativa importada (L3)", .unidade = "W", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "potencia", .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
-DADO(uint32_t, potenciaExportadaL3, REGISTO_POTENCIA_ATIVA_EXPORTADA_L3, 1, SEM_VALOR,
-     .rotulo = "Potência exportada (L3)", .unidade = "W", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "potencia", .nascimento = true)
+DADO(uint32_t, potenciaAtivaExportadaL3, REGISTO_POTENCIA_ATIVA_EXPORTADA_L3, 1, SEM_VALOR,
+     .rotulo = "Potência ativa exportada (L3)", .unidade = "W", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "potencia", .nascimento = true,
+     .existeSe = TRI | CEXP | HAN0 | HAN1)
 
-DADO(uint32_t, potenciaImportada, REGISTO_POTENCIA_ATIVA_IMPORTADA, 1, SEM_VALOR,
-     .rotulo = "Potência importada", .unidade = "W", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "potencia", .nascimento = true)
+DADO(uint32_t, potenciaAtivaImportada, REGISTO_POTENCIA_ATIVA_IMPORTADA, 1, SEM_VALOR,
+     .rotulo = "Potência ativa importada", .unidade = "W", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "potencia", .nascimento = true,
+     .existeSe = MONO | TRI | SEXP | CEXP | HAN0 | HAN1)
 
-DADO(uint32_t, potenciaExportada, REGISTO_POTENCIA_ATIVA_EXPORTADA, 1, SEM_VALOR,
-     .rotulo = "Potência exportada", .unidade = "W", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "potencia", .nascimento = true)
+DADO(uint32_t, potenciaAtivaExportada, REGISTO_POTENCIA_ATIVA_EXPORTADA, 1, SEM_VALOR,
+     .rotulo = "Potência ativa exportada", .unidade = "W", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "potencia", .nascimento = true,
+     .existeSe = MONO | TRI | CEXP | HAN0 | HAN1)
 
 // --- fator de potência, em milésimos, e frequência, em décimas --------------
 
 DADO(uint16_t, fatorDePotencia, REGISTO_FATOR_DE_POTENCIA, 1, SEM_VALOR,
      .rotulo = "Fator de potência", .decimais = 3, .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "fator de potencia", .nascimento = true)
+     .grupo = "fator de potencia", .nascimento = true,
+     .existeSe = MONO | TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint16_t, fatorDePotenciaL1, REGISTO_FATOR_DE_POTENCIA_L1, 1, SEM_VALOR,
      .rotulo = "Fator de potência (L1)", .decimais = 3, .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "fator de potencia", .nascimento = true)
+     .grupo = "fator de potencia", .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint16_t, fatorDePotenciaL2, REGISTO_FATOR_DE_POTENCIA_L2, 1, SEM_VALOR,
      .rotulo = "Fator de potência (L2)", .decimais = 3, .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "fator de potencia", .nascimento = true)
+     .grupo = "fator de potencia", .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint16_t, fatorDePotenciaL3, REGISTO_FATOR_DE_POTENCIA_L3, 1, SEM_VALOR,
      .rotulo = "Fator de potência (L3)", .decimais = 3, .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "fator de potencia", .nascimento = true)
+     .grupo = "fator de potencia", .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint16_t, frequencia, REGISTO_FREQUENCIA, 1, SEM_VALOR,
      .rotulo = "Frequência", .unidade = "Hz", .decimais = 1, .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "frequencia", .nascimento = true)
+     .grupo = "frequencia", .nascimento = true,
+     .existeSe = MONO | TRI | SEXP | CEXP | HAN0 | HAN1)
 
 // --- potência aparente, em VA: as parcelas das junções; só na V1 ------------
 
 DADO(uint32_t, potenciaAparenteImportadaL1, REGISTO_APARENTE_IMPORTADA_L1, 1, SEM_VALOR,
      .rotulo = "Potência aparente importada (L1)", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "aparente", .nascimento = true)
+     .grupo = "aparente", .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN1)
 
 DADO(uint32_t, potenciaAparenteExportadaL1, REGISTO_APARENTE_EXPORTADA_L1, 1, SEM_VALOR,
      .rotulo = "Potência aparente exportada (L1)", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "aparente", .nascimento = true)
+     .grupo = "aparente", .nascimento = true,
+     .existeSe = TRI | CEXP | HAN1)
 
 DADO(uint32_t, potenciaAparenteImportadaL2, REGISTO_APARENTE_IMPORTADA_L2, 1, SEM_VALOR,
      .rotulo = "Potência aparente importada (L2)", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "aparente", .nascimento = true)
+     .grupo = "aparente", .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN1)
 
 DADO(uint32_t, potenciaAparenteExportadaL2, REGISTO_APARENTE_EXPORTADA_L2, 1, SEM_VALOR,
      .rotulo = "Potência aparente exportada (L2)", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "aparente", .nascimento = true)
+     .grupo = "aparente", .nascimento = true,
+     .existeSe = TRI | CEXP | HAN1)
 
 DADO(uint32_t, potenciaAparenteImportadaL3, REGISTO_APARENTE_IMPORTADA_L3, 1, SEM_VALOR,
      .rotulo = "Potência aparente importada (L3)", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "aparente", .nascimento = true)
+     .grupo = "aparente", .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN1)
 
 DADO(uint32_t, potenciaAparenteExportadaL3, REGISTO_APARENTE_EXPORTADA_L3, 1, SEM_VALOR,
      .rotulo = "Potência aparente exportada (L3)", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "aparente", .nascimento = true)
+     .grupo = "aparente", .nascimento = true,
+     .existeSe = TRI | CEXP | HAN1)
 
 DADO(uint32_t, potenciaAparenteImportada, REGISTO_APARENTE_IMPORTADA, 1, SEM_VALOR,
      .rotulo = "Potência aparente importada", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "aparente", .nascimento = true)
+     .grupo = "aparente", .nascimento = true,
+     .existeSe = MONO | TRI | SEXP | CEXP | HAN1)
 
 DADO(uint32_t, potenciaAparenteExportada, REGISTO_APARENTE_EXPORTADA, 1, SEM_VALOR,
      .rotulo = "Potência aparente exportada", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA,
-     .grupo = "aparente", .nascimento = true)
+     .grupo = "aparente", .nascimento = true,
+     .existeSe = MONO | TRI | CEXP | HAN1)
 
 // ============================================================================
 //  Bloco 1 — as derivadas
@@ -258,35 +296,43 @@ DADO(uint32_t, potenciaAparenteExportada, REGISTO_APARENTE_EXPORTADA, 1, SEM_VAL
 //  Com sinal: positivo é importação.
 DADO(int32_t, potenciaAtiva, BLOCO_DO_CODEC_MUNDO + 1001, 1, SEM_VALOR,
      .rotulo = "Potência ativa", .unidade = "W", .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "derivadas", .nascimento = true)
+     .grupo = "derivadas", .nascimento = true,
+     .existeSe = MONO | TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(int32_t, potenciaAtivaL1, BLOCO_DO_CODEC_MUNDO + 1002, 1, SEM_VALOR,
      .rotulo = "Potência ativa (L1)", .unidade = "W", .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "derivadas", .nascimento = true)
+     .grupo = "derivadas", .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(int32_t, potenciaAtivaL2, BLOCO_DO_CODEC_MUNDO + 1003, 1, SEM_VALOR,
      .rotulo = "Potência ativa (L2)", .unidade = "W", .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "derivadas", .nascimento = true)
+     .grupo = "derivadas", .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(int32_t, potenciaAtivaL3, BLOCO_DO_CODEC_MUNDO + 1004, 1, SEM_VALOR,
      .rotulo = "Potência ativa (L3)", .unidade = "W", .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "derivadas", .nascimento = true)
+     .grupo = "derivadas", .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint32_t, potenciaAparente, BLOCO_DO_CODEC_MUNDO + 1005, 1, SEM_VALOR,
      .rotulo = "Potência aparente", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "derivadas", .nascimento = true)
+     .grupo = "derivadas", .nascimento = true,
+     .existeSe = MONO | TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint32_t, potenciaAparenteL1, BLOCO_DO_CODEC_MUNDO + 1006, 1, SEM_VALOR,
      .rotulo = "Potência aparente (L1)", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "derivadas", .nascimento = true)
+     .grupo = "derivadas", .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint32_t, potenciaAparenteL2, BLOCO_DO_CODEC_MUNDO + 1007, 1, SEM_VALOR,
      .rotulo = "Potência aparente (L2)", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "derivadas", .nascimento = true)
+     .grupo = "derivadas", .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint32_t, potenciaAparenteL3, BLOCO_DO_CODEC_MUNDO + 1008, 1, SEM_VALOR,
      .rotulo = "Potência aparente (L3)", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "derivadas", .nascimento = true)
+     .grupo = "derivadas", .nascimento = true,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 // ============================================================================
 //  Bloco 2 — a lista de tramas na Base

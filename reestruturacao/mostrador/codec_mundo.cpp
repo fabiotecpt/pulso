@@ -668,6 +668,49 @@ static constexpr int32_t codecPrimeiraListaDoente() {
   return CODEC_CATALOGO_COERENTE;
 }
 
+//  E o .existeSe das grandezas contra as listas, em "ExistenciaDoCodec<N>":
+//
+//      lista × 1000 + número      "ExistenciaDoCodec<4171>" é a 4.ª lista e a
+//                                 grandeza 171
+//
+//  com a lista contada a partir de 1, pela ordem de CODEC_LISTAS_DOS_MUNDOS.
+//  Uma primária existe no mundo de uma lista se e só se uma trama da lista a
+//  traz. Com a lista 0, a grandeza (primária ou derivada) é INDEPENDENTE: um
+//  dado do contador escreve as opções todas, para ser revisto numa opção nova.
+
+static constexpr bool codecListaTraz(const CodecListaDoMundo& l, uint16_t numero) {
+  for (uint8_t k = 0; k < l.numeroDeEntradas; k++) {
+    if (l.entradas[k] == MX_01) {
+      if (numero == REGISTO_RELOGIO) return true;
+      continue;
+    }
+    const CodecTrama& t = CODEC_CATALOGO[l.entradas[k]];
+    for (uint8_t c = 0; c < t.numeroDeCampos; c++) {
+      if (t.campos[c].numero == numero) return true;
+    }
+  }
+  return false;
+}
+
+static constexpr int32_t codecPrimeiraExistenciaDoente() {
+  for (uint16_t i = 0; i < NUMERO_DE_DADOS; i++) {
+    const LinhaDado& l = TABELA_DE_DADOS[i];
+    if (codecEGrandeza(l) && l.p.existeSe == INDEPENDENTE) return l.numero;
+  }
+  for (uint8_t k = 0; k < CODEC_NUMERO_DE_LISTAS; k++) {
+    const CodecListaDoMundo& lista = CODEC_LISTAS_DOS_MUNDOS[k];
+    const uint8_t mundo = mundoDe(lista.fases == FASES_TRIFASICO, lista.temExportacao, lista.versaoHan);
+    for (uint16_t i = 0; i < NUMERO_DE_DADOS; i++) {
+      const LinhaDado& l = TABELA_DE_DADOS[i];
+      if (!codecEPrimaria(l)) continue;
+      if (existeNoMundo(l.p.existeSe, mundo) != codecListaTraz(lista, l.numero)) {
+        return (int32_t)(k + 1) * 1000 + l.numero;
+      }
+    }
+  }
+  return CODEC_CATALOGO_COERENTE;
+}
+
 template <int32_t TRAMA_E_MOTIVO>
 struct CatalogoDoCodec {
   static_assert(TRAMA_E_MOTIVO == CODEC_CATALOGO_COERENTE,
@@ -686,6 +729,16 @@ struct ListaDoCodec {
 
 static_assert(CatalogoDoCodec<codecPrimeiraTramaDoente()>::coerente, "catálogo incoerente");
 static_assert(ListaDoCodec<codecPrimeiraListaDoente()>::coerente, "lista incoerente");
+
+template <int32_t LISTA_E_NUMERO>
+struct ExistenciaDoCodec {
+  static_assert(LISTA_E_NUMERO == CODEC_CATALOGO_COERENTE,
+                ".existeSe que não bate com as listas: o número entre <> é lista x 1000 + "
+                "número da grandeza (ver a verificação do catálogo no codec_mundo.cpp)");
+  static constexpr bool coerente = true;
+};
+
+static_assert(ExistenciaDoCodec<codecPrimeiraExistenciaDoente()>::coerente, ".existeSe incoerente");
 
 //  As derivadas que o código usa têm de existir na tabela.
 static_assert(CODEC_POTENCIA_ATIVA != 0xFFFF && CODEC_APARENTE_L3 != 0xFFFF,
@@ -785,10 +838,6 @@ static bool codecExiste(uint16_t numero) {
   return i >= 0 && registoExisteNoContador(TABELA_DE_DADOS[i], codecBase());
 }
 
-static void codecMarcarExiste(const LinhaDado& l, bool existe) {
-  codecBase()[l.posicaoDoNaoExisteNoContador] = existe ? 0 : 1;
-}
-
 //  Falso se não existir no mundo, ou se estiver sem valor.
 static bool codecObter(uint16_t numero, int64_t& valor, int64_t& instante) {
   const int16_t i = codecIndiceDaLinha(numero);
@@ -840,37 +889,19 @@ static uint8_t codecProcurarLista(const CodecMundo& mundo) {
   return CODEC_SEM_LISTA;
 }
 
-//  As junções que existem em cada mundo. Dependem só das fases: o P e o S
-//  existem sempre, e no trifásico também por fase. A exportação e a versão HAN
-//  mudam a maneira de as fazer, não a existência.
-static void codecMarcarDerivadas() {
-  const uint16_t sempre[]     = {CODEC_POTENCIA_ATIVA, CODEC_APARENTE};
-  const uint16_t trifasico[]  = {CODEC_POTENCIA_ATIVA_L1, CODEC_POTENCIA_ATIVA_L2,
-                                 CODEC_POTENCIA_ATIVA_L3, CODEC_APARENTE_L1,
-                                 CODEC_APARENTE_L2,       CODEC_APARENTE_L3};
-  for (uint16_t numero : sempre) {
-    const int16_t i = codecIndiceDaLinha(numero);
-    if (i >= 0) codecMarcarExiste(TABELA_DE_DADOS[i], true);
-  }
-  if (!codecTrifasico) return;
-  for (uint16_t numero : trifasico) {
-    const int16_t i = codecIndiceDaLinha(numero);
-    if (i >= 0) codecMarcarExiste(TABELA_DE_DADOS[i], true);
-  }
-}
-
-//  Primeiro nada existe; depois cada trama da lista marca as grandezas que
-//  traz, pelos seus campos, e o relógio pela sua; e a seguir as derivadas.
+//  O que existe vem do .existeSe de cada linha, que a verificação em
+//  compilação confere com as listas; de cada trama da lista tira-se só que
+//  grandezas preenche, pelos seus campos, e o relógio pela sua.
 static void codecPrepararMundo(const CodecMundo& mundo) {
   codecTrifasico     = (mundo.fases == FASES_TRIFASICO);
   codecIndiceDaLista = codecProcurarLista(mundo);
 
   for (uint16_t i = 0; i < NUMERO_DE_DADOS; i++) {
     codecTramaDaLinha[i] = CODEC_SEM_TRAMA;
-    if (!codecEGrandeza(TABELA_DE_DADOS[i])) continue;
-    codecEsvaziarLinha(TABELA_DE_DADOS[i]);
-    codecMarcarExiste(TABELA_DE_DADOS[i], false);
+    if (codecEGrandeza(TABELA_DE_DADOS[i])) codecEsvaziarLinha(TABELA_DE_DADOS[i]);
   }
+  marcarExistenciaNoMundo(TABELA_DE_DADOS, NUMERO_DE_DADOS, codecBase(),
+                          mundoDe(codecTrifasico, mundo.temExportacao, mundo.versaoHan));
 
   if (codecIndiceDaLista == CODEC_SEM_LISTA) return;
 
@@ -883,21 +914,15 @@ static void codecPrepararMundo(const CodecMundo& mundo) {
 
     if (t == MX_01) {
       const int16_t i = codecIndiceDaLinha(REGISTO_RELOGIO);
-      if (i < 0) continue;
-      codecMarcarExiste(TABELA_DE_DADOS[i], true);
-      codecTramaDaLinha[i] = t;
+      if (i >= 0) codecTramaDaLinha[i] = t;
       continue;
     }
     for (uint8_t c = 0; c < d.numeroDeCampos; c++) {
       const int16_t i = codecIndiceDaLinha(d.campos[c].numero);
-      if (i < 0) continue;
-      codecMarcarExiste(TABELA_DE_DADOS[i], true);
-      codecTramaDaLinha[i] = t;
+      if (i >= 0) codecTramaDaLinha[i] = t;
     }
   }
   codecCadenciaDosDadosMs = (cadencia > 0) ? cadencia : CODEC_INTERVALO_RAPIDO_MS;
-
-  codecMarcarDerivadas();
 }
 
 // ---------------------------------------------------------------------------

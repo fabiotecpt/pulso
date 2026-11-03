@@ -1,0 +1,468 @@
+<title>Existência por mundo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap">
+<style>
+/* Layout: uma bancada de revisão — cabeçalho fixo com filtros, e as linhas DADO em grupos que abrem e fecham. */
+:root {
+  --bg: #f3f4f6;
+  --painel: #ffffff;
+  --tinta: #17202b;
+  --suave: #5b6675;
+  --linha: #dde1e7;
+  --acento: #1f5fa8;
+  --acento-fundo: #e3edf9;
+  --ambar: #a65f00;
+  --ambar-fundo: #fff1d6;
+  --erro: #b42318;
+  --erro-fundo: #fde8e6;
+  --bom: #1d7a4a;
+  --bom-fundo: #e1f3e8;
+  --mundo-sim: #1f5fa8;
+  --mundo-nao: #e7eaef;
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --cond: "IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161d; --painel: #19202a; --tinta: #e6eaf0; --suave: #96a1b0; --linha: #2b3440;
+    --acento: #6ea8ec; --acento-fundo: #1c2e46; --ambar: #f0b45a; --ambar-fundo: #3a2a10;
+    --erro: #ff8a7a; --erro-fundo: #44201c; --bom: #6fd39b; --bom-fundo: #173528;
+    --mundo-sim: #6ea8ec; --mundo-nao: #2a323d; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161d; --painel: #19202a; --tinta: #e6eaf0; --suave: #96a1b0; --linha: #2b3440;
+  --acento: #6ea8ec; --acento-fundo: #1c2e46; --ambar: #f0b45a; --ambar-fundo: #3a2a10;
+  --erro: #ff8a7a; --erro-fundo: #44201c; --bom: #6fd39b; --bom-fundo: #173528;
+  --mundo-sim: #6ea8ec; --mundo-nao: #2a323d; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--tinta); font-family: var(--sans); font-size: 14px; line-height: 1.45; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--painel); }
+.envolve { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); max-width: 1280px; margin: 0 auto; }
+header.topo { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--painel); border-bottom: 1px solid var(--linha); }
+header.topo .envolve { padding-block: 14px 12px; display: grid; gap: 12px; }
+h1 { font-family: var(--cond); font-weight: 600; font-size: 22px; margin: 0; letter-spacing: 0.01em; text-wrap: balance; }
+.sub { color: var(--suave); margin: 2px 0 0; max-width: 75ch; }
+.resumo { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { font-family: var(--mono); font-size: 12px; padding: 3px 8px; border-radius: 4px; background: var(--bg); border: 1px solid var(--linha); color: var(--suave); }
+.chip b { color: var(--tinta); font-weight: 600; }
+.chip.ambar { background: var(--ambar-fundo); border-color: transparent; color: var(--ambar); }
+.chip.ambar b { color: var(--ambar); }
+.chip.erro { background: var(--erro-fundo); border-color: transparent; color: var(--erro); }
+.chip.erro b { color: var(--erro); }
+.chip.bom { background: var(--bom-fundo); border-color: transparent; color: var(--bom); }
+.chip.bom b { color: var(--bom); }
+.chip.acento { background: var(--acento-fundo); border-color: transparent; color: var(--acento); }
+.chip.acento b { color: var(--acento); }
+.filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.filtros label { font-size: 12px; color: var(--suave); display: flex; gap: 6px; align-items: center; }
+select, input[type="search"], input[type="text"] { font: inherit; color: var(--tinta); background: var(--painel); border: 1px solid var(--linha); border-radius: 5px; padding: 5px 8px; min-width: 0; }
+input[type="search"] { width: 220px; max-width: 100%; }
+select:focus-visible, input:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
+.mundos-filtro { display: flex; flex-wrap: wrap; gap: 4px; }
+.estado { font-size: 12px; color: var(--suave); }
+.estado.erro { color: var(--erro); }
+main .envolve { padding-block: 16px 48px; display: grid; gap: 18px; }
+.legenda { background: var(--painel); border: 1px solid var(--linha); border-radius: 8px; padding: 12px 14px; display: grid; gap: 8px; font-size: 13px; }
+.legenda p { margin: 0; max-width: 90ch; }
+.legenda code, .origem code { font-family: var(--mono); font-size: 12px; }
+section.tarefa { display: grid; gap: 8px; }
+section.tarefa > h2 { font-family: var(--cond); font-weight: 600; font-size: 17px; margin: 6px 0 0; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+section.tarefa > h2 .n { font-family: var(--mono); font-size: 12px; color: var(--suave); font-weight: 400; }
+details.grupo { background: var(--painel); border: 1px solid var(--linha); border-radius: 8px; overflow: hidden; }
+details.grupo > summary { cursor: pointer; list-style: none; padding: 9px 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+details.grupo > summary::-webkit-details-marker { display: none; }
+details.grupo > summary::before { content: "▸"; color: var(--suave); width: 10px; transition: transform .15s; }
+details.grupo[open] > summary::before { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { details.grupo > summary::before { transition: none; } }
+.gnome { font-family: var(--mono); font-weight: 500; }
+.gconta { font-size: 12px; color: var(--suave); }
+.gacoes { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+button { font: inherit; font-size: 12px; color: var(--tinta); background: var(--bg); border: 1px solid var(--linha); border-radius: 5px; padding: 4px 9px; cursor: pointer; }
+button:hover { border-color: var(--acento); }
+button[disabled] { opacity: .5; cursor: default; }
+.tabela-rolo { overflow-x: auto; border-top: 1px solid var(--linha); }
+table { border-collapse: collapse; width: 100%; min-width: 1060px; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 8px; border-bottom: 1px solid var(--linha); vertical-align: top; text-align: left; }
+tr:last-child td { border-bottom: 0; }
+th { font-family: var(--cond); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); background: var(--bg); white-space: nowrap; }
+td.num { font-family: var(--mono); font-size: 12px; color: var(--suave); white-space: nowrap; width: 64px; }
+td.nome { min-width: 220px; }
+td.nome .id { font-family: var(--mono); font-size: 12.5px; font-weight: 500; word-break: break-word; }
+td.nome .rot { font-size: 12px; color: var(--suave); }
+.mascara { display: flex; gap: 6px; flex-wrap: nowrap; align-items: center; }
+.eixo { display: inline-flex; border: 1px solid var(--linha); border-radius: 5px; overflow: hidden; }
+.eixo.vazio { border-color: var(--erro); }
+.tog { border: 0; border-radius: 0; padding: 3px 7px; font-family: var(--mono); font-size: 11.5px; background: var(--painel); color: var(--suave); }
+.tog + .tog { border-left: 1px solid var(--linha); }
+.tog[aria-pressed="true"] { background: var(--acento); color: var(--painel); }
+.tog.ind { border: 1px solid var(--linha); border-radius: 5px; }
+.tog.ind[aria-pressed="true"] { background: var(--tinta); color: var(--painel); border-color: var(--tinta); }
+.mascara.inativa .eixo { opacity: .35; }
+.mundos { display: grid; grid-template-columns: repeat(8, 14px); gap: 2px; padding-top: 3px; }
+.mundos span { width: 14px; height: 14px; border-radius: 3px; background: var(--mundo-nao); }
+.mundos span.sim { background: var(--mundo-sim); }
+.mundos span.bancada { box-shadow: 0 0 0 1.5px var(--ambar); }
+.origem { font-size: 12px; color: var(--suave); max-width: 300px; }
+.duvida { margin-top: 4px; font-size: 12px; color: var(--ambar); background: var(--ambar-fundo); padding: 4px 6px; border-radius: 4px; }
+.aviso { margin-top: 4px; font-size: 12px; color: var(--erro); background: var(--erro-fundo); padding: 4px 6px; border-radius: 4px; }
+.alterada { margin-top: 4px; font-size: 12px; color: var(--acento); }
+td.nota input { width: 100%; min-width: 150px; font-size: 12px; }
+td.rev { text-align: center; width: 64px; }
+td.rev input { width: 16px; height: 16px; accent-color: var(--bom); }
+tr.revista td { background: color-mix(in srgb, var(--bom-fundo) 45%, transparent); }
+.cab-mundos { display: grid; grid-template-columns: repeat(8, 14px); gap: 2px; font-family: var(--mono); font-size: 9px; color: var(--suave); text-align: center; text-transform: none; letter-spacing: 0; }
+.vazio-msg { color: var(--suave); padding: 24px; text-align: center; background: var(--painel); border: 1px dashed var(--linha); border-radius: 8px; }
+@media (max-width: 640px) {
+  h1 { font-size: 19px; }
+  .gacoes { margin-left: 0; }
+}
+</style>
+
+<header class="topo">
+  <div class="envolve">
+    <div>
+      <h1>Existência por mundo</h1>
+      <p class="sub">A proposta de <code>.existeSe</code> para cada linha DADO, tirada do código atual. Mude as máscaras onde não concordar, escreva o porquê na nota e marque as linhas como revistas.</p>
+    </div>
+    <div class="resumo" id="resumo"></div>
+    <div class="filtros">
+      <label for="f-tarefa">Tarefa
+        <select id="f-tarefa"></select>
+      </label>
+      <label for="f-mostrar">Mostrar
+        <select id="f-mostrar">
+          <option value="dependentes">Só as que dependem do mundo</option>
+          <option value="todas">Todas as linhas</option>
+          <option value="duvidas">Só as dúvidas</option>
+          <option value="alteradas">Só as alteradas</option>
+          <option value="porrever">Só as por rever</option>
+          <option value="avisos">Só as que nunca existem</option>
+        </select>
+      </label>
+      <label for="f-mundo">Existe no mundo
+        <select id="f-mundo"><option value="">qualquer</option></select>
+      </label>
+      <input type="search" id="f-texto" placeholder="Nome ou número" aria-label="Procurar por nome ou número">
+      <span class="estado" id="estado">A ligar à base de dados…</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="envolve">
+    <div class="legenda">
+      <p><b>Máscara.</b> Dentro de cada eixo (<code>mono|tri</code>, <code>sexp|cexp</code>, <code>han0|han1</code>), as opções juntam-se com <b>ou</b>; entre eixos, com <b>e</b>. Um eixo sem nenhuma opção marcada faz o dado nunca existir, e na compilação dá erro. <code>INDEPENDENTE</code> é o valor de quem não leva <code>.existeSe</code>.</p>
+      <p><b>Mundos.</b> Os oito quadrados de cada linha, por esta ordem: <span class="cab-mundos" style="display:inline-grid;vertical-align:middle" id="leg-mundos"></span>. M1 é mono sem exportação, M2 mono com, M3 tri sem, M4 tri com, cada um em V0 e V1. O contorno âmbar marca a bancada (M2).</p>
+    </div>
+    <div id="lista"></div>
+  </div>
+</main>
+
+<script>
+const DADOS = /*DADOS*/null;
+
+const BITS = { mono: 1, tri: 2, sexp: 4, cexp: 8, han0: 16, han1: 32 };
+const EIXOS = [["mono", "tri"], ["sexp", "cexp"], ["han0", "han1"]];
+const MUNDOS = [];
+for (const f of ["mono", "tri"]) for (const e of ["sexp", "cexp"]) for (const h of ["han0", "han1"]) {
+  const m = (f === "mono" ? 1 : 3) + (e === "cexp" ? 1 : 0);
+  MUNDOS.push({ bits: BITS[f] | BITS[e] | BITS[h], nome: "M" + m + "·V" + h.slice(3), bancada: m === 2 });
+}
+const INDEPENDENTE = -1;
+
+const linhas = DADOS.linhas.map(([t, numero, nome, rotulo, grupo, mascara, origem, duvida]) => ({
+  tarefa: DADOS.tarefas[t], numero, nome, rotulo, grupo, proposta: mascara, origem, duvida
+}));
+const porNumeroETarefa = new Map(linhas.map(l => [chave(l), l]));
+function chave(l) { return l.tarefa + "-" + l.numero; }
+
+// O que o utilizador decidiu, por linha: { mascara, nota, revista }.
+const decisoes = new Map();
+let db = null, podeEscrever = true;
+
+function mascaraDe(l) { const d = decisoes.get(chave(l)); return d && d.mascara !== undefined ? d.mascara : l.proposta; }
+function notaDe(l) { return decisoes.get(chave(l))?.nota || ""; }
+function revistaDe(l) { return !!decisoes.get(chave(l))?.revista; }
+function alterada(l) { return mascaraDe(l) !== l.proposta; }
+function existeEm(m, w) {
+  if (m === INDEPENDENTE) return true;
+  return EIXOS.every(eixo => eixo.some(o => (m & BITS[o]) && (w.bits & BITS[o])));
+}
+function eixosVazios(m) {
+  if (m === INDEPENDENTE) return [];
+  return EIXOS.filter(eixo => !eixo.some(o => m & BITS[o])).map(e => e.join("|"));
+}
+function textoDaMascara(m) {
+  if (m === INDEPENDENTE) return "INDEPENDENTE";
+  return Object.keys(BITS).filter(o => m & BITS[o]).join(" | ") || "(vazia)";
+}
+
+// --- filtros ----------------------------------------------------------------
+const fTarefa = document.getElementById("f-tarefa");
+const fMostrar = document.getElementById("f-mostrar");
+const fMundo = document.getElementById("f-mundo");
+const fTexto = document.getElementById("f-texto");
+const tarefas = [...new Set(linhas.map(l => l.tarefa))];
+fTarefa.innerHTML = '<option value="">todas</option>' + tarefas.map(t => `<option value="${t}">${t}</option>`).join("");
+fMundo.innerHTML += MUNDOS.map((w, i) => `<option value="${i}">${w.nome}${w.bancada ? " (bancada)" : ""}</option>`).join("");
+document.getElementById("leg-mundos").innerHTML = MUNDOS.map(w => `<span>${w.nome.replace("·", "")}</span>`).join("");
+document.getElementById("leg-mundos").style.gridTemplateColumns = "repeat(8, auto)";
+document.getElementById("leg-mundos").style.gap = "0 6px";
+
+try {
+  const guardado = JSON.parse(localStorage.getItem("filtros") || "null");
+  if (guardado) { fTarefa.value = guardado.t || ""; fMostrar.value = guardado.m || "dependentes"; fMundo.value = guardado.w || ""; }
+} catch (e) {}
+function guardarFiltros() {
+  try { localStorage.setItem("filtros", JSON.stringify({ t: fTarefa.value, m: fMostrar.value, w: fMundo.value })); } catch (e) {}
+}
+for (const el of [fTarefa, fMostrar, fMundo]) el.addEventListener("change", () => { guardarFiltros(); desenhar(); });
+let tempoTexto = 0;
+fTexto.addEventListener("input", () => { clearTimeout(tempoTexto); tempoTexto = setTimeout(desenhar, 150); });
+
+function passa(l) {
+  const m = mascaraDe(l);
+  if (fTarefa.value && l.tarefa !== fTarefa.value) return false;
+  if (fMundo.value !== "" && !existeEm(m, MUNDOS[+fMundo.value])) return false;
+  const q = fTexto.value.trim().toLowerCase();
+  if (q && !l.nome.toLowerCase().includes(q) && !String(l.numero).includes(q) && !l.rotulo.toLowerCase().includes(q)) return false;
+  switch (fMostrar.value) {
+    case "dependentes": return m !== INDEPENDENTE || l.proposta !== INDEPENDENTE || !!l.duvida;
+    case "duvidas": return !!l.duvida;
+    case "alteradas": return alterada(l);
+    case "porrever": return !revistaDe(l);
+    case "avisos": return eixosVazios(m).length > 0;
+  }
+  return true;
+}
+
+// --- desenho ------------------------------------------------------------------
+const abertos = new Set();
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function htmlMascara(l) {
+  const m = mascaraDe(l), ind = m === INDEPENDENTE, k = esc(chave(l));
+  const vazios = eixosVazios(m);
+  let h = `<div class="mascara${ind ? " inativa" : ""}">`;
+  h += `<button class="tog ind" data-k="${k}" data-op="ind" aria-pressed="${ind}" ${podeEscrever ? "" : "disabled"}>INDEPENDENTE</button>`;
+  for (const eixo of EIXOS) {
+    h += `<span class="eixo${vazios.includes(eixo.join("|")) ? " vazio" : ""}">`;
+    for (const o of eixo) {
+      const on = !ind && (m & BITS[o]);
+      h += `<button class="tog" data-k="${k}" data-op="${o}" aria-pressed="${!!on}" ${podeEscrever ? "" : "disabled"}>${o}</button>`;
+    }
+    h += `</span>`;
+  }
+  return h + `</div>`;
+}
+function htmlMundos(l) {
+  const m = mascaraDe(l);
+  return `<div class="mundos" aria-label="Mundos onde existe">` + MUNDOS.map(w =>
+    `<span class="${existeEm(m, w) ? "sim" : ""}${w.bancada ? " bancada" : ""}" title="${w.nome}: ${existeEm(m, w) ? "existe" : "não existe"}"></span>`).join("") + `</div>`;
+}
+function htmlLinha(l) {
+  const m = mascaraDe(l), k = esc(chave(l));
+  const vazios = eixosVazios(m);
+  let notas = "";
+  if (l.duvida) notas += `<div class="duvida">${esc(l.duvida)}</div>`;
+  if (vazios.length) notas += `<div class="aviso">Nunca existe: o eixo ${vazios.join(", ")} não tem nenhuma opção marcada.</div>`;
+  if (alterada(l)) notas += `<div class="alterada">Alterada. A proposta era ${esc(textoDaMascara(l.proposta))}.</div>`;
+  return `<tr data-k="${k}" class="${revistaDe(l) ? "revista" : ""}">
+    <td class="num">${l.numero}</td>
+    <td class="nome"><div class="id">${esc(l.nome)}</div><div class="rot">${esc(l.rotulo)}</div>${notas}</td>
+    <td>${htmlMascara(l)}</td>
+    <td>${htmlMundos(l)}</td>
+    <td class="origem">${esc(l.origem)}</td>
+    <td class="nota"><input type="text" id="nota-${k}" data-k="${k}" value="${esc(notaDe(l))}" placeholder="Porquê…" aria-label="Nota de ${esc(l.nome)}" ${podeEscrever ? "" : "disabled"}></td>
+    <td class="rev"><input type="checkbox" id="rev-${k}" data-k="${k}" ${revistaDe(l) ? "checked" : ""} aria-label="${esc(l.nome)} revista" ${podeEscrever ? "" : "disabled"}></td>
+  </tr>`;
+}
+
+function desenharResumo() {
+  const total = linhas.length;
+  const dep = linhas.filter(l => mascaraDe(l) !== INDEPENDENTE).length;
+  const duv = linhas.filter(l => l.duvida).length;
+  const alt = linhas.filter(alterada).length;
+  const rev = linhas.filter(revistaDe).length;
+  const avi = linhas.filter(l => eixosVazios(mascaraDe(l)).length).length;
+  document.getElementById("resumo").innerHTML =
+    `<span class="chip"><b>${total}</b> linhas</span>` +
+    `<span class="chip acento"><b>${dep}</b> dependem do mundo</span>` +
+    `<span class="chip ambar"><b>${duv}</b> dúvidas</span>` +
+    `<span class="chip"><b>${alt}</b> alteradas</span>` +
+    `<span class="chip bom"><b>${rev}</b> revistas</span>` +
+    (avi ? `<span class="chip erro"><b>${avi}</b> nunca existem</span>` : "");
+}
+
+function desenhar() {
+  desenharResumo();
+  const visiveis = linhas.filter(passa);
+  const lista = document.getElementById("lista");
+  if (!visiveis.length) { lista.innerHTML = `<div class="vazio-msg">Nenhuma linha passa nestes filtros.</div>`; return; }
+  const porTarefa = new Map();
+  for (const l of visiveis) {
+    if (!porTarefa.has(l.tarefa)) porTarefa.set(l.tarefa, new Map());
+    const g = porTarefa.get(l.tarefa);
+    const gn = l.grupo || "(sem grupo)";
+    if (!g.has(gn)) g.set(gn, []);
+    g.get(gn).push(l);
+  }
+  const procura = fTexto.value.trim() !== "";
+  let h = "";
+  for (const [t, grupos] of porTarefa) {
+    const n = [...grupos.values()].reduce((a, g) => a + g.length, 0);
+    h += `<section class="tarefa"><h2>${esc(t)} <span class="n">${n} linha${n === 1 ? "" : "s"}</span></h2>`;
+    for (const [gn, ls] of grupos) {
+      const id = t + "/" + gn;
+      const aberto = procura || abertos.has(id) || ls.length <= 12;
+      const duv = ls.filter(l => l.duvida).length, rev = ls.filter(revistaDe).length, alt = ls.filter(alterada).length;
+      h += `<details class="grupo" data-g="${esc(id)}" ${aberto ? "open" : ""}><summary>
+        <span class="gnome">${esc(gn)}</span>
+        <span class="gconta">${ls.length} linha${ls.length === 1 ? "" : "s"} · ${rev} revista${rev === 1 ? "" : "s"}${alt ? ` · ${alt} alterada${alt === 1 ? "" : "s"}` : ""}</span>
+        ${duv ? `<span class="chip ambar"><b>${duv}</b> dúvida${duv === 1 ? "" : "s"}</span>` : ""}
+        <span class="gacoes"><button data-acao="rever-grupo" data-g="${esc(id)}" ${podeEscrever ? "" : "disabled"}>Marcar o grupo como revisto</button></span>
+      </summary>`;
+      if (aberto) h += tabela(ls);
+      h += `</details>`;
+    }
+    h += `</section>`;
+  }
+  lista.innerHTML = h;
+}
+function tabela(ls) {
+  return `<div class="tabela-rolo"><table>
+    <thead><tr><th>N.º</th><th>Dado</th><th>.existeSe</th><th><div class="cab-mundos">${MUNDOS.map(w => `<span title="${w.nome}">${w.nome.slice(1, 2)}${w.nome.slice(-1)}</span>`).join("")}</div></th><th>Origem</th><th>Nota</th><th>Revista</th></tr></thead>
+    <tbody>${ls.map(htmlLinha).join("")}</tbody></table></div>`;
+}
+
+function redesenharLinha(l) {
+  const tr = document.querySelector(`tr[data-k="${CSS.escape(chave(l))}"]`);
+  if (tr) tr.outerHTML = htmlLinha(l);
+  desenharResumo();
+}
+
+// --- interação ----------------------------------------------------------------
+document.getElementById("lista").addEventListener("toggle", e => {
+  const d = e.target;
+  if (!d.matches || !d.matches("details.grupo")) return;
+  const id = d.dataset.g;
+  if (d.open) {
+    abertos.add(id);
+    if (!d.querySelector("table")) {
+      const [t, ...g] = id.split("/");
+      const gn = g.join("/");
+      const ls = linhas.filter(l => l.tarefa === t && (l.grupo || "(sem grupo)") === gn && passa(l));
+      d.insertAdjacentHTML("beforeend", tabela(ls));
+    }
+  } else abertos.delete(id);
+}, true);
+
+document.getElementById("lista").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b || b.disabled) return;
+  if (b.dataset.acao === "rever-grupo") {
+    e.preventDefault();
+    const [t, ...g] = b.dataset.g.split("/");
+    const gn = g.join("/");
+    const ls = linhas.filter(l => l.tarefa === t && (l.grupo || "(sem grupo)") === gn && passa(l) && !revistaDe(l));
+    marcarRevistas(ls);
+    return;
+  }
+  const l = porNumeroETarefa.get(b.dataset.k);
+  if (!l) return;
+  let m = mascaraDe(l);
+  if (b.dataset.op === "ind") {
+    m = m === INDEPENDENTE ? (l.proposta === INDEPENDENTE ? 63 : l.proposta) : INDEPENDENTE;
+  } else {
+    if (m === INDEPENDENTE) m = 63;
+    m ^= BITS[b.dataset.op];
+  }
+  mudar(l, { mascara: m });
+});
+document.getElementById("lista").addEventListener("change", e => {
+  const el = e.target;
+  const l = porNumeroETarefa.get(el.dataset.k);
+  if (!l) return;
+  if (el.type === "checkbox") mudar(l, { revista: el.checked });
+  else mudar(l, { nota: el.value.trim() });
+});
+
+function corpoDe(l, d) {
+  return { tarefa: l.tarefa, numero: l.numero, nome: l.nome, proposta: l.proposta,
+           mascara: d.mascara !== undefined ? d.mascara : l.proposta, nota: d.nota || "", revista: !!d.revista };
+}
+function vazia(l, d) { return (d.mascara === undefined || d.mascara === l.proposta) && !d.nota && !d.revista; }
+
+const filaDeEscrita = new Map();
+async function gravar(l) {
+  if (!db) return;
+  const k = chave(l);
+  const anterior = filaDeEscrita.get(k) || Promise.resolve();
+  const seguinte = anterior.then(async () => {
+    const d = decisoes.get(k) || {};
+    const ref = db.collection("decisoes").doc(k);
+    try {
+      if (vazia(l, d)) await ref.delete(); else await ref.set(corpoDe(l, d));
+      estado("Guardado.");
+    } catch (err) {
+      if (err && err.code === "invalid_argument") { podeEscrever = false; estado("Só de leitura: esta conta não pode guardar decisões.", true); desenhar(); }
+      else estado("Não guardei a última alteração (" + (err && err.code || "erro") + "). Volte a tentar.", true);
+    }
+  });
+  filaDeEscrita.set(k, seguinte);
+  return seguinte;
+}
+function mudar(l, parcial) {
+  const k = chave(l);
+  const d = { ...(decisoes.get(k) || {}), ...parcial };
+  decisoes.set(k, d);
+  redesenharLinha(l);
+  gravar(l);
+}
+async function marcarRevistas(ls) {
+  for (const l of ls) decisoes.set(chave(l), { ...(decisoes.get(chave(l)) || {}), revista: true });
+  desenhar();
+  for (const l of ls) await gravar(l);
+}
+
+function estado(txt, erro) {
+  const el = document.getElementById("estado");
+  el.textContent = txt;
+  el.classList.toggle("erro", !!erro);
+}
+
+desenhar();
+
+// --- a base de dados ----------------------------------------------------------
+(async () => {
+  const relogio = setTimeout(() => estado("A base de dados ainda não respondeu: as alterações podem não ficar guardadas.", true), 10000);
+  try {
+    db = await window.claude?.use?.("db");
+  } catch (e) { db = null; }
+  if (!db) { clearTimeout(relogio); podeEscrever = false; estado("Sem base de dados nesta vista: só de leitura.", true); desenhar(); return; }
+  try {
+    const user = await window.claude.use("user");
+    const pode = user ? await user.can("data.write") : null;
+    if (pode === false) { podeEscrever = false; estado("Só de leitura: esta conta não pode guardar decisões."); }
+  } catch (e) {}
+  db.collection("decisoes").onSnapshot(snap => {
+    for (const doc of snap.docs) {
+      const v = doc.data();
+      const l = porNumeroETarefa.get(doc.id);
+      if (!l || !v) continue;
+      decisoes.set(doc.id, { mascara: v.mascara, nota: v.nota || "", revista: !!v.revista });
+    }
+    for (const ch of snap.docChanges()) if (ch.type === "removed") decisoes.delete(ch.doc.id);
+    if (!snap.metadata.fromCache) { clearTimeout(relogio); if (podeEscrever) estado("Ligado. Cada alteração fica guardada logo."); }
+    const aEscrever = document.activeElement && document.activeElement.matches("#lista input[type=text]");
+    if (snap.metadata.hasPendingWrites || aEscrever) desenharResumo(); else desenhar();
+  }, err => {
+    clearTimeout(relogio);
+    estado("A ligação à base de dados caiu (" + err.code + "). Recarregue a página.", true);
+  });
+})();
+</script>

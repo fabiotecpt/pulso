@@ -132,12 +132,6 @@ static CampoDaOrigem*           aelOrigemDaPotenciaMinima[ELETRICO_SERIES];
 static Dado<bool, false>*       aelEmExcesso[ELETRICO_SERIES];
 static Dado<int64_t, false>*    aelDisparoPrevisto[ELETRICO_SERIES];
 
-static bool aelEIndicadorDaTensao(uint8_t indicador) {
-  return indicador <= INDICADOR_TENSAO_MEDIA || indicador == INDICADOR_TEMPO_CONHECIDO_TENSAO_MINIMA ||
-         indicador == INDICADOR_TEMPO_CONHECIDO_TENSAO_MAXIMA ||
-         indicador == INDICADOR_TEMPO_CONHECIDO_TENSAO_MEDIA;
-}
-
 static void aelLigarCampos() {
   memset(aelIndicador, 0, sizeof(aelIndicador));
   uint8_t* base = reinterpret_cast<uint8_t*>(&aelTrabalho);
@@ -190,40 +184,6 @@ static void aelLigarCampos() {
   aelDisparoPrevisto[SERIE_L1]    = &d.disparoDoIcpPrevistoL1EmMs;
   aelDisparoPrevisto[SERIE_L2]    = &d.disparoDoIcpPrevistoL2EmMs;
   aelDisparoPrevisto[SERIE_L3]    = &d.disparoDoIcpPrevistoL3EmMs;
-}
-
-//  O que o contador em vigor não tem. No monofásico, como no codec_mundo, a
-//  tensão é a L1, e a aparente e a ativa são o total; o resto só existe no
-//  trifásico.
-static void aelMarcarOQueExiste() {
-  EstadoAgregacaoEletrica& d = aelTrabalho;
-  const void* soNoTrifasico[] = {
-      &d.ultimoMinutoTensaoL2,          &d.ultimoMinutoTensaoL3,          &d.ultimoMinutoAparenteL1,
-      &d.ultimoMinutoAparenteL2,        &d.ultimoMinutoAparenteL3,        &d.ultimosExtremosTensaoMinimaL2,
-      &d.ultimosExtremosTensaoMinimaL3, &d.ultimosExtremosTensaoMaximaL2, &d.ultimosExtremosTensaoMaximaL3,
-      &d.ultimosExtremosAparenteMaximaL1, &d.ultimosExtremosAparenteMaximaL2,
-      &d.ultimosExtremosAparenteMaximaL3, &d.potenciaAtivaMinimaDoDiaL1, &d.potenciaAtivaMinimaDoDiaL1Origem,
-      &d.potenciaAtivaMinimaDoDiaL2,    &d.potenciaAtivaMinimaDoDiaL2Origem, &d.potenciaAtivaMinimaDoDiaL3,
-      &d.potenciaAtivaMinimaDoDiaL3Origem, &d.limiarDoIcpPorFase,      &d.emExcessoNoIcpL1,
-      &d.disparoDoIcpPrevistoL1EmMs,    &d.emExcessoNoIcpL2,              &d.disparoDoIcpPrevistoL2EmMs,
-      &d.emExcessoNoIcpL3,              &d.disparoDoIcpPrevistoL3EmMs};
-
-  uint8_t* base = reinterpret_cast<uint8_t*>(&aelTrabalho);
-  for (uint16_t i = 0; i < NUMERO_DE_DADOS; i++) {
-    const LinhaDado& l      = TABELA_DE_DADOS[i];
-    bool             existe = true;
-    if (l.numero >= INICIO_DOS_INDICADORES_ELETRICOS) {
-      const uint16_t resto = (uint16_t)((l.numero - INICIO_DOS_INDICADORES_ELETRICOS) % NUMEROS_POR_AMBITO_ELETRICO);
-      const uint8_t  serie = (uint8_t)(resto / NUMEROS_POR_SERIE_ELETRICA);
-      const uint8_t  ind   = (uint8_t)(resto % NUMEROS_POR_SERIE_ELETRICA);
-      existe = aelTrifasico || serie == (aelEIndicadorDaTensao(ind) ? SERIE_L1 : SERIE_TOTAL);
-    } else {
-      for (const void* campo : soNoTrifasico) {
-        if (campo == base + l.posicao) existe = aelTrifasico;
-      }
-    }
-    base[l.posicaoDoNaoExisteNoContador] = existe ? 0 : 1;
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -689,6 +649,7 @@ static void aelRecolherLeituras(int64_t agoraUtc) {
 struct RetratoDoMundo {
   bool     apurado;
   bool     trifasico;
+  uint8_t  mundo;                // para o .existeSe (comum.h)
   uint32_t potenciaContratada;   // VA
 };
 
@@ -696,6 +657,7 @@ static void aelCopiarMundo(const EstadoSondagemMundo& e, void* contexto) {
   RetratoDoMundo& r = *static_cast<RetratoDoMundo*>(contexto);
   r.apurado            = e.mundoApurado.valorJaExisteFuncao() && e.mundoApurado.valor;
   r.trifasico          = e.numeroDeFases.valorJaExisteFuncao() && e.numeroDeFases.valor == FASES_TRIFASICO;
+  r.mundo              = sondagemMundoDoRetrato(e);
   r.potenciaContratada = e.potenciaContratada.valorJaExisteFuncao() ? e.potenciaContratada.valor : 0;
 }
 
@@ -740,7 +702,8 @@ static void aelPreparar(const RetratoDoMundo& mundo) {
     d.limiarDoIcp.definir((uint32_t)eletricoLimiarDoIcp(aelTolerancia, aelContratada));
     if (aelTrifasico) d.limiarDoIcpPorFase.definir((uint32_t)eletricoLimiarDoIcp(aelTolerancia, aelLimitePorFase));
   }
-  aelMarcarOQueExiste();
+  //  O que o contador em vigor não tem, pelo .existeSe de cada linha.
+  marcarExistenciaNoMundo(TABELA_DE_DADOS, NUMERO_DE_DADOS, &aelTrabalho, mundo.mundo);
 }
 
 // ---------------------------------------------------------------------------

@@ -202,33 +202,6 @@ static void aeLigarCampos() {
   aeUltimaLacunaPeloPerfil[SERIE_L3]    = &d.ultimaLacunaPeloPerfilL3EmUtc;
 }
 
-//  O que o contador em vigor não tem: as fases num monofásico, o excedente e
-//  o cancelado sem exportação.
-static void aeMarcarOQueExiste() {
-  for (uint8_t a = 0; a < NUMERO_DE_AMBITOS_DA_ENERGIA; a++) {
-    for (uint8_t s = 0; s < NUMERO_DE_SERIES_DA_ENERGIA; s++) {
-      const bool serieExiste = (s < aeSeries);
-      for (uint8_t c = 0; c < NUMERO_DE_CONTAS_DA_ENERGIA; c++) {
-        const bool existe = serieExiste && (c == CONTA_CONSUMO || aeComExportacao);
-        for (uint8_t k = 0; k < AE_CASAS_POR_CONTA; k++) {
-          if (aeGrandeza[a][s][c][k] != nullptr) aeGrandeza[a][s][c][k]->definirExisteNoContador(existe);
-        }
-      }
-      if (aeTempoConhecido[a][s] != nullptr) aeTempoConhecido[a][s]->definirExisteNoContador(serieExiste);
-      if (aePeriodoCerto[a][s] != nullptr)     aePeriodoCerto[a][s]->definirExisteNoContador(serieExiste);
-      if (aeTempoConhecidoMs[a][s] != nullptr) aeTempoConhecidoMs[a][s]->definirExisteNoContador(serieExiste);
-    }
-  }
-  for (uint8_t s = 0; s < NUMERO_DE_SERIES_DA_ENERGIA; s++) {
-    const bool serieExiste = (s < aeSeries);
-    aePerfilDoConsumo[s]->definirExisteNoContador(serieExiste);
-    aePerfilDoExcedente[s]->definirExisteNoContador(serieExiste && aeComExportacao);
-    aePerfilDoCancelado[s]->definirExisteNoContador(serieExiste && aeComExportacao);
-    aePerfilHorasValidas[s]->definirExisteNoContador(serieExiste);
-    aeUltimaLacunaPeloPerfil[s]->definirExisteNoContador(serieExiste);
-  }
-}
-
 // ---------------------------------------------------------------------------
 //  Contas pequenas
 // ---------------------------------------------------------------------------
@@ -871,6 +844,7 @@ struct RetratoDoMundo {
   bool     apurado;
   bool     trifasico;
   bool     temExportacao;
+  uint8_t  mundo;                // para o .existeSe (comum.h)
   uint32_t potenciaContratada;   // VA
   bool     cicloSemanal;
 };
@@ -880,6 +854,7 @@ static void aeCopiarMundo(const EstadoSondagemMundo& e, void* contexto) {
   r.apurado            = e.mundoApurado.valorJaExisteFuncao() && e.mundoApurado.valor;
   r.trifasico          = e.numeroDeFases.valorJaExisteFuncao() && e.numeroDeFases.valor == FASES_TRIFASICO;
   r.temExportacao      = e.temExportacao.valorJaExisteFuncao() && e.temExportacao.valor;
+  r.mundo              = sondagemMundoDoRetrato(e);
   r.potenciaContratada = e.potenciaContratada.valorJaExisteFuncao() ? e.potenciaContratada.valor : 0;
   r.cicloSemanal       = e.cicloHorario.valorJaExisteFuncao() && e.cicloHorario.valor == CICLO_SEMANAL;
 }
@@ -929,7 +904,8 @@ static void aePreparar(const RetratoDoMundo& mundo, int64_t agoraUtc) {
     aeDiaTipicoVistoAte[s]               = 0;
     aeDiaTipicoRefeitoEmMs[s]            = 0;
   }
-  aeMarcarOQueExiste();
+  //  O que o contador em vigor não tem, pelo .existeSe de cada linha.
+  marcarExistenciaNoMundo(TABELA_DE_DADOS, NUMERO_DE_DADOS, &aeTrabalho, mundo.mundo);
   aeDataDeHoje     = 0;
   aeInicioDaFatura = 0;
   aeVirarAmbitos(agoraUtc);
