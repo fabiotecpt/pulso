@@ -26,9 +26,11 @@
 //  soma dos máximos das fases, que podem ter acontecido em instantes
 //  diferentes.
 //
-//  OS RESUMOS DOS DIAS: um por dia legal, num anel de 366 dias, com os
+//  OS RESUMOS DOS DIAS: um por dia legal, num anel de 31 dias, com os
 //  extremos, as somas das médias e o tempo conhecido de cada canal. Os
-//  indicadores dos últimos N dias saem deles. A memória é de quem os cria.
+//  indicadores dos últimos N dias saem deles, e a mínima e a máxima contam
+//  também com as janelas ainda abertas do motor. A memória é de quem os
+//  cria.
 //
 //  O ICP: a curva de disparo do DEF-C44-506 (E-REDES, JUL 2020, anexo B1),
 //    Tdisp = Q / (S / Slimite − k)
@@ -59,8 +61,8 @@ static const uint8_t ELETRICO_SERIES = NUMERO_DE_SERIES_DA_ENERGIA;
 
 static const uint8_t ELETRICO_JANELAS_ABERTAS = 2;
 
-//  Hoje e os 365 dias anteriores.
-static const uint16_t ELETRICO_DIAS_DOS_RESUMOS = 366;
+//  Hoje e os 30 dias anteriores.
+static const uint16_t ELETRICO_DIAS_DOS_RESUMOS = 31;
 
 // ---------------------------------------------------------------------------
 //  O que entra e sai do motor
@@ -171,7 +173,7 @@ void eletricoFecharPorTempo(MotorEletrico& m, int64_t agoraUtc);
 // ---------------------------------------------------------------------------
 //  Os resumos dos dias
 // ---------------------------------------------------------------------------
-//  A casa de um dia é o número dele desde 1970 módulo 366. Uma casa de outro
+//  A casa de um dia é o número dele desde 1970 módulo 31. Uma casa de outro
 //  dia limpa-se ao receber o primeiro valor do dia novo; um valor de um dia
 //  mais antigo do que o da casa ignora-se.
 
@@ -201,14 +203,25 @@ void eletricoLimparResumos(ResumoDoDia* dias);
 void eletricoSomarMinuto(ResumoDoDia* dias, const LigacoesDoMotorEletrico& ligacoes,
                          const MinutoEletrico& minuto);
 
+//  Os extremos de 5 min fechados. Sem contar o tempo, quando não vêm de
+//  leituras: os de um intervalo que se perdeu, tirados das médias dele.
 void eletricoSomarExtremos(ResumoDoDia* dias, const LigacoesDoMotorEletrico& ligacoes,
-                           const ExtremosEletricos& extremos);
+                           const ExtremosEletricos& extremos, bool contaNoTempo = true);
+
+//  Os extremos que as médias de um minuto dão: a média como mínima e como
+//  máxima da tensão, e como máxima da aparente, com o instante do minuto. É
+//  o que preenche um intervalo de 5 min sem registo de extremos (um corte
+//  perde o intervalo em curso, mas não os minutos dele que já fecharam).
+void eletricoExtremosDoMinuto(const MinutoEletrico& minuto, ExtremosEletricos& destino);
 
 // ---------------------------------------------------------------------------
 //  Os indicadores dos últimos N dias
 // ---------------------------------------------------------------------------
-//  Os N dias legais até hoje, com hoje incluído até agora. O tempo conhecido
-//  conta-se contra a janela inteira, em décimas de %; -1 sem janela.
+//  Os N dias legais até hoje, com hoje incluído até agora. A mínima e a
+//  máxima contam também com os extremos das janelas abertas do motor, para
+//  uma leitura nova aparecer logo; a média e o tempo conhecido, só com o que
+//  fechou. O tempo conhecido conta-se contra a janela inteira, em décimas de
+//  %; -1 sem janela.
 
 struct IndicadoresDaTensao {
   ExtremoEletrico minima;
@@ -234,7 +247,13 @@ struct IndicadoresEletricos {
 };
 
 void eletricoIndicadores(const ResumoDoDia* dias, const LigacoesDoMotorEletrico& ligacoes,
-                         uint16_t numeroDeDias, int64_t agoraUtc, IndicadoresEletricos& destino);
+                         uint16_t numeroDeDias, int64_t agoraUtc, const MotorEletrico* abertas,
+                         IndicadoresEletricos& destino);
+
+//  O início da janela de minuto e da de 5 min mais recentes, ainda abertas;
+//  0 sem nenhuma.
+int64_t eletricoMinutoAberto(const MotorEletrico& m);
+int64_t eletricoExtremosAbertos(const MotorEletrico& m);
 
 // ---------------------------------------------------------------------------
 //  A janela das horas da potência mínima

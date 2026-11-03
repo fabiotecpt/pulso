@@ -61,6 +61,8 @@ esp32:esp32:esp32s3:UploadSpeed=921600,USBMode=hwcdc,CDCOnBoot=cdc,MSCOnBoot=def
 
 3.6. **As perguntas ficam no ponto onde nascem.** Não se acrescenta, no fim de uma resposta, uma lista de pendências ou perguntas se todas já foram especificadas em pontos anteriores.
 
+3.7. **Um dado diz-se pelo nome e pelo número**: `potenciaAtivaMinimaDoDia` (15071), e não "a potência mínima". Assim não há dúvida sobre de que dado se fala.
+
 ## 4. Como se migra uma tarefa
 
 4.1. Ler o `.ino` antigo da tarefa, o estado dela no `tipos.h` antigo, e quem lê esse estado.

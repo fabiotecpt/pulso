@@ -356,7 +356,7 @@ void eletricoSomarMinuto(ResumoDoDia* dias, const LigacoesDoMotorEletrico& ligac
 }
 
 void eletricoSomarExtremos(ResumoDoDia* dias, const LigacoesDoMotorEletrico& ligacoes,
-                           const ExtremosEletricos& extremos) {
+                           const ExtremosEletricos& extremos, bool contaNoTempo) {
   ResumoDoDia* r =
       eletricoCasaParaEscrever(dias, motorDataLegal(eletricoLigacoesDasDatas(ligacoes), extremos.utc));
   if (r == nullptr) return;
@@ -364,21 +364,57 @@ void eletricoSomarExtremos(ResumoDoDia* dias, const LigacoesDoMotorEletrico& lig
     if (!extremos.tensaoMinima[f].existe && !extremos.tensaoMaxima[f].existe) continue;
     eletricoMinimo(r->tensao[f].minima, extremos.tensaoMinima[f]);
     eletricoMaximo(r->tensao[f].maxima, extremos.tensaoMaxima[f]);
-    r->tensao[f].intervalos++;
+    if (contaNoTempo) r->tensao[f].intervalos++;
   }
   for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
     if (!extremos.aparenteMaxima[s].existe) continue;
     eletricoMaximo(r->aparente[s].maxima, extremos.aparenteMaxima[s]);
-    r->aparente[s].intervalos++;
+    if (contaNoTempo) r->aparente[s].intervalos++;
   }
 }
+
+void eletricoExtremosDoMinuto(const MinutoEletrico& minuto, ExtremosEletricos& destino) {
+  destino     = ExtremosEletricos();
+  destino.utc = minuto.utc;
+  for (uint8_t f = 0; f < ELETRICO_FASES; f++) {
+    if (!minuto.temTensao[f]) continue;
+    ExtremoEletrico e = {};
+    e.existe          = true;
+    e.valor           = minuto.tensao[f];
+    e.utc             = minuto.utc;
+    destino.tensaoMinima[f] = e;
+    destino.tensaoMaxima[f] = e;
+  }
+  for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
+    if (!minuto.temAparente[s]) continue;
+    ExtremoEletrico e = {};
+    e.existe          = true;
+    e.valor           = minuto.aparente[s];
+    e.utc             = minuto.utc;
+    destino.aparenteMaxima[s] = e;
+  }
+}
+
+//  A janela aberta mais recente de um par; 0 sem nenhuma.
+template <typename Janela>
+static int64_t eletricoMaisRecente(const Janela (&janelas)[ELETRICO_JANELAS_ABERTAS]) {
+  int64_t inicio = 0;
+  for (uint8_t i = 0; i < ELETRICO_JANELAS_ABERTAS; i++) {
+    if (janelas[i].inicio > inicio) inicio = janelas[i].inicio;
+  }
+  return inicio;
+}
+
+int64_t eletricoMinutoAberto(const MotorEletrico& m) { return eletricoMaisRecente(m.minutos); }
+int64_t eletricoExtremosAbertos(const MotorEletrico& m) { return eletricoMaisRecente(m.extremos); }
 
 // ---------------------------------------------------------------------------
 //  Os indicadores
 // ---------------------------------------------------------------------------
 
 void eletricoIndicadores(const ResumoDoDia* dias, const LigacoesDoMotorEletrico& ligacoes,
-                         uint16_t numeroDeDias, int64_t agoraUtc, IndicadoresEletricos& destino) {
+                         uint16_t numeroDeDias, int64_t agoraUtc, const MotorEletrico* abertas,
+                         IndicadoresEletricos& destino) {
   destino = IndicadoresEletricos();
   for (uint8_t f = 0; f < ELETRICO_FASES; f++) {
     destino.tensao[f].conhecidoDosExtremos = -1;
@@ -421,6 +457,19 @@ void eletricoIndicadores(const ResumoDoDia* dias, const LigacoesDoMotorEletrico&
       medias[s]               += a.somaDasMedias;
       minutosDaAparente[s]    += a.minutos;
       intervalosDaAparente[s] += a.intervalos;
+    }
+  }
+
+  //  As janelas de 5 min ainda abertas, dentro da janela dos dias.
+  if (abertas != nullptr) {
+    for (uint8_t i = 0; i < ELETRICO_JANELAS_ABERTAS; i++) {
+      const JanelaDosExtremos& j = abertas->extremos[i];
+      if (j.inicio == 0 || j.inicio < inicio) continue;
+      for (uint8_t f = 0; f < ELETRICO_FASES; f++) {
+        eletricoMinimo(destino.tensao[f].minima, j.tensaoMinima[f]);
+        eletricoMaximo(destino.tensao[f].maxima, j.tensaoMaxima[f]);
+      }
+      for (uint8_t s = 0; s < ELETRICO_SERIES; s++) eletricoMaximo(destino.aparente[s].maxima, j.aparenteMaxima[s]);
     }
   }
 

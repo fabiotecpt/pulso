@@ -225,19 +225,23 @@ constexpr uint16_t numeroDoIndicadorDaEnergia(uint8_t ambito, uint8_t serie, uin
 //
 //    número = início do âmbito + série × 40 + indicador
 //
-//    âmbito     200 números cada, a partir de BLOCO + 200: os últimos 30 dias
-//               e os últimos 365, contados ao dia legal com hoje incluído
+//    âmbito     200 números cada, a partir de BLOCO + 200: hoje, desde a
+//               meia-noite legal, e os últimos 30 dias, contados ao dia legal
+//               com hoje incluído. O terceiro (15600 a 15799) fica reservado
+//               para os últimos 365 dias, se um dia voltarem ao produto: hoje
+//               são da página, porque ler um ano de ficheiros no arranque
+//               demora
 //    série      as da energia: o total e as três fases. A tensão não tem
 //               total; no monofásico, a tensão é a L1 e a aparente o total,
 //               como no codec_mundo
 //    indicador  INDICADOR_ELETRICO_*, com folga entre a tensão, a aparente e
 //               os tempos conhecidos
 enum AmbitoEletrico : uint8_t {
-  AMBITO_ULTIMOS_30_DIAS  = 0,
-  AMBITO_ULTIMOS_365_DIAS = 1
+  AMBITO_ELETRICO_HOJE   = 0,
+  AMBITO_ULTIMOS_30_DIAS = 1
 };
 static const uint8_t  NUMERO_DE_AMBITOS_ELETRICOS = 2;
-static const uint16_t DIAS_DOS_AMBITOS_ELETRICOS[NUMERO_DE_AMBITOS_ELETRICOS] = {30, 365};
+static const uint16_t DIAS_DOS_AMBITOS_ELETRICOS[NUMERO_DE_AMBITOS_ELETRICOS] = {1, 30};
 
 enum IndicadorEletrico : uint8_t {
   INDICADOR_TENSAO_MINIMA                  = 0,    // das leituras, em décimas de V
@@ -576,14 +580,12 @@ enum : uint16_t {
   // --- a agregacao_eletrica -------------------------------------------------
   //  O ICP simulado pela curva do DEF-C44-506 (anexo B1). Valor = série ×
   //  1000000 + o resto, com a série da energia (0 o total, 1 a 3 as fases).
-  //  O excesso é EVENTO: tem de chegar à flash antes de o ICP abrir, porque o
-  //  disparo corta a corrente ao Mostrador. O fim do excesso é NOTA. O corte
-  //  provável regista-se no arranque seguinte, quando faltou a energia com um
-  //  excesso aberto, e diz quanto tempo durou o excesso até ao último registo
-  //  elétrico gravado.
+  //  O excesso e o fim dele são EVENTO: têm de chegar à flash antes de o ICP
+  //  abrir, porque o disparo corta a corrente ao Mostrador. Um excesso sem
+  //  fim no log é um corte possível; julgá-lo é da página, com as médias dos
+  //  ficheiros. O +3 está livre.
   LOG_EXCESSO_NO_ICP                  = LOGS_DA_AGREGACAO_ELETRICA + 1,  // valor = série × 1000000 + VA
   LOG_EXCESSO_NO_ICP_TERMINOU         = LOGS_DA_AGREGACAO_ELETRICA + 2,  // valor = série × 1000000 + segundos
-  LOG_CORTE_PROVAVEL_POR_EXCESSO      = LOGS_DA_AGREGACAO_ELETRICA + 3,  // valor = série × 1000000 + segundos
   LOG_RECONSTRUCAO_ELETRICA_CONCLUIDA = LOGS_DA_AGREGACAO_ELETRICA + 4,  // valor = registos lidos
   LOG_RECONSTRUCAO_ELETRICA_FALHOU    = LOGS_DA_AGREGACAO_ELETRICA + 5,  // valor = família
 
@@ -708,7 +710,6 @@ static constexpr NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
 
     {LOG_EXCESSO_NO_ICP,            "Excesso de potência no ICP"},
     {LOG_EXCESSO_NO_ICP_TERMINOU,   "Excesso de potência no ICP terminou"},
-    {LOG_CORTE_PROVAVEL_POR_EXCESSO, "Corte provável por excesso de potência"},
     {LOG_RECONSTRUCAO_ELETRICA_CONCLUIDA, "Reconstrução elétrica concluída"},
     {LOG_RECONSTRUCAO_ELETRICA_FALHOU, "Reconstrução elétrica falhou"},
 

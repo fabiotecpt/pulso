@@ -5,12 +5,11 @@
 //  potência ativa, e apura:
 //    - as médias de cada minuto e os extremos de cada 5 min, que entrega ao
 //      armazenamento (as famílias elétrico e extremos, mono ou tri);
-//    - os resumos dos dias, de onde saem os indicadores dos últimos 30 e 365
-//      dias;
+//    - os resumos dos dias, de onde saem os indicadores de hoje e dos últimos
+//      30 dias;
 //    - a potência ativa mínima do dia, entre duas horas dos parâmetros;
 //    - o ICP simulado pela curva de disparo do contador, que diz quando há
-//      excesso, quando o ICP abriria, e, no arranque, se o último corte foi
-//      provavelmente ele.
+//      excesso e quando o ICP abriria.
 //
 //  O MÉTODO é o do motor_eletrico.h, puro. Esta tarefa dá-lhe as leituras e
 //  a hora legal, e recebe os minutos e os extremos fechados.

@@ -16,8 +16,9 @@
 //      108   tensaoL1                    : 227.6 V                    há +0000:00:00:08.710
 //      4017  proximaTentativaEmMs        : daqui a +0000:00:00:40.000
 //    o número e o nome — os dois servem para o alterar —, o valor como se lê,
-//    e, nos dados com nascimento, a idade dele à frente. Um valor que é tempo
-//    sai pela forma da linha (.tempo). Com tempo=idade|instante|iso, os
+//    e, nos dados com nascimento, o nascimento à frente, pela forma da linha
+//    (.nascimentoComo: a idade, ou a hora legal). Um valor que é tempo sai
+//    pela forma da linha (.tempo). Com tempo=idade|instante|iso, os
 //    nascimentos — e só eles — saem todos nessa forma. O "*" a seguir ao
 //    número marca os dados que se guardam em ficheiro. Sem valor, sai "—":
 //    não se confunde com zero.
@@ -61,13 +62,14 @@ static void consolaEscreverAlinhado(const char* texto, size_t largura) {
   for (size_t n = carateresDoTexto(texto); n < largura; n++) Serial.write(' ');
 }
 
-//  Como se escrevem os nascimentos: pela idade, que é o de omissão, pelo
-//  instante cru (na forma da coluna dos logs, para os cruzar), ou pela hora
-//  ISO.
+//  Como se escrevem os nascimentos: pela forma de cada linha (.nascimentoComo),
+//  que é o de omissão, ou todos pela idade, pelo instante cru (na forma da
+//  coluna dos logs, para os cruzar), ou pela hora ISO.
 enum FormaDoNascimento : uint8_t {
   NASCIMENTO_PELA_IDADE    = 0,
   NASCIMENTO_PELO_INSTANTE = 1,
-  NASCIMENTO_PELA_HORA_ISO = 2
+  NASCIMENTO_PELA_HORA_ISO = 2,
+  NASCIMENTO_PELA_LINHA    = 3
 };
 
 static void consolaMostrarDado(const LinhaDado& linha, const uint8_t* estado,
@@ -94,6 +96,9 @@ static void consolaMostrarDado(const LinhaDado& linha, const uint8_t* estado,
   //  O nascimento à frente do valor.
   const int64_t nascimento = registoNascimento(linha, estado);
   char          tempo[TAMANHO_DO_TEXTO_DE_UM_VALOR];
+  if (forma == NASCIMENTO_PELA_LINHA) {
+    forma = (linha.p.nascimentoComo == TEMPO_ISO) ? NASCIMENTO_PELA_HORA_ISO : NASCIMENTO_PELA_IDADE;
+  }
   switch (forma) {
     case NASCIMENTO_PELO_INSTANTE: formatarTempo(TEMPO_DURACAO, nascimento, tempo, sizeof(tempo)); break;
     case NASCIMENTO_PELA_HORA_ISO: formatarTempo(TEMPO_ISO, nascimento, tempo, sizeof(tempo));     break;
@@ -273,7 +278,7 @@ static void consolaComandoEstados(char** argumentos, uint8_t quantos) {
     pedida = argumentos[0];
   }
 
-  FormaDoNascimento forma = NASCIMENTO_PELA_IDADE;
+  FormaDoNascimento forma = NASCIMENTO_PELA_LINHA;
   const char*       tempo = consolaParametro(argumentos, quantos, "tempo");
   if (tempo != nullptr) {
     if      (strcmp(tempo, "idade")    == 0) forma = NASCIMENTO_PELA_IDADE;
@@ -476,9 +481,10 @@ static const ComandoDaConsola CONSOLA_COMANDOS[] = {
      "estados rede            só uma (ou estados tarefa=rede)\n"
      "  ocultar=1             sem o que o contador em vigor não tem\n"
      "  grupo=hoje            só os grupos cujo nome começa assim\n"
-     "  tempo=idade           os nascimentos pela idade (por omissão),\n"
+     "  tempo=idade           todos os nascimentos pela idade,\n"
      "        instante        pelo instante cru, como nos logs,\n"
-     "        iso             ou pela hora legal"},
+     "        iso             ou pela hora legal; por omissão,\n"
+     "                        cada um pela forma da sua linha"},
     {"configurar", consolaComandoConfigurar, true,
      "altera dados\n"
      "configurar rede nomeDaRede=valor ...   pela tarefa e pelo nome\n"

@@ -778,6 +778,12 @@ struct Propriedades {
   //  quando nenhum outro dado da tarefa o diz (as grandezas do contador, que
   //  a Base leu cada uma no seu instante).
   bool              nascimento     = false;
+
+  //  Como o nascimento se mostra, numa linha com .nascimento: pela idade (o
+  //  de omissão), que diz se o valor está vivo, ou TEMPO_ISO, na hora legal,
+  //  que diz quando aconteceu (um extremo, uma mínima). Quem pede pode
+  //  mandar mostrar todos os nascimentos numa forma só.
+  FormaDoTempo      nascimentoComo = TEMPO_IDADE;
 };
 
 // ============================================================================
@@ -839,6 +845,8 @@ inline const char* rotuloDaLinha(const LinhaDado& linha) {
 //    13  um dado guardado em ficheiro sem valor inicial: é o valor de fábrica
 //    14  (deixou de existir)
 //    15  HEXADECIMAL_SEPARADO num dado de um só elemento: não há o que separar
+//    16  .nascimentoComo numa linha sem .nascimento, ou noutra forma que não
+//        TEMPO_IDADE ou TEMPO_ISO
 static constexpr int32_t TABELA_COERENTE = -1;
 
 constexpr bool instanteSimples(const LinhaDado& l) {
@@ -898,6 +906,9 @@ constexpr int32_t primeiraLinhaDoente(const LinhaDado* tabela, uint16_t numero,
     }
     if (l.p.ficheiro != FICHEIRO_NENHUM && !l.inicialComValor) return e + 13;
     if (l.p.hexadecimal == HEXADECIMAL_SEPARADO && l.elementos == 1) return e + 15;
+    if (l.p.nascimentoComo != TEMPO_IDADE && (!l.p.nascimento || l.p.nascimentoComo != TEMPO_ISO)) {
+      return e + 16;
+    }
   }
   return TABELA_COERENTE;
 }

@@ -8,11 +8,13 @@
 //  forma diferente.
 //
 //  UM BLOCO (vocabulario.h)
-//    15000 a 15199   os dados da tarefa: parâmetros, situação, o último
-//                    minuto e os últimos extremos, a reconstrução, a potência
-//                    ativa mínima do dia, o ICP e os quatro comuns
-//    15200 a 15599   os indicadores dos últimos 30 e 365 dias, pela fórmula
-//                    numeroDoIndicadorEletrico: âmbito × série × indicador
+//    15000 a 15199   os dados da tarefa: parâmetros, situação (com os
+//                    intervalos abertos), o último minuto e os últimos
+//                    extremos, a reconstrução, a potência ativa mínima do
+//                    dia, o ICP e os quatro comuns
+//    15200 a 15599   os indicadores de hoje e dos últimos 30 dias, pela
+//                    fórmula numeroDoIndicadorEletrico: âmbito × série ×
+//                    indicador. De 15600 a 15799, reservado para os 365 dias
 //
 //  OS CANAIS SÃO OS DO CODEC_MUNDO: no monofásico, a tensão é a L1 e a
 //  aparente e a potência ativa são o total; as outras ficam com a marca
@@ -27,7 +29,7 @@
 //    à espera do mundo   a sondagem_mundo ainda não apurou o contador
 //    à espera da flash   a montagem ainda não está decidida
 //    à espera da hora    a relogio ainda não tem hora
-//    a reconstruir       a ler os ficheiros dos últimos 365 dias
+//    a reconstruir       a ler os ficheiros dos últimos 30 dias
 //    em regime           a agregar
 //    parada              o mundo foi retirado em regime: vem aí um reinício
 OPCOES_LISTA(SituacaoDaAgregacaoEletrica,
@@ -112,8 +114,8 @@ DADO(bool, controloDaExportacaoNoIcp, BLOCO_DA_AGREGACAO_ELETRICA + 8, 1, false,
      .rotulo = "Controlo da exportação no ICP", .leitura = CANAIS_DE_CONFIGURACAO,
      .escrita = CANAIS_DE_CONFIGURACAO, .ficheiro = FICHEIRO_CONFIGURACAO,
      .grupo = "parametros_icp",
-     .ajuda = "Desligado (de fábrica), o ICP olha só para a aparente importada; ligado, também "
-              "para a exportada.")
+     .ajuda = "Desligado (de fábrica), o ICP não conta a potência que a instalação injeta; "
+              "ligado, conta-a como a consumida.")
 
 // ============================================================================
 //  A situação
@@ -123,15 +125,48 @@ DADO(SituacaoDaAgregacaoEletrica, situacao, BLOCO_DA_AGREGACAO_ELETRICA + 10, 1,
      ELETRICA_A_ESPERA_DO_MUNDO,
      .rotulo = "Situação", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "situacao")
 
+//  Os intervalos que estão a ser calculados, do primeiro ao último segundo
+//  deles (o fim acaba em :59). Quando há dois abertos — o anterior ainda à
+//  espera de leituras atrasadas —, é o mais recente.
+DADO(int64_t, minutoAbertoInicioEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 11, 1, SEM_VALOR,
+     .rotulo = "Minuto aberto: início", .leitura = CANAIS_DE_CONSULTA, .grupo = "situacao",
+     .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(int64_t, minutoAbertoFimEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 12, 1, SEM_VALOR,
+     .rotulo = "Minuto aberto: fim", .leitura = CANAIS_DE_CONSULTA, .grupo = "situacao",
+     .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(int64_t, extremosAbertosInicioEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 13, 1, SEM_VALOR,
+     .rotulo = "Extremos abertos: início", .leitura = CANAIS_DE_CONSULTA, .grupo = "situacao",
+     .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(int64_t, extremosAbertosFimEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 14, 1, SEM_VALOR,
+     .rotulo = "Extremos abertos: fim", .leitura = CANAIS_DE_CONSULTA, .grupo = "situacao",
+     .tempo = TEMPO_ISO_DE_UTC)
+
+//  Onde começa cada âmbito dos indicadores: a meia-noite legal de hoje e a
+//  de há 29 dias. O fim é sempre agora.
+DADO(int64_t, hojeInicioEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 15, 1, SEM_VALOR,
+     .rotulo = "Hoje: início", .leitura = CANAIS_DE_CONSULTA, .grupo = "situacao",
+     .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(int64_t, ultimos30DiasInicioEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 16, 1, SEM_VALOR,
+     .rotulo = "Últimos 30 dias: início", .leitura = CANAIS_DE_CONSULTA, .grupo = "situacao",
+     .tempo = TEMPO_ISO_DE_UTC)
+
 // ============================================================================
 //  O último minuto fechado
 // ============================================================================
 //  As médias, tal como foram para o ficheiro: a tensão quadrática, a
 //  aparente aritmética. No trifásico, a aparente total é a soma das fases.
 
-DADO(int64_t, ultimoMinutoFechadoEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 20, 1, SEM_VALOR,
-     .rotulo = "Último minuto fechado", .leitura = CANAIS_DE_CONSULTA, .grupo = "ultimo_minuto",
-     .tempo = TEMPO_ISO_DE_UTC)
+DADO(int64_t, ultimoMinutoFechadoInicioEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 20, 1, SEM_VALOR,
+     .rotulo = "Último minuto fechado: início", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "ultimo_minuto", .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(int64_t, ultimoMinutoFechadoFimEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 28, 1, SEM_VALOR,
+     .rotulo = "Último minuto fechado: fim", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "ultimo_minuto", .tempo = TEMPO_ISO_DE_UTC)
 
 DADO(uint16_t, ultimoMinutoTensaoL1, BLOCO_DA_AGREGACAO_ELETRICA + 21, 1, SEM_VALOR,
      .rotulo = "Tensão (L1)", .unidade = "V", .decimais = 1, .leitura = CANAIS_DE_CONSULTA,
@@ -167,8 +202,12 @@ DADO(uint32_t, ultimoMinutoAparenteL3, BLOCO_DA_AGREGACAO_ELETRICA + 27, 1, SEM_
 //  Das leituras dos últimos 5 min fechados. No trifásico, a aparente máxima
 //  total é a das leituras da aparente agregada, e não a soma das das fases.
 
-DADO(int64_t, ultimosExtremosFechadosEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 30, 1, SEM_VALOR,
-     .rotulo = "Últimos extremos fechados", .leitura = CANAIS_DE_CONSULTA,
+DADO(int64_t, ultimosExtremosFechadosInicioEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 30, 1, SEM_VALOR,
+     .rotulo = "Últimos extremos fechados: início", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "ultimos_extremos", .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(int64_t, ultimosExtremosFechadosFimEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 41, 1, SEM_VALOR,
+     .rotulo = "Últimos extremos fechados: fim", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "ultimos_extremos", .tempo = TEMPO_ISO_DE_UTC)
 
 DADO(uint16_t, ultimosExtremosTensaoMinimaL1, BLOCO_DA_AGREGACAO_ELETRICA + 31, 1, SEM_VALOR,
@@ -228,10 +267,12 @@ DADO(uint32_t, registosRecusados, BLOCO_DA_AGREGACAO_ELETRICA + 52, 1, 0,
 // ============================================================================
 //  A reconstrução
 // ============================================================================
-//  Lê os últimos 365 dias legais dos ficheiros elétricos e de extremos, para
-//  os resumos dos dias, e o último dia, para a potência mínima. O último
-//  registo elétrico com valor diz até quando o Mostrador esteve vivo antes
-//  deste arranque: é com ele que se julga se o corte foi o ICP.
+//  Lê os últimos 30 dias legais dos ficheiros de extremos e de médias, para
+//  os resumos dos dias, e os dois últimos dias, para a potência mínima. Um
+//  intervalo de 5 min sem extremos (o que estava em curso num corte) recebe
+//  os das médias dos minutos dele, sem contar no tempo conhecido. O último
+//  minuto gravado diz até quando o Mostrador esteve vivo antes deste
+//  arranque.
 
 DADO(ResultadoDaReconstrucaoEletrica, resultadoDaReconstrucao, BLOCO_DA_AGREGACAO_ELETRICA + 60, 1,
      SEM_VALOR, .rotulo = "Reconstrução", .leitura = CANAIS_DE_CONSULTA, .grupo = "reconstrucao")
@@ -255,13 +296,6 @@ DADO(int64_t, ultimoRegistoAntesDoArranqueEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 6
      .rotulo = "Último minuto gravado antes do arranque", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "reconstrucao", .tempo = TEMPO_ISO_DE_UTC)
 
-//  Verdadeiro quando faltou a energia antes deste arranque com um excesso no
-//  ICP aberto, e o último minuto gravado cabe no tempo de disparo dele.
-//  Falso sem falta de energia, ou sem excesso. Sem valor até à reconstrução.
-DADO(bool, corteAnteriorPorExcessoNoIcp, BLOCO_DA_AGREGACAO_ELETRICA + 66, 1, SEM_VALOR,
-     .rotulo = "Último corte provavelmente pelo ICP", .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "reconstrucao")
-
 // ============================================================================
 //  A potência ativa mínima do dia
 // ============================================================================
@@ -278,7 +312,8 @@ DADO(bool, aMedirPotenciaAtivaMinimaDoDia, BLOCO_DA_AGREGACAO_ELETRICA + 70, 1, 
 
 DADO(int32_t, potenciaAtivaMinimaDoDia, BLOCO_DA_AGREGACAO_ELETRICA + 71, 1, SEM_VALOR,
      .rotulo = "Potência ativa mínima do dia", .unidade = "W", .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "potencia_minima", .nascimento = true)
+     .grupo = "potencia_minima", .nascimento = true,
+     .nascimentoComo = TEMPO_ISO)
 
 DADO(OrigemDoValor, potenciaAtivaMinimaDoDiaOrigem, BLOCO_DA_AGREGACAO_ELETRICA + 72, 1, SEM_VALOR,
      .rotulo = "Origem da potência ativa mínima", .leitura = CANAIS_DE_CONSULTA | ECRA,
@@ -286,7 +321,8 @@ DADO(OrigemDoValor, potenciaAtivaMinimaDoDiaOrigem, BLOCO_DA_AGREGACAO_ELETRICA 
 
 DADO(int32_t, potenciaAtivaMinimaDoDiaL1, BLOCO_DA_AGREGACAO_ELETRICA + 73, 1, SEM_VALOR,
      .rotulo = "Potência ativa mínima do dia (L1)", .unidade = "W",
-     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "potencia_minima", .nascimento = true)
+     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "potencia_minima", .nascimento = true,
+     .nascimentoComo = TEMPO_ISO)
 
 DADO(OrigemDoValor, potenciaAtivaMinimaDoDiaL1Origem, BLOCO_DA_AGREGACAO_ELETRICA + 74, 1, SEM_VALOR,
      .rotulo = "Origem da potência ativa mínima (L1)", .leitura = CANAIS_DE_CONSULTA | ECRA,
@@ -294,7 +330,8 @@ DADO(OrigemDoValor, potenciaAtivaMinimaDoDiaL1Origem, BLOCO_DA_AGREGACAO_ELETRIC
 
 DADO(int32_t, potenciaAtivaMinimaDoDiaL2, BLOCO_DA_AGREGACAO_ELETRICA + 75, 1, SEM_VALOR,
      .rotulo = "Potência ativa mínima do dia (L2)", .unidade = "W",
-     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "potencia_minima", .nascimento = true)
+     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "potencia_minima", .nascimento = true,
+     .nascimentoComo = TEMPO_ISO)
 
 DADO(OrigemDoValor, potenciaAtivaMinimaDoDiaL2Origem, BLOCO_DA_AGREGACAO_ELETRICA + 76, 1, SEM_VALOR,
      .rotulo = "Origem da potência ativa mínima (L2)", .leitura = CANAIS_DE_CONSULTA | ECRA,
@@ -302,7 +339,8 @@ DADO(OrigemDoValor, potenciaAtivaMinimaDoDiaL2Origem, BLOCO_DA_AGREGACAO_ELETRIC
 
 DADO(int32_t, potenciaAtivaMinimaDoDiaL3, BLOCO_DA_AGREGACAO_ELETRICA + 77, 1, SEM_VALOR,
      .rotulo = "Potência ativa mínima do dia (L3)", .unidade = "W",
-     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "potencia_minima", .nascimento = true)
+     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "potencia_minima", .nascimento = true,
+     .nascimentoComo = TEMPO_ISO)
 
 DADO(OrigemDoValor, potenciaAtivaMinimaDoDiaL3Origem, BLOCO_DA_AGREGACAO_ELETRICA + 78, 1, SEM_VALOR,
      .rotulo = "Origem da potência ativa mínima (L3)", .leitura = CANAIS_DE_CONSULTA | ECRA,
@@ -315,8 +353,9 @@ DADO(OrigemDoValor, potenciaAtivaMinimaDoDiaL3Origem, BLOCO_DA_AGREGACAO_ELETRIC
 //  contra a potência contratada e, no trifásico, cada fase contra o limite
 //  por fase. O excesso é estar acima do limiar (k vezes o limite); o disparo
 //  previsto é quando o ICP abriria se a aparente ficasse como está. A
-//  aparente é a importada, com o controlo da exportação desligado; sem as
-//  parcelas lidas (a versão 0 do HAN), é a do V × I, sem sentido.
+//  aparente é a derivada do codec_mundo, que existe em qualquer versão do
+//  HAN; com o controlo da exportação desligado, uma série com a ativa
+//  negativa (a injetar) conta como zero.
 
 DADO(uint32_t, limiarDoIcp, BLOCO_DA_AGREGACAO_ELETRICA + 90, 1, SEM_VALOR,
      .rotulo = "Limiar do ICP", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA, .grupo = "icp")
@@ -354,24 +393,29 @@ DADO(int64_t, disparoDoIcpPrevistoL3EmMs, BLOCO_DA_AGREGACAO_ELETRICA + 99, 1, S
      .tempo = TEMPO_IDADE)
 
 // ============================================================================
-//  Os indicadores dos últimos 30 e 365 dias
+//  Os indicadores de hoje e dos últimos 30 dias
 // ============================================================================
-//  Os N dias legais até hoje, com hoje incluído até agora, tirados dos
-//  resumos dos dias: o que se mediu neste arranque e o que a reconstrução leu
-//  dos ficheiros. Por série:
+//  Hoje, desde a meia-noite legal, e os últimos 30 dias legais, com hoje
+//  incluído até agora, tirados dos resumos dos dias: o que se mediu neste
+//  arranque e o que a reconstrução leu dos ficheiros. A mínima e a máxima
+//  contam também com os 5 min ainda abertos, para uma leitura nova aparecer
+//  logo. Por série:
 //    tensão     a mínima e a máxima das leituras, com o instante e a origem,
 //               e a média quadrática das médias de 1 min
 //    aparente   a máxima das leituras, com o instante e a origem, e a média
 //               aritmética das médias de 1 min
 //  e o tempo conhecido de cada um, em % da janela. Um extremo de um ficheiro
-//  tem como instante o início do intervalo de 5 min dele.
+//  tem como instante o início do intervalo de 5 min dele, ou o do minuto, se
+//  veio das médias. O nascimento da mínima e da máxima mostra-se na hora
+//  legal: diz quando aconteceram.
 
 #ifndef AEL_AMBITO
 #define AEL_TENSAO(A_NOME, A_I, A_R, F_NOME, F_I, F_R, G)                                        \
   DADO(uint16_t, A_NOME##TensaoMinima##F_NOME,                                                   \
        numeroDoIndicadorEletrico(A_I, F_I, INDICADOR_TENSAO_MINIMA), 1, SEM_VALOR,               \
        .rotulo = A_R ": tensão mínima" F_R, .unidade = "V", .decimais = 1,                       \
-       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .nascimento = true)                     \
+       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .nascimento = true,                     \
+       .nascimentoComo = TEMPO_ISO)                                                          \
   DADO(OrigemDoValor, A_NOME##TensaoMinima##F_NOME##Origem,                                      \
        numeroDoIndicadorEletrico(A_I, F_I, INDICADOR_TENSAO_MINIMA_ORIGEM), 1, SEM_VALOR,        \
        .rotulo = A_R ": origem da tensão mínima" F_R, .leitura = CANAIS_DE_CONSULTA | ECRA,      \
@@ -379,7 +423,8 @@ DADO(int64_t, disparoDoIcpPrevistoL3EmMs, BLOCO_DA_AGREGACAO_ELETRICA + 99, 1, S
   DADO(uint16_t, A_NOME##TensaoMaxima##F_NOME,                                                   \
        numeroDoIndicadorEletrico(A_I, F_I, INDICADOR_TENSAO_MAXIMA), 1, SEM_VALOR,               \
        .rotulo = A_R ": tensão máxima" F_R, .unidade = "V", .decimais = 1,                       \
-       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .nascimento = true)                     \
+       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .nascimento = true,                     \
+       .nascimentoComo = TEMPO_ISO)                                                          \
   DADO(OrigemDoValor, A_NOME##TensaoMaxima##F_NOME##Origem,                                      \
        numeroDoIndicadorEletrico(A_I, F_I, INDICADOR_TENSAO_MAXIMA_ORIGEM), 1, SEM_VALOR,        \
        .rotulo = A_R ": origem da tensão máxima" F_R, .leitura = CANAIS_DE_CONSULTA | ECRA,      \
@@ -405,7 +450,8 @@ DADO(int64_t, disparoDoIcpPrevistoL3EmMs, BLOCO_DA_AGREGACAO_ELETRICA + 99, 1, S
   DADO(uint32_t, A_NOME##AparenteMaxima##S_NOME,                                                 \
        numeroDoIndicadorEletrico(A_I, S_I, INDICADOR_APARENTE_MAXIMA), 1, SEM_VALOR,             \
        .rotulo = A_R ": potência aparente máxima" S_R, .unidade = "VA",                          \
-       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .nascimento = true)                     \
+       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .nascimento = true,                     \
+       .nascimentoComo = TEMPO_ISO)                                                          \
   DADO(OrigemDoValor, A_NOME##AparenteMaxima##S_NOME##Origem,                                    \
        numeroDoIndicadorEletrico(A_I, S_I, INDICADOR_APARENTE_MAXIMA_ORIGEM), 1, SEM_VALOR,      \
        .rotulo = A_R ": origem da potência aparente máxima" S_R,                                 \
@@ -433,8 +479,8 @@ DADO(int64_t, disparoDoIcpPrevistoL3EmMs, BLOCO_DA_AGREGACAO_ELETRICA + 99, 1, S
   AEL_APARENTE(A_NOME, A_I, A_R, L3, SERIE_L3, " (L3)", G "_l3")
 #endif
 
-AEL_AMBITO(ultimos30Dias,  AMBITO_ULTIMOS_30_DIAS,  "Últimos 30 dias",  "ultimos30dias")
-AEL_AMBITO(ultimos365Dias, AMBITO_ULTIMOS_365_DIAS, "Últimos 365 dias", "ultimos365dias")
+AEL_AMBITO(hoje,          AMBITO_ELETRICO_HOJE,   "Hoje",            "hoje")
+AEL_AMBITO(ultimos30Dias, AMBITO_ULTIMOS_30_DIAS, "Últimos 30 dias", "ultimos30dias")
 
 // ============================================================================
 //  A tarefa

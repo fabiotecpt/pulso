@@ -249,7 +249,7 @@ static void ensaiarResumos() {
   eletricoSomarExtremos(dias, LIGACOES, hoje);
 
   IndicadoresEletricos r = {};
-  eletricoIndicadores(dias, LIGACOES, 2, DIA + 43200, r);
+  eletricoIndicadores(dias, LIGACOES, 2, DIA + 43200, nullptr, r);
   conferir("janela de 2 dias começa ontem", r.inicioUtc, ontem);
   conferir("tensão média quadrática", r.tensao[0].media, 2334);
   conferir("tempo conhecido da média", r.tensao[0].conhecidoDaMedia, 1000);
@@ -263,18 +263,45 @@ static void ensaiarResumos() {
   conferir("aparente máxima", r.aparente[SERIE_TOTAL].maxima.valor, 9000);
   conferir("a L1 não tem nada", r.aparente[SERIE_L1].temMedia, 0);
 
-  eletricoIndicadores(dias, LIGACOES, 30, DIA + 43200, r);
+  eletricoIndicadores(dias, LIGACOES, 30, DIA + 43200, nullptr, r);
   conferir("30 dias: tempo conhecido da média", r.tensao[0].conhecidoDaMedia, 50);
   conferir("30 dias: a mesma média", r.tensao[0].media, 2334);
 
-  //  Hoje só, e um minuto de há um ano, que não pode sujar a casa de hoje.
+  //  Hoje só, e um minuto de há 31 dias, que cai na casa de hoje e não a
+  //  pode sujar.
   MinutoEletrico velho = {};
-  velho.utc            = DIA - 366 * MOTOR_DIA_S;
+  velho.utc            = DIA - 31 * MOTOR_DIA_S;
   velho.temTensao[0]   = true;
   velho.tensao[0]      = 1000;
   eletricoSomarMinuto(dias, LIGACOES, velho);
-  eletricoIndicadores(dias, LIGACOES, 1, DIA + 43200, r);
+  eletricoIndicadores(dias, LIGACOES, 1, DIA + 43200, nullptr, r);
   conferir("só hoje: 240,0 V", r.tensao[0].media, 2400);
+
+  //  Um intervalo perdido num corte: os extremos tirados das médias dele
+  //  entram na mínima, mas não no tempo conhecido.
+  MinutoEletrico perdido = {};
+  perdido.utc            = DIA + 7200;
+  perdido.temTensao[0]   = true;
+  perdido.tensao[0]      = 2100;
+  ExtremosEletricos dasMedias;
+  eletricoExtremosDoMinuto(perdido, dasMedias);
+  eletricoSomarExtremos(dias, LIGACOES, dasMedias, false);
+  eletricoIndicadores(dias, LIGACOES, 1, DIA + 43200, nullptr, r);
+  conferir("a mínima das médias", r.tensao[0].minima.valor, 2100);
+  conferir("reconstruída", r.tensao[0].minima.medido, 0);
+  conferir("no minuto dela", r.tensao[0].minima.utc, DIA + 7200);
+  conferir("sem tempo conhecido a mais (1 de 144)", r.tensao[0].conhecidoDosExtremos, 6);
+
+  //  Uma leitura numa janela de 5 min ainda aberta conta logo na máxima.
+  ParametrosDoMotorEletrico p = {false, 0};
+  eletricoIniciar(motor, p, LIGACOES);
+  eletricoAmostrarTensao(motor, 0, DIA + 43000, 2600, 999);
+  conferir("a janela aberta", eletricoExtremosAbertos(motor), DIA + 42900);
+  conferir("o minuto aberto", eletricoMinutoAberto(motor), DIA + 42960);
+  eletricoIndicadores(dias, LIGACOES, 1, DIA + 43200, &motor, r);
+  conferir("a máxima da janela aberta", r.tensao[0].maxima.valor, 2600);
+  conferir("medida", r.tensao[0].maxima.medido, 1);
+  conferir("a média não a conta", r.tensao[0].media, 2400);
 }
 
 extern "C" int correr() {
