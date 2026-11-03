@@ -59,9 +59,12 @@ static LigacoesDoMotor eletricoLigacoesDasDatas(const LigacoesDoMotorEletrico& l
   return e;
 }
 
-//  Num empate, uma leitura tira o lugar a uma média adaptada.
+//  Num empate, fica o mais recente; no mesmo segundo, a leitura tira o
+//  lugar a uma média adaptada, para ficar o instante exato.
 static bool eletricoEmpateGanho(const ExtremoEletrico& e, const ExtremoEletrico& candidato) {
-  return candidato.valor == e.valor && e.adaptado && !candidato.adaptado;
+  if (candidato.valor != e.valor) return false;
+  if (candidato.utc != e.utc) return candidato.utc > e.utc;
+  return e.adaptado && !candidato.adaptado;
 }
 
 static void eletricoMinimo(ExtremoEletrico& e, const ExtremoEletrico& candidato) {

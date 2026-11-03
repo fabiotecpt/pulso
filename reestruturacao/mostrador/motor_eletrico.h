@@ -71,8 +71,8 @@ static const uint16_t ELETRICO_DIAS_DOS_RESUMOS = 31;
 //  Um extremo, com o momento em que aconteceu. Medido é o de uma leitura
 //  deste arranque, com o instante dela; o de um ficheiro tem o início do
 //  intervalo de 5 min e o instante a zero. Adaptado é o que veio de uma
-//  média de 1 min, e não de leituras: uma origem indireta. Num empate, a
-//  leitura ganha à média, para ficar o instante dela.
+//  média de 1 min, e não de leituras: uma origem indireta. Num empate, fica
+//  o mais recente; no mesmo segundo, a leitura ganha à média.
 struct ExtremoEletrico {
   bool     existe;
   bool     medido;

@@ -361,7 +361,15 @@ static void ensaiarEmpateERetoma() {
   eletricoSomarExtremos(dias, LIGACOES, lido);
   IndicadoresEletricos r = {};
   eletricoIndicadores(dias, LIGACOES, 1, DIA + 3600, nullptr, r);
-  conferir("no empate, a leitura ganha à média", r.tensao[0].minima.adaptado, 0);
+  conferir("no empate do mesmo segundo, a leitura ganha à média", r.tensao[0].minima.adaptado, 0);
+
+  //  O mesmo valor mais tarde: fica o mais recente, seja de onde for.
+  MinutoEletrico depois = m;
+  depois.utc            = DIA + 1800;
+  eletricoExtremosDoMinuto(depois, x);
+  eletricoSomarExtremos(dias, LIGACOES, x, false);
+  eletricoIndicadores(dias, LIGACOES, 1, DIA + 3600, nullptr, r);
+  conferir("no empate, fica o mais recente", r.tensao[0].minima.utc, DIA + 1800);
 
   //  Antes do reinício: uma leitura de 230,0 V no minuto e nos 5 min abertos.
   ParametrosDoMotorEletrico p = {false, 0};
