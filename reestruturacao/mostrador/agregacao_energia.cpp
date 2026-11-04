@@ -234,9 +234,21 @@ static uint32_t aeParaRegisto(bool existe, int64_t valor) {
 //  As ligações do motor
 // ---------------------------------------------------------------------------
 
+//  A última hora legal pedida pelo motor, inteira, e o UTC dela. O dia típico
+//  pede a hora legal de um quarto e logo a seguir o período do mesmo UTC: a
+//  classificação aproveita-a e não converte outra vez, e gasta-a: só serve a
+//  classificação que vem logo a seguir. Só a tarefa lhe mexe.
+static bool      aeTemUltimaHoraLegal = false;
+static int64_t   aeUltimaHoraLegalUtc = 0;
+static HoraLegal aeUltimaHoraLegal    = {};
+
 static bool aeHoraLegal(void*, int64_t utc, HoraLegalDoMotor& destino) {
   HoraLegal h = {};
+  aeTemUltimaHoraLegal = false;
   if (!relogioParaHoraLegal(utc, h)) return false;
+  aeTemUltimaHoraLegal = true;
+  aeUltimaHoraLegalUtc = utc;
+  aeUltimaHoraLegal    = h;
   destino.ano     = (int32_t)h.ano;
   destino.mes     = h.mes;
   destino.dia     = h.dia;
@@ -248,7 +260,11 @@ static bool aeHoraLegal(void*, int64_t utc, HoraLegalDoMotor& destino) {
 
 static bool aeClassificar(void*, int64_t utc, int8_t& noCicloDiario, int8_t& noCicloSemanal) {
   ClassificacaoDoPeriodo c = {};
-  if (!erseClassificarPeriodo(utc, c)) return false;
+  const bool classificado = (aeTemUltimaHoraLegal && aeUltimaHoraLegalUtc == utc)
+                                ? erseClassificarPeriodoDaHoraLegal(utc, aeUltimaHoraLegal, c)
+                                : erseClassificarPeriodo(utc, c);
+  aeTemUltimaHoraLegal = false;   // serve uma vez só, à classificação logo a seguir
+  if (!classificado) return false;
   noCicloDiario  = (int8_t)c.periodoNoCicloDiario;
   noCicloSemanal = (int8_t)c.periodoNoCicloSemanal;
   return true;
@@ -412,20 +428,40 @@ static void aeVirarAmbitos(int64_t agoraUtc) {
 
 //  O dia típico de cada série até ao quarto do último poste: os quartos antes
 //  dele estão fechados. Com uma lacuna aberta não se refaz, e fica o das
-//  168 h antes dela. Mede-se a passagem das séries juntas.
+//  168 h antes dela.
+//
+//  MEDE-SE O TEMPO DE PROCESSADOR da passagem das séries juntas, e não o de
+//  parede: o contador de cada tarefa do FreeRTOS não conta o tempo das outras
+//  (nem as pausas do motorCeder). Só se atualiza quando a tarefa sai do
+//  processador, e por isso a passagem fica entre duas pausas: a primeira faz
+//  a conta começar logo depois de a tarefa entrar, a segunda fecha-a. As
+//  interrupções ficam dentro, e são pouco.
+static bool aeRefazerSerie(uint8_t s, int64_t& ate) {
+  const MotorDeEnergia& m = aeMotores[s];
+  if (m.diaTipico == nullptr || m.lacunaAberta || !m.ultimoPoste.existe) return false;
+  ate = m.ultimoPoste.utc / MOTOR_QUARTO_S;
+  return m.diaTipico->ateQuarto != ate;
+}
+
+static uint32_t aeTempoDeProcessador() {
+  TaskStatus_t estado;
+  vTaskGetInfo(nullptr, &estado, pdFALSE, eRunning);
+  return (uint32_t)estado.ulRunTimeCounter;   // µs, pelo esp_timer
+}
+
 static void aeRefazerDiasTipicos() {
-  const uint32_t inicio  = micros();
-  bool           refeito = false;
-  for (uint8_t s = 0; s < aeSeries; s++) {
-    MotorDeEnergia& m = aeMotores[s];
-    if (m.diaTipico == nullptr || m.lacunaAberta || !m.ultimoPoste.existe) continue;
-    const int64_t ate = m.ultimoPoste.utc / MOTOR_QUARTO_S;
-    if (m.diaTipico->ateQuarto == ate) continue;
-    motorRefazerDiaTipico(m, ate);
-    refeito = true;
-  }
-  if (refeito) {
-    aeDuracaoCalculoDoDiaTipico = micros() - inicio;
+  bool    haPorRefazer = false;
+  int64_t ate          = 0;
+  for (uint8_t s = 0; s < aeSeries && !haPorRefazer; s++) haPorRefazer = aeRefazerSerie(s, ate);
+
+  if (haPorRefazer) {
+    vTaskDelay(1);
+    const uint32_t inicio = aeTempoDeProcessador();
+    for (uint8_t s = 0; s < aeSeries; s++) {
+      if (aeRefazerSerie(s, ate)) motorRefazerDiaTipico(aeMotores[s], ate);
+    }
+    vTaskDelay(1);
+    aeDuracaoCalculoDoDiaTipico = aeTempoDeProcessador() - inicio;
     if (aeDuracaoCalculoDoDiaTipico > aeDuracaoMaximaCalculoDoDiaTipico) {
       aeDuracaoMaximaCalculoDoDiaTipico = aeDuracaoCalculoDoDiaTipico;
     }

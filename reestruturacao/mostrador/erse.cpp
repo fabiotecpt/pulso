@@ -699,15 +699,13 @@ static PeriodoHorario ersePeriodoDaOpcao(OpcaoTarifaria opcao, PeriodoHorario do
 }
 
 //  A classificação, com ou sem hora: sem hora diz-se o que falta na ordem da
-//  SituacaoDaErse, e a hora é a última. A hora legal pede-se à relogio FORA da
+//  SituacaoDaErse, e a hora é a última. A hora legal vem já feita, de FORA da
 //  tranca; dentro dela só se leem dois caracteres.
-static bool erseClassificar(bool temUtc, int64_t utc, ClassificacaoDoPeriodo& r) {
+static bool erseClassificarPelaHora(bool temUtc, int64_t utc, bool temHoraLegal, const HoraLegal& hora,
+                                    ClassificacaoDoPeriodo& r) {
   r                     = ClassificacaoDoPeriodo{};
   r.situacao            = ERSE_SEM_REGIAO;
   r.inicioDoQuartoEmUtc = temUtc ? erseInicioDoQuarto(utc) : 0;
-
-  HoraLegal  hora         = {};
-  const bool temHoraLegal = temUtc && relogioParaHoraLegal(utc, hora);
 
   if (!erseTrancar()) return false;
 
@@ -750,8 +748,19 @@ static bool erseClassificar(bool temUtc, int64_t utc, ClassificacaoDoPeriodo& r)
   return r.situacao == ERSE_PRONTA;
 }
 
+//  A hora legal pede-se à relogio aqui, fora da tranca.
+static bool erseClassificar(bool temUtc, int64_t utc, ClassificacaoDoPeriodo& r) {
+  HoraLegal  hora         = {};
+  const bool temHoraLegal = temUtc && relogioParaHoraLegal(utc, hora);
+  return erseClassificarPelaHora(temUtc, utc, temHoraLegal, hora, r);
+}
+
 bool erseClassificarPeriodo(int64_t utc, ClassificacaoDoPeriodo& destino) {
   return erseClassificar(true, utc, destino);
+}
+
+bool erseClassificarPeriodoDaHoraLegal(int64_t utc, const HoraLegal& horaLegal, ClassificacaoDoPeriodo& destino) {
+  return erseClassificarPelaHora(true, utc, true, horaLegal, destino);
 }
 
 void erseTabelaEmUso(const char*& texto, size_t& tamanho) {

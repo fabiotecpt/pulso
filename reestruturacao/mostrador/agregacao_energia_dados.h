@@ -261,6 +261,9 @@ DADO(int64_t, diaTipicoAteAoQuartoEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 81, 1, SEM
 DADO(uint8_t, horasValidasDoDiaTipico, BLOCO_DA_AGREGACAO_ENERGIA + 82, 1, SEM_VALOR,
      .rotulo = "Horas válidas", .leitura = CANAIS_DE_CONSULTA, .grupo = "dia_tipico")
 
+//  As durações são de processador, pelo contador da tarefa no FreeRTOS: sem o
+//  tempo das outras tarefas nem o das pausas, que no de parede fazia o mesmo
+//  cálculo variar entre 40 e 70 ms.
 DADO(uint32_t, duracaoCalculoDoDiaTipico, BLOCO_DA_AGREGACAO_ENERGIA + 83, 1, SEM_VALOR,
      .rotulo = "Duração do último cálculo", .unidade = "µs", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "dia_tipico")

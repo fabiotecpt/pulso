@@ -257,12 +257,47 @@ static void lacunas() {
   lacunaPeloPerfil(false);
 }
 
+//  O atalho da motorMultiplicarDividir (x < 2^31 e y < 2^32) tem de dar o
+//  mesmo que a divisão de 128 bits. Com x entre 2^31 e 2^32 e y pequeno, a
+//  ordem (x, y) vai pela divisão longa e a (y, x) pelo atalho: o produto é o
+//  mesmo, e as duas têm de coincidir.
+static void multiplicarDividir() {
+  texto("8. o atalho da multiplicação e divisão");
+  fim();
+  conferir("(2^31-1)(2^32-1), atalho", motorMultiplicarDividir(2147483647LL, 4294967295LL, 1),
+           9223372030412324865LL);
+  conferir("2^31 (2^32-1), divisão longa", motorMultiplicarDividir(2147483648LL, 4294967295LL, 1),
+           9223372034707292160LL);
+  conferir("-(2^31-1)(2^32-1)/(2^32-1)", motorMultiplicarDividir(-2147483647LL, 4294967295LL, 4294967295LL),
+           -2147483647LL);
+  conferir("7/2 arredonda para longe do zero", motorMultiplicarDividir(7, 1, 2), 4);
+  conferir("-7/2 arredonda para longe do zero", motorMultiplicarDividir(-7, 1, 2), -4);
+  conferir("(2^40+1)/2, divisão longa", motorMultiplicarDividir(1099511627777LL, 1, 2), 549755813889LL);
+  conferir("uma hora normalizada, mWh", motorMultiplicarDividir(48000, MOTOR_HORA_S * 1000LL, 604800), 285714);
+
+  uint64_t semente = 12345;
+  int      diferentes = 0;
+  for (int i = 0; i < 20000; i++) {
+    semente = semente * 6364136223846793005ULL + 1442695040888963407ULL;
+    const int64_t x = 2147483648LL + (int64_t)((semente >> 16) % 2147483648ULL);    // 2^31 .. 2^32-1
+    semente = semente * 6364136223846793005ULL + 1442695040888963407ULL;
+    const int64_t y = 1 + (int64_t)((semente >> 20) % 2000000ULL);
+    semente = semente * 6364136223846793005ULL + 1442695040888963407ULL;
+    const int64_t c = 1 + (int64_t)((semente >> 8) % 1000000000000ULL);
+    const int64_t a = (i & 1) ? -x : x;
+    const int64_t b = (i & 2) ? -y : y;
+    if (motorMultiplicarDividir(a, b, c) != motorMultiplicarDividir(b, a, c)) diferentes++;
+  }
+  conferir("atalho e divisão longa diferentes, em 20000", diferentes, 0);
+}
+
 extern "C" int correr() {
   semanaConstante();
   umDiaSo();
   interpolacao();
   horaIncertaEMeioQuarto();
   lacunas();
+  multiplicarDividir();
   texto(falhas == 0 ? "tudo certo" : "HÁ FALHAS: ");
   if (falhas) numero(falhas);
   fim();

@@ -28,6 +28,14 @@ int64_t motorMultiplicarDividir(int64_t a, int64_t b, int64_t c) {
   const uint64_t y        = (b < 0) ? (uint64_t)0 - (uint64_t)b : (uint64_t)b;
   const uint64_t d        = (uint64_t)c;
 
+  // --- o atalho: com x < 2^31 e y < 2^32, o produto fica abaixo de 2^63, e
+  //  mais meio divisor (< 2^63) cabe em 64 bits sem sinal. É a mesma conta
+  //  de baixo com o alto a zero, e dá o mesmo; poupa as 64 voltas. ---
+  if (x <= 0x7FFFFFFFULL && y <= 0xFFFFFFFFULL) {
+    const uint64_t q = (x * y + d / 2) / d;
+    return negativo ? -(int64_t)q : (int64_t)q;
+  }
+
   // --- o produto: alto e baixo ---
   const uint64_t x0 = x & 0xFFFFFFFFULL, x1 = x >> 32;
   const uint64_t y0 = y & 0xFFFFFFFFULL, y1 = y >> 32;
