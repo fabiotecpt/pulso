@@ -107,24 +107,60 @@ DADO(SituacaoDaAgregacaoEnergia, situacao, BLOCO_DA_AGREGACAO_ENERGIA + 10, 1,
      AGREGACAO_A_ESPERA_DO_MUNDO,
      .rotulo = "Situação", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "situacao")
 
+//  Os intervalos dizem-se do primeiro ao último segundo (o fim acaba em :59).
 //  Os inícios dos âmbitos, à meia-noite legal, e o fim da fatura, que é até
 //  onde vai a estimativa.
-DADO(int64_t, inicioDeHojeEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 11, 1, SEM_VALOR,
-     .rotulo = "Início de hoje", .leitura = CANAIS_DE_CONSULTA, .grupo = "situacao",
+DADO(int64_t, hojeInicioEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 11, 1, SEM_VALOR,
+     .rotulo = "Hoje: início", .leitura = CANAIS_DE_CONSULTA, .grupo = "situacao",
      .tempo = TEMPO_ISO_DE_UTC)
 
-DADO(int64_t, inicioDaFaturaEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 12, 1, SEM_VALOR,
-     .rotulo = "Início da fatura", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "situacao",
+DADO(int64_t, faturaInicioEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 12, 1, SEM_VALOR,
+     .rotulo = "Fatura: início", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "situacao",
      .tempo = TEMPO_ISO_DE_UTC)
 
-DADO(int64_t, fimDaFaturaEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 13, 1, SEM_VALOR,
-     .rotulo = "Fim da fatura", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "situacao",
+DADO(int64_t, faturaFimEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 13, 1, SEM_VALOR,
+     .rotulo = "Fatura: fim", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "situacao",
      .tempo = TEMPO_ISO_DE_UTC)
 
-//  O quarto em vigor, cuja parte medida entra nos âmbitos como provisória.
-DADO(int64_t, quartoEmVigorEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 14, 1, SEM_VALOR,
-     .rotulo = "Quarto em vigor", .leitura = CANAIS_DE_CONSULTA, .grupo = "situacao",
-     .tempo = TEMPO_ISO_DE_UTC)
+// ============================================================================
+//  O quarto em vigor
+// ============================================================================
+//  A parte medida do quarto em vigor, que entra nos âmbitos como provisória.
+//  O saldo é o de até agora: só fica decidido quando o quarto fecha, e uma
+//  exportação no fim pode anular um consumo do princípio. Diz se o quarto vai
+//  com excedente, para se ligar alguma coisa que o aproveite. Os brutos são o
+//  A+ e o A− do quarto, antes do balanço. Só a série total, a que se fatura.
+
+DADO(int64_t, quartoEmVigorInicioEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 14, 1, SEM_VALOR,
+     .rotulo = "Quarto em vigor: início", .leitura = CANAIS_DE_CONSULTA | ECRA,
+     .grupo = "quarto_em_vigor", .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(int64_t, quartoEmVigorFimEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 15, 1, SEM_VALOR,
+     .rotulo = "Quarto em vigor: fim", .leitura = CANAIS_DE_CONSULTA | ECRA,
+     .grupo = "quarto_em_vigor", .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(int64_t, quartoEmVigorConsumo, BLOCO_DA_AGREGACAO_ENERGIA + 16, 1, SEM_VALOR,
+     .rotulo = "Quarto em vigor: consumo", .unidade = "kWh", .decimais = 3,
+     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "quarto_em_vigor", .nascimento = true)
+
+DADO(int64_t, quartoEmVigorExcedente, BLOCO_DA_AGREGACAO_ENERGIA + 17, 1, SEM_VALOR,
+     .rotulo = "Quarto em vigor: excedente", .unidade = "kWh", .decimais = 3,
+     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "quarto_em_vigor", .nascimento = true,
+     .existeSe = MONO | TRI | CEXP | HAN0 | HAN1)
+
+DADO(int64_t, quartoEmVigorCancelado, BLOCO_DA_AGREGACAO_ENERGIA + 18, 1, SEM_VALOR,
+     .rotulo = "Quarto em vigor: cancelado", .unidade = "kWh", .decimais = 3,
+     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "quarto_em_vigor", .nascimento = true,
+     .existeSe = MONO | TRI | CEXP | HAN0 | HAN1)
+
+DADO(int64_t, quartoEmVigorImportado, BLOCO_DA_AGREGACAO_ENERGIA + 19, 1, SEM_VALOR,
+     .rotulo = "Quarto em vigor: importado (A+)", .unidade = "kWh", .decimais = 3,
+     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "quarto_em_vigor", .nascimento = true)
+
+DADO(int64_t, quartoEmVigorExportado, BLOCO_DA_AGREGACAO_ENERGIA + 20, 1, SEM_VALOR,
+     .rotulo = "Quarto em vigor: exportado (A−)", .unidade = "kWh", .decimais = 3,
+     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "quarto_em_vigor", .nascimento = true,
+     .existeSe = MONO | TRI | CEXP | HAN0 | HAN1)
 
 // ============================================================================
 //  O motor da série total
@@ -187,8 +223,9 @@ DADO(uint32_t, amostrasIgnoradas, BLOCO_DA_AGREGACAO_ENERGIA + 43, 1, 0,
 DADO(bool, anelEmMemoria, BLOCO_DA_AGREGACAO_ENERGIA + 50, 1, false,
      .rotulo = "Anel em memória", .leitura = CANAIS_DE_CONSULTA, .grupo = "anel")
 
-DADO(int64_t, anelAteAoQuartoEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 51, 1, SEM_VALOR,
-     .rotulo = "Anel até ao quarto", .leitura = CANAIS_DE_CONSULTA, .grupo = "anel",
+//  O último segundo do quarto mais recente do anel.
+DADO(int64_t, anelFimEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 51, 1, SEM_VALOR,
+     .rotulo = "Anel: fim", .leitura = CANAIS_DE_CONSULTA, .grupo = "anel",
      .tempo = TEMPO_ISO_DE_UTC)
 
 DADO(uint16_t, casasDoAnelComEnergia, BLOCO_DA_AGREGACAO_ENERGIA + 52, 1, SEM_VALOR,
@@ -251,9 +288,9 @@ DADO(int64_t, diaTipicoRefeitoEmMs, BLOCO_DA_AGREGACAO_ENERGIA + 80, 1, SEM_VALO
      .rotulo = "Dia típico refeito", .leitura = CANAIS_DE_CONSULTA, .grupo = "dia_tipico",
      .tempo = TEMPO_ISO)
 
-//  O fim da janela: o dia típico vai até ao início deste quarto.
-DADO(int64_t, diaTipicoAteAoQuartoEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 81, 1, SEM_VALOR,
-     .rotulo = "Dia típico até ao quarto", .leitura = CANAIS_DE_CONSULTA, .grupo = "dia_tipico",
+//  O fim da janela: o último segundo antes do quarto em que ela acaba.
+DADO(int64_t, diaTipicoFimEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 81, 1, SEM_VALOR,
+     .rotulo = "Dia típico: fim", .leitura = CANAIS_DE_CONSULTA, .grupo = "dia_tipico",
      .tempo = TEMPO_ISO_DE_UTC)
 
 //  Uma hora vale com pelo menos 30 min conhecidos em pelo menos 2 dias; com

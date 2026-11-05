@@ -765,7 +765,7 @@ static void aePublicarMotor(int64_t agoraUtc) {
   d.amostrasIgnoradas.definir(c.amostrasIgnoradas);
 
   d.anelEmMemoria.definir(m.anel != nullptr);
-  if (m.quartoLimpo > 0) d.anelAteAoQuartoEmUtc.definir(m.quartoLimpo * MOTOR_QUARTO_S);
+  if (m.quartoLimpo > 0) d.anelFimEmUtc.definir((m.quartoLimpo + 1) * MOTOR_QUARTO_S - 1);
   if (m.anel != nullptr) {
     uint16_t comEnergia = 0;
     for (uint16_t i = 0; i < NUMERO_DE_CASAS_DO_ANEL; i++) {
@@ -778,20 +778,40 @@ static void aePublicarMotor(int64_t agoraUtc) {
   d.registosRecusados.definir(aeRegistosRecusados);
   if (aeUltimoRegistoUtc > 0) d.ultimoRegistoEmUtc.definir(aeUltimoRegistoUtc);
 
-  if (aeDataDeHoje != 0) d.inicioDeHojeEmUtc.definir(aeHoje[SERIE_TOTAL].inicioUtc);
+  //  Os fins publicam-se no último segundo (o limite exclusivo menos 1).
+  if (aeDataDeHoje != 0) d.hojeInicioEmUtc.definir(aeHoje[SERIE_TOTAL].inicioUtc);
   if (aeInicioDaFatura != 0) {
-    d.inicioDaFaturaEmUtc.definir(aeFatura[SERIE_TOTAL].inicioUtc);
+    d.faturaInicioEmUtc.definir(aeFatura[SERIE_TOTAL].inicioUtc);
     const int64_t fim = aeFimDaFatura(agoraUtc);
-    if (fim > 0) d.fimDaFaturaEmUtc.definir(fim);
+    if (fim > 0) d.faturaFimEmUtc.definir(fim - 1);
   }
+
+  //  O quarto em vigor: o saldo de até agora e os brutos.
   ProvisorioDoQuarto q = {};
-  if (motorProvisorio(m, q)) d.quartoEmVigorEmUtc.definir(q.quarto * MOTOR_QUARTO_S);
-  else                       d.quartoEmVigorEmUtc.semValor();
+  if (motorProvisorio(m, q)) {
+    int64_t saldo[NUMERO_DE_CONTAS_DA_ENERGIA];
+    motorBalanco(q.importado, q.exportado, saldo);
+    d.quartoEmVigorInicioEmUtc.definir(q.quarto * MOTOR_QUARTO_S);
+    d.quartoEmVigorFimEmUtc.definir((q.quarto + 1) * MOTOR_QUARTO_S - 1);
+    d.quartoEmVigorConsumo.definir(saldo[CONTA_CONSUMO], q.instanteEmMs);
+    d.quartoEmVigorExcedente.definir(saldo[CONTA_EXCEDENTE], q.instanteEmMs);
+    d.quartoEmVigorCancelado.definir(saldo[CONTA_CANCELADO], q.instanteEmMs);
+    d.quartoEmVigorImportado.definir(q.importado, q.instanteEmMs);
+    d.quartoEmVigorExportado.definir(q.exportado, q.instanteEmMs);
+  } else {
+    d.quartoEmVigorInicioEmUtc.semValor();
+    d.quartoEmVigorFimEmUtc.semValor();
+    d.quartoEmVigorConsumo.semValor();
+    d.quartoEmVigorExcedente.semValor();
+    d.quartoEmVigorCancelado.semValor();
+    d.quartoEmVigorImportado.semValor();
+    d.quartoEmVigorExportado.semValor();
+  }
 
   const DiaTipico* dt = m.diaTipico;
   if (dt != nullptr && dt->ateQuarto != 0) {
     d.diaTipicoRefeitoEmMs.definir(aeDiaTipicoRefeitoEmMs[SERIE_TOTAL]);
-    d.diaTipicoAteAoQuartoEmUtc.definir(dt->ateQuarto * MOTOR_QUARTO_S);
+    d.diaTipicoFimEmUtc.definir(dt->ateQuarto * MOTOR_QUARTO_S - 1);
     d.horasValidasDoDiaTipico.definir(dt->horasValidas);
   }
   if (aeDiaTipicoMedido) {
