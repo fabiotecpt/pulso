@@ -30,6 +30,10 @@
 #include "rede.h"
 #include "registo.h"
 #include "logs.h"
+#include "rotas.h"
+#include "consola.h"
+
+#include <esp_heap_caps.h>
 
 #include <WiFi.h>
 
@@ -403,6 +407,150 @@ static void baseTraduzirCodigo(int32_t valor, char* destino, size_t tamanho) {
 }
 
 // ---------------------------------------------------------------------------
+//  O acesso à Base pelo Mostrador
+// ---------------------------------------------------------------------------
+//  Um pedido qualquer à Base, devolvido tal como vem, pela rota e pela
+//  consola. Corre na tarefa de quem pediu, e é aí que espera: esta tarefa não
+//  bloqueia por causa disto, e o pedido entra na fila como os outros.
+//
+//  >>> AQUI: a Base deve recusar um acesso que não esteja configurado para o
+//      fazer (pendência do projeto da Base). <<<
+
+//  Folgada sobre o limite da tarefa (4 s): um pedido que lá dentro esgotou o
+//  tempo chega aqui como resposta com código, e não como desistência.
+static const int64_t BASE_ESPERA_DO_ACESSO_MS = 6000LL;
+
+//  Um corpo de 4 KB numa linha da consola não se lê: corta-se, e diz-se.
+static const size_t BASE_CORPO_A_MOSTRAR_NA_CONSOLA = 1024;
+
+static const size_t BASE_TAMANHO_MAXIMO_DO_CORPO_DO_ACESSO = 4096;
+
+//  Pede e espera. Verdadeiro com a resposta colhida, e o lugar fica por
+//  libertar (o corpo vive nele). Falso com o código HTTP da falha: 503 sem
+//  lugar na caixa, 504 sem resposta a tempo.
+static bool baseAcessar(MetodoHttp metodo, const char* caminho, const char* corpo, size_t tamanho,
+                        Bilhete& bilhete, RespostaHttp& resposta, int& falha) {
+  PedidoHttp pedido;
+  pedido.metodo         = metodo;
+  pedido.caminho        = caminho;
+  pedido.corpo          = corpo;
+  pedido.tamanhoDoCorpo = tamanho;
+  pedido.limiteEmMs     = 0;   // o da tarefa
+
+  bilhete = basePedir(pedido);
+  if (bilhete == BILHETE_RECUSADO) {
+    falha = 503;
+    return false;
+  }
+  const int64_t comecou = agoraEmMs();
+  while ((agoraEmMs() - comecou) < BASE_ESPERA_DO_ACESSO_MS) {
+    if (baseColher(bilhete, resposta)) return true;
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+  //  Desistir é libertar: a tarefa larga o lugar quando responder.
+  baseLibertar(bilhete);
+  falha = 504;
+  return false;
+}
+
+static void baseRotaAcesso(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
+  //  O caminho vai por valor para um buffer desta função, que só sai depois
+  //  de colher: é a regra de posse do PedidoHttp.
+  char        caminho[96];
+  const char* caminhoPedido = pedido.parametro("caminho");
+  snprintf(caminho, sizeof(caminho), "%s",
+           (caminhoPedido != nullptr && caminhoPedido[0] != '\0') ? caminhoPedido : ROTA_DA_BASE_DADOS);
+  if (caminho[0] != '/') {
+    resposta.erro(400, "caminho: começa por /, como /api/data");
+    return;
+  }
+
+  const bool post  = (pedido.metodo == METODO_DA_ROTA_POST);
+  char*      corpo = nullptr;
+  size_t     lidos = 0;
+  if (post) {
+    if (pedido.tamanhoDoCorpo > BASE_TAMANHO_MAXIMO_DO_CORPO_DO_ACESSO) {
+      resposta.erro(413, "corpo maior do que 4096 B");
+      return;
+    }
+    corpo = (char*)heap_caps_malloc(BASE_TAMANHO_MAXIMO_DO_CORPO_DO_ACESSO + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (corpo == nullptr) {
+      resposta.erro(503, "sem memória para o corpo");
+      return;
+    }
+    if (!rotasLerCorpo(pedido, corpo, BASE_TAMANHO_MAXIMO_DO_CORPO_DO_ACESSO + 1, lidos)) {
+      heap_caps_free(corpo);
+      resposta.erro(400, "o corpo não chegou inteiro");
+      return;
+    }
+  }
+
+  Bilhete      bilhete = BILHETE_RECUSADO;
+  RespostaHttp daBase  = {};
+  int          falha   = 0;
+  const bool   colheu  = baseAcessar(post ? METODO_POST : METODO_GET, caminho, corpo, lidos, bilhete, daBase, falha);
+
+  if (!colheu) {
+    resposta.erro(falha, falha == 503 ? "sem lugar na caixa da base" : "a Base não respondeu a tempo");
+  } else if (daBase.codigo <= 0) {
+    char        texto[96];
+    const char* rotulo = baseRotuloDoCodigo(daBase.codigo);
+    snprintf(texto, sizeof(texto), "a Base não respondeu: %s (%d)", rotulo != nullptr ? rotulo : "?", daBase.codigo);
+    resposta.erro(502, texto);
+  } else {
+    //  Tal como veio: o código e os bytes da Base.
+    resposta.comecar(daBase.codigo, "application/json; charset=utf-8", (int64_t)daBase.tamanho, nullptr);
+    if (daBase.corpo != nullptr && daBase.tamanho > 0) resposta.escrever(daBase.corpo, daBase.tamanho);
+  }
+
+  //  Ler primeiro, libertar depois: o corpo da resposta vive no lugar.
+  if (colheu) baseLibertar(bilhete);
+  if (corpo != nullptr) heap_caps_free(corpo);
+}
+
+//  base caminho=/api/data
+//  base caminho=/api/parameters metodo=post corpo={"..."}
+static void baseComandoAcesso(char** argumentos, uint8_t quantos) {
+  const char* texto  = consolaParametro(argumentos, quantos, "caminho");
+  const char* metodo = consolaParametro(argumentos, quantos, "metodo");
+  const char* corpo  = consolaParametro(argumentos, quantos, "corpo");
+
+  char caminho[96];
+  snprintf(caminho, sizeof(caminho), "%s", (texto != nullptr && texto[0] != '\0') ? texto : ROTA_DA_BASE_DADOS);
+  const bool post = (metodo != nullptr && strcmp(metodo, "post") == 0);
+  if (metodo != nullptr && !post && strcmp(metodo, "get") != 0) {
+    Serial.println(F("erro: metodo: get|post"));
+    return;
+  }
+
+  Bilhete      bilhete = BILHETE_RECUSADO;
+  RespostaHttp daBase  = {};
+  int          falha   = 0;
+  //  O corpo vive nos argumentos da consola até esta função sair.
+  if (!baseAcessar(post ? METODO_POST : METODO_GET, caminho, post ? corpo : nullptr,
+                   (post && corpo != nullptr) ? strlen(corpo) : 0, bilhete, daBase, falha)) {
+    Serial.println(falha == 503 ? F("erro: sem lugar na caixa da base") : F("erro: a Base não respondeu a tempo"));
+    return;
+  }
+
+  const char* rotulo = baseRotuloDoCodigo(daBase.codigo);
+  Serial.printf("  caminho : %s %s\n", post ? "POST" : "GET", caminho);
+  if (rotulo != nullptr) Serial.printf("  código  : %s (%d)\n", rotulo, daBase.codigo);
+  else                   Serial.printf("  código  : %d\n", daBase.codigo);
+  Serial.printf("  duração : %lld ms\n", (long long)daBase.duracaoEmMs);
+  Serial.printf("  tamanho : %u B\n", (unsigned)daBase.tamanho);
+  if (daBase.corpo != nullptr && daBase.tamanho > 0) {
+    const size_t mostrar = (daBase.tamanho > BASE_CORPO_A_MOSTRAR_NA_CONSOLA) ? BASE_CORPO_A_MOSTRAR_NA_CONSOLA
+                                                                              : daBase.tamanho;
+    Serial.print(F("  corpo   : "));
+    Serial.write((const uint8_t*)daBase.corpo, mostrar);
+    Serial.println();
+    if (mostrar < daBase.tamanho) Serial.printf("  (cortado: mostrados %u de %u B)\n", (unsigned)mostrar, (unsigned)daBase.tamanho);
+  }
+  baseLibertar(bilhete);
+}
+
+// ---------------------------------------------------------------------------
 //  Criação
 // ---------------------------------------------------------------------------
 
@@ -417,6 +565,13 @@ void baseIniciar() {
 
   LOGS_REGISTAR_TRADUTOR(LOG_BASE_SEM_RESPOSTA, baseTraduzirCodigo);
   LOGS_REGISTAR_TRADUTOR(LOG_BASE_RECUPERADA,   baseTraduzirCodigo);
+
+  //  Só local: pelo túnel seria entrar na Base de fora.
+  rotasRegistar(ROTA_BASE, METODO_DA_ROTA_GET | METODO_DA_ROTA_POST, ORIGEM_LOCAL, false, baseRotaAcesso);
+  consolaRegistarComando("base", baseComandoAcesso,
+                         "um pedido à Base, tal como ela responde\n"
+                         "base caminho=/api/data            GET\n"
+                         "  metodo=post corpo={...}         POST com este corpo");
 
   //  Uma reserva falhada não parte nada nem é silenciosa: o buffer fica a
   //  nullptr, e os pedidos que calharem nesse lugar saem com BASE_SEM_BUFFER.

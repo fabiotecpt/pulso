@@ -39,6 +39,8 @@
 #include "logs.h"
 #include "sistema.h"
 #include "valores.h"
+#include "registo.h"
+#include "rotas.h"
 
 #include <freertos/event_groups.h>
 #include <esp_attr.h>
@@ -243,6 +245,78 @@ bool configuracaoGravar(const ValorAGravar* valores, uint8_t quantos, char* erro
 }
 
 // ============================================================================
+//  Pelas rotas
+// ============================================================================
+
+void configuracaoDescarregar(const char* nome, uint8_t canal, RespostaDaRota& resposta) {
+  const int32_t tamanho = armazenamentoTamanhoDoFicheiro(nome);
+  if (tamanho < 0) {
+    resposta.erro(404, "ficheiro inexistente, ou flash por montar");
+    return;
+  }
+  char* buffer = configuracaoReservarBuffer((size_t)tamanho + 1);
+  if (buffer == nullptr) {
+    resposta.erro(503, "sem memória para o ficheiro");
+    return;
+  }
+  size_t       lidos = 0;
+  JsonDocument documento;
+  const bool   leu   = armazenamentoLerFicheiro(nome, (uint8_t*)buffer, (size_t)tamanho, lidos);
+  const bool   json  = leu && deserializeJson(documento, (const char*)buffer, lidos) == DeserializationError::Ok &&
+                    documento.is<JsonObject>();
+  heap_caps_free(buffer);
+  if (!json) {
+    resposta.erro(422, "o ficheiro não se lê como JSON, e por isso não se pode ofuscar");
+    return;
+  }
+
+  //  Cada chave que é o número de um dado ofuscado neste canal: o mesmo que
+  //  a consola mostra. Uma chave que nenhuma tabela conhece fica como está.
+  for (JsonPair par : documento.as<JsonObject>()) {
+    const unsigned long    numero = strtoul(par.key().c_str(), nullptr, 10);
+    const RegistoDeTarefa* dona   = (numero > 0 && numero <= 0xFFFF) ? registoPorNumero((uint16_t)numero) : nullptr;
+    const LinhaDado*       linha  = (dona != nullptr) ? registoLinhaPorNumero(*dona, (uint16_t)numero) : nullptr;
+    if (linha == nullptr || (linha->p.ofuscar & canal) == 0) continue;
+    const bool vazio = par.value().is<const char*>() && par.value().as<const char*>()[0] == '\0';
+    if (!vazio) par.value().set(TEXTO_OFUSCADO);
+  }
+
+  const size_t n     = measureJsonPretty(documento);
+  char*        saida = configuracaoReservarBuffer(n + 1);
+  if (saida == nullptr) {
+    resposta.erro(503, "sem memória para o ficheiro");
+    return;
+  }
+  serializeJsonPretty(documento, saida, n + 1);
+  resposta.comecar(200, "application/json; charset=utf-8", (int64_t)n, nome);
+  resposta.escrever(saida, n);
+  heap_caps_free(saida);
+}
+
+//  /api/repor?ambito=rede|configuracao|total, só em desenvolvimento.
+//  >>> AQUI: uma palavra-passe, ou outro controlo de acesso, antes de existir
+//      em produção (arquitetura.md, 22.2). <<<
+static void configuracaoRotaRepor(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
+  const char* nome = pedido.parametro("ambito");
+  AmbitoDeReposicao ambito = REPOR_NADA;
+  for (uint8_t a = REPOR_REDE; nome != nullptr && a <= REPOR_TUDO; a++) {
+    if (strcmp(nome, configuracaoNomeDoAmbito(a)) == 0) ambito = (AmbitoDeReposicao)a;
+  }
+  if (ambito == REPOR_NADA) {
+    resposta.erro(400, "ambito: rede|configuracao|total");
+    return;
+  }
+  //  Responde-se PRIMEIRO: a reposição marca e reinicia, e a espera mínima do
+  //  sistema dá tempo à resposta de sair.
+  EscritorJson json(resposta);
+  json.abrirObjeto();
+  json.texto("ambito", nome);
+  json.texto("nota", "a reiniciar para aplicar");
+  json.fecharObjeto();
+  configuracaoRepor(ambito);
+}
+
+// ============================================================================
 //  O botão de reposição
 // ============================================================================
 //  Três peças separadas: o leitor do gesto só sabe de pinos e de tempo; a
@@ -401,6 +475,8 @@ void configuracaoIniciar() {
   LOGS_REGISTAR_TRADUTOR(LOG_REPOSICAO_EXECUTADA,     configuracaoTraduzirAmbito);
   LOGS_REGISTAR_TRADUTOR(LOG_CONFIGURACAO_INCOMPLETA, configuracaoTraduzirIncompleta);
   LOGS_REGISTAR_TRADUTOR(LOG_CONFIGURACAO_GRAVADA,    configuracaoTraduzirGravada);
+
+  rotasRegistar(ROTA_REPOR, METODO_DA_ROTA_POST, ORIGEM_LOCAL, true, configuracaoRotaRepor);
 
   //  Aqui e não na tarefa: o armazenamento inicia-se a seguir e precisa de
   //  saber logo se tem de formatar antes de montar.

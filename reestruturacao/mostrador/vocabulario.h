@@ -107,6 +107,19 @@ static const uint32_t PILHA_DA_AGREGACAO_ELETRICA      = 8192;
 static const uint8_t  PRIORIDADE_DA_AGREGACAO_ELETRICA = 2;
 static const uint8_t  NUCLEO_DA_AGREGACAO_ELETRICA     = 1;
 
+//  A ligacao_local são duas tarefas. A que vigia só arranca o servidor e o
+//  anuncia, uma vez por segundo. O servidor (a tarefa "httpd" do ESP-IDF) é
+//  onde as rotas correm: as funções de resposta de todas as tarefas pagam
+//  nesta pilha, e os buffers grandes vão para a PSRAM. Prioridade baixa, como
+//  a consola: um descarregamento longo não atrasa a rede nem a base.
+static const uint32_t PILHA_DA_LIGACAO_LOCAL           = 4096;
+static const uint8_t  PRIORIDADE_DA_LIGACAO_LOCAL      = 1;
+static const uint8_t  NUCLEO_DA_LIGACAO_LOCAL          = 0;
+
+static const uint32_t PILHA_DO_SERVIDOR_LOCAL          = 8192;
+static const uint8_t  PRIORIDADE_DO_SERVIDOR_LOCAL     = 1;
+static const uint8_t  NUCLEO_DO_SERVIDOR_LOCAL         = 0;
+
 // ============================================================================
 //  Blocos de números dos dados
 // ============================================================================
@@ -142,6 +155,8 @@ static const uint16_t BLOCO_DOS_LOGS         = 14000;
 //  A agregacao_eletrica: os dados da tarefa nos primeiros 200 números, e os
 //  indicadores a seguir, pela fórmula de baixo.
 static const uint16_t BLOCO_DA_AGREGACAO_ELETRICA = 15000;
+
+static const uint16_t BLOCO_DA_LIGACAO_LOCAL = 16000;
 
 //  O arranque não é uma tarefa nem tem dados. Fica com o último bloco, para os
 //  logs dele ficarem no fim e não parecerem do codec_mundo. Nenhuma tarefa usa
@@ -383,6 +398,23 @@ enum : uint16_t {
 #define MAXIMO_DE_LOGS_POR_PEDIDO 300
 
 // ============================================================================
+//  As rotas do Mostrador
+// ============================================================================
+//  O contrato do Mostrador para quem está do outro lado (a página, a
+//  ligacao_remota, um script): arquitetura.md, ponto 25. Cada tarefa regista
+//  as suas no Iniciar() dela (rotas.h), com as origens que aceita.
+#define ROTA_ESTADOS              "/api/estados"        // ligacao_local: os dados, pelo canal de consulta
+#define ROTA_CONFIGURACAO         "/api/configuracao"   // ligacao_local: os parâmetros, pelo canal de configuração
+#define ROTA_LOGS                 "/api/logs"           // logs
+#define ROTA_ERSE                 "/api/erse"           // erse: a tabela da ERSE em JSON
+#define ROTA_FICHEIROS            "/api/ficheiros"      // armazenamento: a lista e o espaço
+#define ROTA_DESCARREGAR          "/api/descarregar"    // armazenamento: um ficheiro inteiro
+#define ROTA_LER                  "/api/ler"            // armazenamento: registos de uma família, em binário
+#define ROTA_REINICIAR            "/api/reiniciar"      // sistema
+#define ROTA_REPOR                "/api/repor"          // configuracao; só em desenvolvimento
+#define ROTA_BASE                 "/api/base"           // base: um pedido à Base, devolvido tal como vem
+
+// ============================================================================
 //  Códigos de log
 // ============================================================================
 //  O valor de um log é int32_t para qualquer código, mesmo quando é tempo:
@@ -409,6 +441,7 @@ static const uint16_t LOGS_DA_ERSE          = BLOCO_DA_ERSE / 10;
 static const uint16_t LOGS_DA_AGREGACAO_ENERGIA = BLOCO_DA_AGREGACAO_ENERGIA / 10;
 static const uint16_t LOGS_DOS_LOGS         = BLOCO_DOS_LOGS / 10;
 static const uint16_t LOGS_DA_AGREGACAO_ELETRICA = BLOCO_DA_AGREGACAO_ELETRICA / 10;
+static const uint16_t LOGS_DA_LIGACAO_LOCAL = BLOCO_DA_LIGACAO_LOCAL / 10;
 static const uint16_t LOGS_DO_ARRANQUE      = BLOCO_DO_ARRANQUE / 10;
 
 enum : uint16_t {
@@ -589,6 +622,12 @@ enum : uint16_t {
   LOG_RECONSTRUCAO_ELETRICA_CONCLUIDA = LOGS_DA_AGREGACAO_ELETRICA + 4,  // valor = registos lidos
   LOG_RECONSTRUCAO_ELETRICA_FALHOU    = LOGS_DA_AGREGACAO_ELETRICA + 5,  // valor = família
 
+  // --- a ligacao_local ------------------------------------------------------
+  //  O servidor arranca uma vez por arranque; se falhar, tenta-se de 5 em 5 s
+  //  e o "falhou" sai só na primeira falha de cada episódio.
+  LOG_SERVIDOR_LOCAL_NO_AR            = LOGS_DA_LIGACAO_LOCAL + 1,   // valor = tentativas até subir
+  LOG_SERVIDOR_LOCAL_FALHOU           = LOGS_DA_LIGACAO_LOCAL + 2,   // valor = esp_err_t do httpd_start
+
   // --- os logs --------------------------------------------------------------
   //  Saem todos da logs, que é a dona do conteúdo dos ficheiros dela; o
   //  armazenamento só lhe empresta as funções de ficheiro. O tradutor recusado
@@ -712,6 +751,9 @@ static constexpr NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_EXCESSO_NO_ICP_TERMINOU,   "Excesso de potência no ICP terminou"},
     {LOG_RECONSTRUCAO_ELETRICA_CONCLUIDA, "Reconstrução elétrica concluída"},
     {LOG_RECONSTRUCAO_ELETRICA_FALHOU, "Reconstrução elétrica falhou"},
+
+    {LOG_SERVIDOR_LOCAL_NO_AR,      "Servidor local no ar"},
+    {LOG_SERVIDOR_LOCAL_FALHOU,     "Servidor local falhou"},
 
     {LOG_FICHEIRO_DE_LOGS_CRIADO,   "Ficheiro de logs criado"},
     {LOG_FICHEIRO_DE_LOGS_APAGADO,  "Ficheiro de logs apagado"},

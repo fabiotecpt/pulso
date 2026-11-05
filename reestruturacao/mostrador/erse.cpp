@@ -84,6 +84,7 @@
 #include "registo.h"
 #include "logs.h"
 #include "tabela_erse.h"
+#include "rotas.h"
 
 #define LISTA_DADOS     "erse_dados.h"
 #define ESTADO          EstadoErse
@@ -1035,6 +1036,38 @@ static void erseTraduzirMontagem(int32_t, char* destino, size_t tamanho) {
 //  Criação
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+//  A rota
+// ---------------------------------------------------------------------------
+//  A tabela em JSON, tal como está: a que está em uso (a da flash, se for
+//  válida e mais recente, ou a do código), ou a do código com origem=codigo.
+//  Com descarregar=1 o browser guarda-a como ficheiro.
+//
+//  >>> AQUI: aceitar uma tabela nova por POST, que se grava em
+//      FICHEIRO_DA_TABELA_ERSE e entra no arranque seguinte se for mais
+//      recente (arquitetura.md, 22.2.8). <<<
+static void erseRota(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
+  const char* origem = pedido.parametro("origem");
+  const bool  doCodigo = (origem != nullptr && strcmp(origem, "codigo") == 0);
+  if (origem != nullptr && !doCodigo && strcmp(origem, "uso") != 0) {
+    resposta.erro(400, "origem: uso|codigo");
+    return;
+  }
+  const char* descarregar = pedido.parametro("descarregar");
+
+  const char* texto   = nullptr;
+  size_t      tamanho = 0;
+  if (doCodigo) erseTabelaDoCodigo(texto, tamanho);
+  else          erseTabelaEmUso(texto, tamanho);
+  if (texto == nullptr) {
+    resposta.erro(503, "sem tabela");
+    return;
+  }
+  resposta.comecar(200, "application/json; charset=utf-8", (int64_t)tamanho,
+                   (descarregar != nullptr && strcmp(descarregar, "1") == 0) ? FICHEIRO_DA_TABELA_ERSE : nullptr);
+  resposta.escrever(texto, tamanho);
+}
+
 void erseIniciar() {
   estadoDaTarefa.iniciar();
   erseTranca = xSemaphoreCreateMutex();
@@ -1056,6 +1089,8 @@ void erseIniciar() {
   LOGS_REGISTAR_TRADUTOR(LOG_TABELA_ERSE_DA_FLASH_IGNORADA,  erseTraduzirDataDaVersao);
   LOGS_REGISTAR_TRADUTOR(LOG_TABELA_ERSE_DA_FLASH_RECUSADA,  erseTraduzirValidacao);
   LOGS_REGISTAR_TRADUTOR(LOG_TABELA_ERSE_SEM_FLASH,          erseTraduzirMontagem);
+
+  rotasRegistar(ROTA_ERSE, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, erseRota);
 
   if (xTaskCreatePinnedToCore(erseTarefa, "erse", PILHA_DA_ERSE, nullptr, PRIORIDADE_DA_ERSE,
                               &erseHandle, NUCLEO_DA_ERSE) != pdPASS) {

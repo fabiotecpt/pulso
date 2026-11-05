@@ -32,6 +32,7 @@
 #include "agregacao_energia.h"
 #include "agregacao_eletrica.h"
 #include "consola.h"
+#include "ligacao_local.h"
 #include "registo.h"
 
 struct DescritorDeTarefa {
@@ -57,7 +58,8 @@ static const DescritorDeTarefa TAREFAS[] = {
     {"erse",           erseIniciar},
     {"agregacao_energia", agregacaoEnergiaIniciar},
     {"agregacao_eletrica", agregacaoEletricaIniciar},
-    {"consola",        consolaIniciar}};
+    {"consola",        consolaIniciar},
+    {"ligacao_local",  ligacaoLocalIniciar}};   // a última: as rotas das outras já estão registadas
 
 static const uint8_t NUMERO_DE_TAREFAS = sizeof(TAREFAS) / sizeof(TAREFAS[0]);
 

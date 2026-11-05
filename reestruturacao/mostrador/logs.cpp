@@ -75,6 +75,7 @@
 #include "relogio.h"
 #include "sistema.h"
 #include "valores.h"
+#include "rotas.h"
 
 #define LISTA_DADOS     "logs_dados.h"
 #define ESTADO          EstadoLogs
@@ -979,6 +980,164 @@ static void logsTraduzirTradutorRecusado(int32_t valor, char* destino, size_t ta
 //  Criação
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+//  Os argumentos de um pedido, iguais em todos os canais
+// ---------------------------------------------------------------------------
+
+#define LOGS_EM_TEXTO_(x) #x
+#define LOGS_EM_TEXTO(x)  LOGS_EM_TEXTO_(x)
+
+bool logsFiltroDosArgumentos(bool semArgumentos, const char* sessao, const char* nivel, const char* quantos,
+                             const char* saltar, FiltroDeLogs& filtro, char* erro, size_t tamanhoDoErro) {
+  filtro = FiltroDeLogs();
+  long numeroDaSessao = semArgumentos ? 0 : TODAS_AS_SESSOES;   // sem argumentos, a atual
+  long numero         = MAXIMO_DE_LOGS_POR_PEDIDO;
+  long aSaltar        = 0;
+
+  if (saltar != nullptr) aSaltar = atol(saltar);
+  if (quantos != nullptr) numero = atol(quantos);
+  if (sessao != nullptr) {
+    numeroDaSessao = atol(sessao);
+    if (numeroDaSessao < 0 || numeroDaSessao > 0xFFFF) {
+      snprintf(erro, tamanhoDoErro, "sessao: 0 (a atual) a 65535");
+      return false;
+    }
+  }
+  if (nivel != nullptr) {
+    if      (strcmp(nivel, "detalhe") == 0) filtro.nivelMinimo = LOG_DETALHE;
+    else if (strcmp(nivel, "nota")    == 0) filtro.nivelMinimo = LOG_NOTA;
+    else if (strcmp(nivel, "aviso")   == 0) filtro.nivelMinimo = LOG_AVISO;
+    else if (strcmp(nivel, "falha")   == 0) filtro.nivelMinimo = LOG_FALHA;
+    else if (strcmp(nivel, "evento")  == 0) filtro.nivelMinimo = LOG_EVENTO;
+    else {
+      snprintf(erro, tamanhoDoErro, "nivel: detalhe|nota|aviso|falha|evento");
+      return false;
+    }
+  }
+  if (aSaltar < 0 || aSaltar > 0xFFFF) {
+    snprintf(erro, tamanhoDoErro, "saltar: 0 a 65535");
+    return false;
+  }
+  if (numero < 1 || numero > MAXIMO_DE_LOGS_POR_PEDIDO) {
+    snprintf(erro, tamanhoDoErro, "quantos: 1 a " LOGS_EM_TEXTO(MAXIMO_DE_LOGS_POR_PEDIDO));
+    return false;
+  }
+  filtro.saltar          = (uint16_t)aSaltar;
+  filtro.quantos         = (uint16_t)numero;
+  filtro.sessoesParaTras = (int32_t)numeroDaSessao;
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+//  A rota
+// ---------------------------------------------------------------------------
+//  Os mesmos filtros da consola. Em JSON, cada entrada com os campos dela e a
+//  tradução; com formato=texto, um logs.txt com as linhas da consola, pronto
+//  a abrir em qualquer editor.
+
+struct EntregaDosLogs {
+  RespostaDaRota* resposta;
+  EscritorJson*   json;      // nullptr no texto
+};
+
+static const char* logsTextoDoNivel(NivelDeLog nivel) {
+  switch (nivel) {
+    case LOG_DETALHE: return "detalhe";
+    case LOG_NOTA:    return "nota";
+    case LOG_AVISO:   return "aviso";
+    case LOG_FALHA:   return "falha";
+    case LOG_EVENTO:  return "evento";
+  }
+  return "?";
+}
+
+static bool logsEntregarNaRota(void* contexto, const MensagemDeLog& mensagem) {
+  EntregaDosLogs* entrega = static_cast<EntregaDosLogs*>(contexto);
+  if (entrega->resposta->interrompida()) return false;
+
+  if (entrega->json == nullptr) {
+    char tempos[TAMANHO_DOS_TEMPOS_DO_LOG];
+    char texto[TAMANHO_DO_TEXTO_DO_LOG];
+    logsFormatarMensagem(mensagem, tempos, sizeof(tempos), texto, sizeof(texto));
+    entrega->resposta->escreverTexto(tempos);
+    entrega->resposta->escrever(" ", 1);
+    entrega->resposta->escreverTexto(texto);
+    entrega->resposta->escrever("\n", 1);
+    return true;
+  }
+
+  EscritorJson& json = *entrega->json;
+  json.abrirObjeto();
+  json.inteiro("instanteEmMs", mensagem.millisDoEvento);
+  if (mensagem.utcDoEvento != 0) {
+    json.inteiro("utc", mensagem.utcDoEvento);
+    char iso[TAMANHO_DA_HORA_ISO] = "";
+    if (!relogioFormatarIsoLegal(mensagem.utcDoEvento, iso, sizeof(iso))) {
+      relogioFormatarIsoUtc(mensagem.utcDoEvento, iso, sizeof(iso));
+    }
+    json.texto("iso", iso);
+  } else {
+    json.nulo("utc");
+    json.nulo("iso");
+  }
+  json.texto("nivel", logsTextoDoNivel(mensagem.nivel));
+  json.inteiro("codigo", mensagem.codigo);
+  json.texto("nome", logsNomeDoCodigo(mensagem.codigo));
+  json.inteiro("valor", mensagem.valor);
+
+  char                       traducao[96] = "";
+  const TradutorDeValorDeLog tradutor     = logsTradutorDe(mensagem.codigo);
+  if (tradutor != nullptr) tradutor(mensagem.valor, traducao, sizeof(traducao));
+  logsMaiusculaInicial(traducao);
+  if (traducao[0] != '\0') json.texto("traducao", traducao);
+  else                     json.nulo("traducao");
+
+  json.inteiro("ocorrencias", (int64_t)mensagem.repeticoes + 1);
+  json.inteiro("sessao", mensagem.sessao);
+  json.fecharObjeto();
+  return true;
+}
+
+static void logsRota(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
+  const char* formato = pedido.parametro("formato");
+  const bool  emTexto = (formato != nullptr && strcmp(formato, "texto") == 0);
+  if (formato != nullptr && !emTexto && strcmp(formato, "json") != 0) {
+    resposta.erro(400, "formato: json|texto");
+    return;
+  }
+
+  //  O formato não conta como filtro: sem filtros, a sessão atual.
+  const bool semFiltros = pedido.parametro("sessao") == nullptr && pedido.parametro("nivel") == nullptr &&
+                          pedido.parametro("quantos") == nullptr && pedido.parametro("saltar") == nullptr;
+  FiltroDeLogs filtro;
+  char         erro[64];
+  if (!logsFiltroDosArgumentos(semFiltros, pedido.parametro("sessao"), pedido.parametro("nivel"),
+                               pedido.parametro("quantos"), pedido.parametro("saltar"), filtro, erro,
+                               sizeof(erro))) {
+    resposta.erro(400, erro);
+    return;
+  }
+
+  EntregaDosLogs entrega = {&resposta, nullptr};
+  if (emTexto) {
+    resposta.comecar(200, "text/plain; charset=utf-8", -1, "logs.txt");
+    if (logsPercorrer(filtro, logsEntregarNaRota, &entrega) == 0) resposta.escreverTexto("sem entradas\n");
+    return;
+  }
+
+  EscritorJson json(resposta);
+  entrega.json = &json;
+  json.abrirObjeto();
+  json.abrirLista("logs");
+  logsPercorrer(filtro, logsEntregarNaRota, &entrega);
+  json.fecharLista();
+  json.fecharObjeto();
+}
+
+// ---------------------------------------------------------------------------
+//  Criação
+// ---------------------------------------------------------------------------
+
 void logsIniciar() {
   //  A fila e a tranca antes de tudo: a partir daqui já se pode registar.
   logsTranca = xSemaphoreCreateMutex();
@@ -997,6 +1156,9 @@ void logsIniciar() {
   LOGS_REGISTAR_TRADUTOR(LOG_LOGS_NAO_GRAVADOS,        logsTraduzirNaoGravados);
   LOGS_REGISTAR_TRADUTOR(LOG_MENSAGENS_DESCARTADAS,    logsTraduzirDescartadas);
   LOGS_REGISTAR_TRADUTOR(LOG_TRADUTOR_RECUSADO,        logsTraduzirTradutorRecusado);
+
+  //  Pelo túnel também: é o que deixa perceber a distância o que se passa.
+  rotasRegistar(ROTA_LOGS, METODO_DA_ROTA_GET, ORIGEM_LOCAL | ORIGEM_REMOTA, false, logsRota);
 
   //  O lote vive na PSRAM; sem PSRAM, vai para a interna.
   logsLote = (uint8_t*)heap_caps_malloc(LOGS_TAMANHO_DO_LOTE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);

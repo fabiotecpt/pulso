@@ -114,6 +114,13 @@ bool logsRegistarTradutor(uint16_t codigo, TradutorDeValorDeLog tradutor);
     logsRegistarTradutor((codigo), (tradutor));                                              \
   } while (0)
 
+//  Os argumentos de um pedido para o filtro, iguais em todos os canais: a
+//  consola e a rota só passam os textos que receberam (nullptr os que não
+//  vieram). Sem argumentos nenhuns, só a sessão atual; com filtros, mandam
+//  eles, e sem a sessão percorrem-se todas. Falso com o erro escrito.
+bool logsFiltroDosArgumentos(bool semArgumentos, const char* sessao, const char* nivel, const char* quantos,
+                             const char* saltar, FiltroDeLogs& filtro, char* erro, size_t tamanhoDoErro);
+
 //  Do mais recente para trás: primeiro o anel, depois os ficheiros, do mais
 //  novo ao mais velho. Devolve quantas entregou ao visitante.
 uint16_t logsPercorrer(const FiltroDeLogs& filtro, VisitanteDeLog visitante, void* contexto);

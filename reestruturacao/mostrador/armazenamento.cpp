@@ -108,6 +108,7 @@
 #include "registo.h"
 #include "relogio.h"
 #include "valores.h"
+#include "rotas.h"
 
 #define LISTA_DADOS     "armazenamento_dados.h"
 #define ESTADO          EstadoArmazenamento
@@ -961,6 +962,11 @@ static bool armazenamentoEscreverRegisto(EstadoArmazenamento& d, const RegistoNa
 //  O inventário: o espaço e a pasta
 // ---------------------------------------------------------------------------
 
+//  Em décimas de %: a mesma conta para o 7006 e para a lista dos ficheiros.
+static uint16_t armazenamentoPercentagemLivre(uint32_t livre, uint32_t total) {
+  return (uint16_t)(((uint64_t)livre * 1000ULL + total / 2) / total);
+}
+
 static void armazenamentoMedirEspaco(EstadoArmazenamento& d) {
   const uint32_t total   = (uint32_t)LittleFS.totalBytes();
   const uint32_t ocupado = (uint32_t)LittleFS.usedBytes();
@@ -970,7 +976,7 @@ static void armazenamentoMedirEspaco(EstadoArmazenamento& d) {
   d.flashLivre.definir(livre);
   d.flashReserva.definir(armazenamentoReservaPara(total));
   if (total > 0) {
-    d.flashLivrePercentagem.definir((uint16_t)(((uint64_t)livre * 1000ULL + total / 2) / total));
+    d.flashLivrePercentagem.definir(armazenamentoPercentagemLivre(livre, total));
   } else {
     d.flashLivrePercentagem.semValor();
   }
@@ -1378,39 +1384,290 @@ static void armazenamentoTarefa(void* /*parametro*/) {
 }
 
 // ---------------------------------------------------------------------------
-//  O comando ficheiros da consola
+//  A pasta: a lista e o espaço
 // ---------------------------------------------------------------------------
-//  A pasta inteira, cada ficheiro com o seu tamanho. Corre na tarefa da
-//  consola, sem tranca: um ficheiro apagado entretanto pode faltar ou sobrar,
-//  o que numa listagem não tem importância. LISTA TODOS, a configuração
-//  incluída: o nome e o tamanho não são segredo, e ver um temporário esquecido
-//  ou uma quarentena é diagnóstico.
+//  Sem tranca, como o resto da leitura: um ficheiro apagado entretanto pode
+//  faltar ou sobrar, o que numa listagem não tem importância. LISTA TODOS, a
+//  configuração incluída: o nome e o tamanho não são segredo, e ver um
+//  temporário esquecido ou uma quarentena é diagnóstico.
 
-static void armazenamentoComandoFicheiros(char** /*argumentos*/, uint8_t /*quantos*/) {
-  if (!armazenamentoMontada) {
-    Serial.printf("sem flash: %s\n", opcaoDoValor(&LISTA_DE_MontagemDaFlash, armazenamentoFase)->rotulo);
-    return;
-  }
+bool armazenamentoListarFicheiros(FicheiroDaFlash* destino, uint16_t capacidade, uint16_t& quantos,
+                                  uint16_t& total, EspacoDaFlash& espaco) {
+  quantos = 0;
+  total   = 0;
+  espaco  = {};
+  if (!armazenamentoMontada) return false;
 
-  uint16_t ficheiros = 0;
-  uint64_t bytes     = 0;
-  File     pasta     = LittleFS.open("/");
+  espaco.total = (uint32_t)LittleFS.totalBytes();
+  const uint32_t ocupado = (uint32_t)LittleFS.usedBytes();
+  espaco.livre = (ocupado < espaco.total) ? espaco.total - ocupado : 0;
+  espaco.livrePercentagem = (espaco.total > 0) ? armazenamentoPercentagemLivre(espaco.livre, espaco.total) : 0;
+
+  File pasta = LittleFS.open("/");
   if (pasta && pasta.isDirectory()) {
     File entrada = pasta.openNextFile();
     while (entrada) {
       if (!entrada.isDirectory()) {
-        Serial.printf("  %-40s %10lu B\n", entrada.name(), (unsigned long)entrada.size());
-        ficheiros++;
-        bytes += entrada.size();
+        if (destino != nullptr && quantos < capacidade) {
+          snprintf(destino[quantos].nome, sizeof(destino[quantos].nome), "%s", entrada.name());
+          destino[quantos].tamanho = (uint32_t)entrada.size();
+          quantos++;
+        }
+        total++;
       }
       entrada.close();
       entrada = pasta.openNextFile();
     }
   }
   if (pasta) pasta.close();
-  Serial.printf("  %u ficheiros, %llu B; livre %lu de %lu B\n", (unsigned)ficheiros, (unsigned long long)bytes,
-                (unsigned long)(LittleFS.totalBytes() - LittleFS.usedBytes()),
-                (unsigned long)LittleFS.totalBytes());
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+//  O comando ficheiros da consola
+// ---------------------------------------------------------------------------
+
+static const uint16_t ARMAZENAMENTO_MAXIMO_DA_LISTA = 160;
+
+static FicheiroDaFlash* armazenamentoReservarLista() {
+  const size_t bytes = sizeof(FicheiroDaFlash) * ARMAZENAMENTO_MAXIMO_DA_LISTA;
+  void*        lista = heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (lista == nullptr) lista = heap_caps_malloc(bytes, MALLOC_CAP_8BIT);
+  return static_cast<FicheiroDaFlash*>(lista);
+}
+
+static void armazenamentoComandoFicheiros(char** /*argumentos*/, uint8_t /*quantos*/) {
+  if (!armazenamentoMontada) {
+    Serial.printf("sem flash: %s\n", opcaoDoValor(&LISTA_DE_MontagemDaFlash, armazenamentoFase)->rotulo);
+    return;
+  }
+  FicheiroDaFlash* lista = armazenamentoReservarLista();
+  if (lista == nullptr) {
+    Serial.println(F("erro: sem memória para a lista"));
+    return;
+  }
+  uint16_t      quantos = 0;
+  uint16_t      total   = 0;
+  EspacoDaFlash espaco;
+  armazenamentoListarFicheiros(lista, ARMAZENAMENTO_MAXIMO_DA_LISTA, quantos, total, espaco);
+
+  uint64_t bytes = 0;
+  for (uint16_t i = 0; i < quantos; i++) {
+    Serial.printf("  %-40s %10lu B\n", lista[i].nome, (unsigned long)lista[i].tamanho);
+    bytes += lista[i].tamanho;
+  }
+  if (total > quantos) Serial.printf("  (e mais %u, que não couberam na lista)\n", (unsigned)(total - quantos));
+  Serial.printf("  %u ficheiros, %llu B; livre %lu de %lu B (%u.%u %%)\n", (unsigned)total,
+                (unsigned long long)bytes, (unsigned long)espaco.livre, (unsigned long)espaco.total,
+                (unsigned)(espaco.livrePercentagem / 10), (unsigned)(espaco.livrePercentagem % 10));
+  heap_caps_free(lista);
+}
+
+// ---------------------------------------------------------------------------
+//  As rotas
+// ---------------------------------------------------------------------------
+
+//  /api/ficheiros: a mesma lista, em JSON.
+static void armazenamentoRotaFicheiros(const PedidoDaRota& /*pedido*/, RespostaDaRota& resposta) {
+  if (!armazenamentoMontada) {
+    resposta.erro(503, opcaoDoValor(&LISTA_DE_MontagemDaFlash, armazenamentoFase)->rotulo);
+    return;
+  }
+  FicheiroDaFlash* lista = armazenamentoReservarLista();
+  if (lista == nullptr) {
+    resposta.erro(503, "sem memória para a lista");
+    return;
+  }
+  uint16_t      quantos = 0;
+  uint16_t      total   = 0;
+  EspacoDaFlash espaco;
+  armazenamentoListarFicheiros(lista, ARMAZENAMENTO_MAXIMO_DA_LISTA, quantos, total, espaco);
+
+  EscritorJson json(resposta);
+  json.abrirObjeto();
+  json.abrirLista("ficheiros");
+  uint64_t bytes = 0;
+  for (uint16_t i = 0; i < quantos; i++) {
+    json.abrirObjeto();
+    json.texto("nome", lista[i].nome);
+    json.inteiro("tamanho", lista[i].tamanho);
+    json.fecharObjeto();
+    bytes += lista[i].tamanho;
+  }
+  json.fecharLista();
+  json.inteiro("numeroDeFicheiros", total);
+  json.booleano("listaCompleta", total == quantos);
+  json.inteiro("bytesNosFicheiros", (int64_t)bytes);
+  json.inteiro("flashTotal", espaco.total);
+  json.inteiro("flashLivre", espaco.livre);
+  json.inteiro("flashLivrePercentagem", espaco.livrePercentagem);   // em décimas de %, como o 7006
+  json.fecharObjeto();
+  heap_caps_free(lista);
+}
+
+//  O que o /api/descarregar deixa sair tal como está: os registos (e as
+//  quarentenas deles), os ficheiros dos logs e a tabela da ERSE. Os
+//  temporários não. Os da configuração vão pela configuracao, ofuscados.
+static bool armazenamentoComecaPor(const char* nome, const char* prefixo) {
+  const size_t n = strlen(prefixo);
+  return strncmp(nome, prefixo, n) == 0 && nome[n] == '-';
+}
+
+static bool armazenamentoPodeSairCru(const char* nome) {
+  if (nome[0] == '/') nome++;
+  const size_t n = strlen(nome);
+  const size_t s = strlen(SUFIXO_DO_TEMPORARIO);
+  if (n >= s && strcmp(nome + n - s, SUFIXO_DO_TEMPORARIO) == 0) return false;
+  if (strcmp(nome, FICHEIRO_DA_TABELA_ERSE + 1) == 0) return true;
+  if (armazenamentoComecaPor(nome, PREFIXO_LOGS)) return true;
+  for (uint8_t f = 0; f < NUMERO_DE_FAMILIAS_DE_REGISTO; f++) {
+    if (armazenamentoComecaPor(nome, ARMAZENAMENTO_FAMILIAS[f].prefixo)) return true;
+  }
+  return false;
+}
+
+static bool armazenamentoEDaConfiguracao(const char* nome) {
+  //  "/configuracao.json" e tudo o que nasça dele: o temporário, uma
+  //  quarentena futura. A regra é a mesma para todos.
+  const char* base = FICHEIRO_DE_CONFIGURACAO + 1;           // "configuracao.json"
+  const char* ponto = strchr(base, '.');
+  const size_t n = (ponto != nullptr) ? (size_t)(ponto - base) : strlen(base);
+  if (nome[0] == '/') nome++;
+  return strncmp(nome, base, n) == 0;
+}
+
+static const size_t ARMAZENAMENTO_TAMANHO_DO_PEDACO = 16384;
+
+static uint8_t* armazenamentoReservarPedaco() {
+  return (uint8_t*)heap_caps_malloc(ARMAZENAMENTO_TAMANHO_DO_PEDACO, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+}
+
+//  /api/descarregar?nome=energia-2026-11.bin — o ficheiro inteiro e cru.
+//
+//  O TAMANHO FIXA-SE NO PRIMEIRO PEDAÇO: o mês corrente cresce enquanto se
+//  descarrega, e quem descarrega recebe o ficheiro como estava ao começar. É
+//  esse tamanho que vai no Content-Length.
+static void armazenamentoRotaDescarregar(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
+  const char* nomePedido = pedido.parametro("nome");
+  if (nomePedido == nullptr || nomePedido[0] == '\0') {
+    resposta.erro(400, "falta nome=ficheiro, como nome=energia-2026-11.bin (a lista está em /api/ficheiros)");
+    return;
+  }
+  char nome[64];
+  snprintf(nome, sizeof(nome), "%s%s", nomePedido[0] == '/' ? "" : "/", nomePedido);
+  if (strchr(nome + 1, '/') != nullptr || strstr(nome, "..") != nullptr) {
+    resposta.erro(400, "nome: só ficheiros da raiz");
+    return;
+  }
+  if (armazenamentoEDaConfiguracao(nome)) {
+    configuracaoDescarregar(nome, pedido.canalDeConfiguracao, resposta);
+    return;
+  }
+  if (!armazenamentoPodeSairCru(nome)) {
+    resposta.erro(403, "só ficheiros de registos, de logs, a tabela da ERSE e a configuração");
+    return;
+  }
+
+  uint8_t* pedaco = armazenamentoReservarPedaco();
+  if (pedaco == nullptr) {
+    resposta.erro(503, "sem memória para o pedaço");
+    return;
+  }
+
+  bool     primeiro     = true;
+  uint32_t deslocamento = 0;
+  uint32_t tamanho      = 0;
+  while (primeiro || deslocamento < tamanho) {
+    size_t   lidos        = 0;
+    uint32_t tamanhoAgora = 0;
+    if (!armazenamentoLerPedaco(nome, deslocamento, pedaco, ARMAZENAMENTO_TAMANHO_DO_PEDACO, lidos, tamanhoAgora)) {
+      if (primeiro) resposta.erro(404, "ficheiro inexistente, ou flash por montar");
+      else          resposta.interromper();
+      break;
+    }
+    if (primeiro) {
+      primeiro = false;
+      tamanho  = tamanhoAgora;
+      const size_t n    = strlen(nome);
+      const bool   json = (n > 5 && strcmp(nome + n - 5, ".json") == 0);
+      resposta.comecar(200, json ? "application/json; charset=utf-8" : "application/octet-stream",
+                       (int64_t)tamanho, nome);
+      if (tamanho == 0) break;
+    }
+    //  O que cresceu depois do primeiro pedaço não se envia.
+    const uint32_t emFalta = tamanho - deslocamento;
+    if (lidos > emFalta) lidos = emFalta;
+    if (lidos == 0) {
+      resposta.interromper();   // o ficheiro encolheu a meio
+      break;
+    }
+    resposta.escrever(pedaco, lidos);
+    if (resposta.interrompida()) break;
+    deslocamento += (uint32_t)lidos;
+  }
+  heap_caps_free(pedaco);
+}
+
+//  /api/ler?familia=energia&desde=<UTC>&quantos=N — os registos seguidos de
+//  uma família, crus e sem cabeçalho, desde o limite deste UTC, a atravessar
+//  meses e sem ler o futuro. O que não existe vem a 0xFF. Quantidades sempre
+//  em registos, nunca em tempo.
+static void armazenamentoRotaLer(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
+  const char*  textoDaFamilia = pedido.parametro("familia");
+  const Opcao* opcao          = (textoDaFamilia != nullptr) ? opcaoDoTexto(&LISTA_DE_FamiliaDeRegisto, textoDaFamilia)
+                                                            : nullptr;
+  if (opcao == nullptr) {
+    resposta.erro(400, "familia: energia|tri_energia|mono_eletrico|tri_eletrico|mono_extremos|tri_extremos");
+    return;
+  }
+  const char* textoDesde   = pedido.parametro("desde");
+  const char* textoQuantos = pedido.parametro("quantos");
+  const long long desde    = (textoDesde != nullptr) ? atoll(textoDesde) : -1;
+  const long      quantos  = (textoQuantos != nullptr) ? atol(textoQuantos) : -1;
+  if (desde <= 0) {
+    resposta.erro(400, "desde: o UTC do primeiro registo, em segundos");
+    return;
+  }
+  if (quantos < 1 || quantos > 0xFFFF) {
+    resposta.erro(400, "quantos: 1 a 65535 registos");
+    return;
+  }
+
+  const ArmazenamentoFamilia& familia = ARMAZENAMENTO_FAMILIAS[opcao->valor];
+  uint8_t* pedaco = armazenamentoReservarPedaco();
+  if (pedaco == nullptr) {
+    resposta.erro(503, "sem memória para o pedaço");
+    return;
+  }
+
+  const uint16_t porPedaco = (uint16_t)(ARMAZENAMENTO_TAMANHO_DO_PEDACO / familia.tamanhoDoRegisto);
+  int64_t        utc       = (int64_t)desde;
+  long           emFalta   = quantos;
+  char           nome[48];
+  snprintf(nome, sizeof(nome), "%s-%lld.bin", familia.prefixo, (long long)desde);
+
+  while (emFalta > 0) {
+    const uint16_t pedir = (emFalta < porPedaco) ? (uint16_t)emFalta : porPedaco;
+    uint16_t       lidos = 0;
+    const bool     leu   = armazenamentoLerRegistos(familia.familia, utc, pedir, pedaco,
+                                                    ARMAZENAMENTO_TAMANHO_DO_PEDACO, lidos);
+    if (!resposta.comecou()) {
+      if (!leu) {
+        resposta.erro(503, "sem flash, sem hora, ou a leitura falhou");
+        break;
+      }
+      resposta.comecar(200, "application/octet-stream", -1, nome);
+    }
+    if (lidos > 0) resposta.escrever(pedaco, (size_t)lidos * familia.tamanhoDoRegisto);
+    if (!leu) {
+      resposta.interromper();
+      break;
+    }
+    if (lidos < pedir || resposta.interrompida()) break;   // chegou ao agora
+    emFalta -= lidos;
+    utc += (int64_t)lidos * familia.intervaloEmSegundos;
+  }
+  heap_caps_free(pedaco);
 }
 
 // ---------------------------------------------------------------------------
@@ -1533,7 +1790,12 @@ void armazenamentoIniciar() {
   LOGS_REGISTAR_TRADUTOR(LOG_TEMPORARIOS_APAGADOS,        armazenamentoTraduzirTemporarios);
 
   consolaRegistarComando("ficheiros", armazenamentoComandoFicheiros,
-                         "os ficheiros da flash, o tamanho de cada um, e o espaço");
+                         "os ficheiros da flash, o tamanho de cada um, e o espaço livre");
+
+  //  Só locais: os dados do cliente não saem pelo túnel sem se decidir.
+  rotasRegistar(ROTA_FICHEIROS, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, armazenamentoRotaFicheiros);
+  rotasRegistar(ROTA_DESCARREGAR, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, armazenamentoRotaDescarregar);
+  rotasRegistar(ROTA_LER, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, armazenamentoRotaLer);
 
   armazenamentoTrancaDosFicheiros = xSemaphoreCreateMutex();
   memset(armazenamentoVazio, 0xFF, sizeof(armazenamentoVazio));

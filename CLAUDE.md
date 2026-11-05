@@ -14,9 +14,9 @@ Projeto ESP32 em Arduino: migração do Mostrador antigo, tarefa a tarefa, para 
 
 | N.º | Estado | Tarefas |
 |---|---|---|
-| 1.4.1 | Completas | `rede`, `base`, `sondagem_mundo`, `codec_mundo`, `relogio`, `erse`, `sistema`, `agregacao_energia`, `armazenamento`, `logs`, `agregacao_eletrica` |
+| 1.4.1 | Completas | `rede`, `base`, `sondagem_mundo`, `codec_mundo`, `relogio`, `erse`, `sistema`, `agregacao_energia`, `armazenamento`, `logs`, `agregacao_eletrica`, `ligacao_local` |
 | 1.4.2 | Infraestrutura migrada, sem dados próprios | `configuracao`, `consola` |
-| 1.4.3 | Por migrar | `ecra`, `ligacao_local`, `ligacao_remota`, `ota` |
+| 1.4.3 | Por migrar | `ecra`, `ligacao_remota`, `ota` |
 
 A `rotas.ino` antiga não é tarefa: reparte-se pelas tarefas que a usam. Esta tabela atualiza-se no fim de cada tarefa.
 
@@ -51,7 +51,7 @@ esp32:esp32:esp32s3:UploadSpeed=921600,USBMode=hwcdc,CDCOnBoot=cdc,MSCOnBoot=def
 
 ## 3. Regras de trabalho
 
-3.1. **Todos os parágrafos são numerados**, nas respostas e nos documentos, para o utilizador poder apontar um em concreto.
+3.1. **TODOS OS PARÁGRAFOS SÃO NUMERADOS, E A RESPOSTA A UM PONTO FICA NO NÚMERO DELE**, nas respostas e nos documentos, para o utilizador poder apontar um em concreto. O que se acrescenta ao ponto X.Y são os subpontos X.Y.1, X.Y.2…, e NUNCA um número novo no fim da secção. Só um assunto que ainda não tinha ponto ganha número novo.
 
 3.2. **Nunca se gera código sem ordem do utilizador, nem enquanto houver dúvidas.** As dúvidas discutem-se primeiro. Numa resposta que ainda leva perguntas, não se altera nenhum ficheiro do projeto, nem as partes já decididas.
 

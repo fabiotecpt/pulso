@@ -96,6 +96,23 @@ bool armazenamentoAcrescentarAoFicheiro(const char* nome, const uint8_t* dados, 
 bool armazenamentoLerPedaco(const char* nome, uint32_t posicao, uint8_t* destino,
                             size_t capacidade, size_t& lidos, uint32_t& tamanhoDoFicheiro);
 
+//  A pasta, medida agora: até "capacidade" ficheiros da raiz (o quantos diz
+//  quantos vieram, o total quantos há) e o espaço. A percentagem livre é em
+//  décimas, pela mesma conta do flashLivrePercentagem (7006). Falso sem flash.
+struct FicheiroDaFlash {
+  char     nome[48];
+  uint32_t tamanho;
+};
+
+struct EspacoDaFlash {
+  uint32_t total;
+  uint32_t livre;
+  uint16_t livrePercentagem;   // décimas de %
+};
+
+bool armazenamentoListarFicheiros(FicheiroDaFlash* destino, uint16_t capacidade, uint16_t& quantos,
+                                  uint16_t& total, EspacoDaFlash& espaco);
+
 //  Os ficheiros "/" + prefixo + "-NNNNNN.bin" da raiz: o menor e o maior
 //  número, e quantos são. Falso sem flash; com zero ficheiros devolve
 //  verdadeiro, com o quantos a zero.

@@ -43,6 +43,7 @@
 #include "registo.h"
 #include "logs.h"
 #include "valores.h"
+#include "rotas.h"
 
 #define LISTA_DADOS     "sistema_dados.h"
 #define ESTADO          EstadoSistema
@@ -406,6 +407,28 @@ static void sistemaTarefa(void* /*parametro*/) {
 }
 
 // ---------------------------------------------------------------------------
+//  A rota
+// ---------------------------------------------------------------------------
+//  /api/reiniciar?autorizado=1, por POST. Exige o autorizado=1 como a consola:
+//  reiniciar um produto em serviço interrompe a recolha. O motivo sai da
+//  origem, e não de um parâmetro: quem pede não o declara.
+//  >>> AQUI: uma palavra-passe, ou outro controlo de acesso. <<<
+static void sistemaRotaReiniciar(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
+  const char* autorizado = pedido.parametro("autorizado");
+  if (autorizado == nullptr || strcmp(autorizado, "1") != 0) {
+    resposta.erro(400, "falta autorizado=1");
+    return;
+  }
+  //  Responde-se PRIMEIRO; a espera mínima dá-lhe tempo de sair.
+  EscritorJson json(resposta);
+  json.abrirObjeto();
+  json.texto("motivo", sistemaNomeDoMotivoDoReinicio(REINICIO_POR_ROTA));
+  json.texto("nota", "a reiniciar");
+  json.fecharObjeto();
+  pedirReinicio(REINICIO_POR_ROTA);
+}
+
+// ---------------------------------------------------------------------------
 //  Tradutores dos logs desta tarefa
 // ---------------------------------------------------------------------------
 //  São puros: só o valor e as listas em flash.
@@ -442,6 +465,8 @@ void sistemaIniciar() {
   LOGS_REGISTAR_TRADUTOR(LOG_REINICIO_NAO_ANUNCIADO,    sistemaTraduzirRazao);
   LOGS_REGISTAR_TRADUTOR(LOG_VIDA_DO_ARRANQUE_ANTERIOR, sistemaTraduzirVida);
   LOGS_REGISTAR_TRADUTOR(LOG_REINICIO_ANTERIOR_PEDIDO,  sistemaTraduzirMotivo);
+
+  rotasRegistar(ROTA_REINICIAR, METODO_DA_ROTA_POST, ORIGEM_LOCAL, false, sistemaRotaReiniciar);
 
   //  Antes de tudo o resto: o bloco RTC ainda tem o que sobreviveu, e a partir
   //  daqui passa a ser deste arranque.

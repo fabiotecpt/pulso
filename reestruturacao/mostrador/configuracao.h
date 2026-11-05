@@ -14,6 +14,7 @@
 #pragma once
 
 #include "comum.h"
+#include "rotas.h"
 
 //  Colhe a marca da reposição deste arranque e cria a tarefa. Corre no
 //  setup(), antes do armazenamentoIniciar(), cuja tarefa precisa de saber se
@@ -48,6 +49,12 @@ bool configuracaoGravar(const ValorAGravar* valores, uint8_t quantos, char* erro
 //  Marca a reposição e pede o reinício. A reposição executa-se no arranque
 //  seguinte, antes de alguém usar os ficheiros.
 void configuracaoRepor(AmbitoDeReposicao ambito);
+
+//  O ficheiro de configuração com este nome (o /configuracao.json, ou um que
+//  nasça dele), para o /api/descarregar: no mesmo formato, com os dados que o
+//  canal ofusca a TEXTO_OFUSCADO, como os mostra a consola. Um ficheiro que não
+//  se leia como JSON não se pode ofuscar, e não sai.
+void configuracaoDescarregar(const char* nome, uint8_t canal, RespostaDaRota& resposta);
 
 //  "rede", "configuracao", "total": os mesmos nomes que a consola aceita.
 const char* configuracaoNomeDoAmbito(uint8_t ambito);

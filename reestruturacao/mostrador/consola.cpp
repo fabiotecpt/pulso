@@ -332,31 +332,35 @@ static void consolaComandoConfigurar(char** argumentos, uint8_t quantos) {
     inicio = 1;
   }
 
-  LoteDeEscrita lote;
-  escritaComecar(lote);
+  //  O lote tem 4,4 KB: vai para a PSRAM, e não para a pilha da consola.
+  LoteDeEscrita* lote = escritaNovoLote();
+  if (lote == nullptr) {
+    consolaErro("sem memória para o lote");
+    return;
+  }
   char erro[128];
+  bool aceite = true;
 
-  for (uint8_t i = inicio; i < quantos; i++) {
+  for (uint8_t i = inicio; i < quantos && aceite; i++) {
     char* igual = strchr(argumentos[i], '=');
     if (igual == nullptr) {
       snprintf(erro, sizeof(erro), "esperava nome=valor ou número=valor: %s", argumentos[i]);
-      consolaErro(erro);
-      return;
+      aceite = false;
+      break;
     }
     *igual = '\0';
-    if (!escritaAcrescentar(lote, SERIE, tarefa, argumentos[i], igual + 1, erro, sizeof(erro))) {
-      consolaErro(erro);
-      return;
-    }
+    aceite = escritaAcrescentar(*lote, SERIE, tarefa, argumentos[i], igual + 1, erro, sizeof(erro));
   }
 
-  if (!escritaAplicar(lote, erro, sizeof(erro))) {
+  if (aceite) aceite = escritaAplicar(*lote, erro, sizeof(erro));
+  if (aceite) {
+    Serial.print(F("gravado: "));
+    Serial.print(lote->numero);
+    Serial.println(F(" dados. A reiniciar para aplicar."));
+  } else {
     consolaErro(erro);
-    return;
   }
-  Serial.print(F("gravado: "));
-  Serial.print(lote.numero);
-  Serial.println(F(" dados. A reiniciar para aplicar."));
+  escritaLibertarLote(lote);
 }
 
 static void consolaComandoRepor(char** argumentos, uint8_t quantos) {
@@ -425,45 +429,14 @@ static bool consolaMostrarLog(void* /*contexto*/, const MensagemDeLog& mensagem)
 
 static void consolaComandoLogs(char** argumentos, uint8_t quantos) {
   FiltroDeLogs filtro;
-  long saltar = 0;
-  long numero = MAXIMO_DE_LOGS_POR_PEDIDO;
-  long sessao = (quantos == 0) ? 0 : TODAS_AS_SESSOES;   // sem argumentos, a atual
-
-  const char* texto = consolaParametro(argumentos, quantos, "saltar");
-  if (texto != nullptr) saltar = atol(texto);
-  texto = consolaParametro(argumentos, quantos, "quantos");
-  if (texto != nullptr) numero = atol(texto);
-  texto = consolaParametro(argumentos, quantos, "sessao");
-  if (texto != nullptr) {
-    sessao = atol(texto);
-    if (sessao < 0 || sessao > 0xFFFF) {
-      consolaErro("sessao: 0 (a atual) a 65535");
-      return;
-    }
-  }
-  texto = consolaParametro(argumentos, quantos, "nivel");
-  if (texto != nullptr) {
-    if      (strcmp(texto, "detalhe") == 0) filtro.nivelMinimo = LOG_DETALHE;
-    else if (strcmp(texto, "nota")    == 0) filtro.nivelMinimo = LOG_NOTA;
-    else if (strcmp(texto, "aviso")   == 0) filtro.nivelMinimo = LOG_AVISO;
-    else if (strcmp(texto, "falha")   == 0) filtro.nivelMinimo = LOG_FALHA;
-    else if (strcmp(texto, "evento")  == 0) filtro.nivelMinimo = LOG_EVENTO;
-    else {
-      consolaErro("nivel: detalhe|nota|aviso|falha|evento");
-      return;
-    }
-  }
-  if (saltar < 0 || saltar > 0xFFFF) {
-    consolaErro("saltar: 0 a 65535");
+  char         erro[64];
+  if (!logsFiltroDosArgumentos(quantos == 0, consolaParametro(argumentos, quantos, "sessao"),
+                               consolaParametro(argumentos, quantos, "nivel"),
+                               consolaParametro(argumentos, quantos, "quantos"),
+                               consolaParametro(argumentos, quantos, "saltar"), filtro, erro, sizeof(erro))) {
+    consolaErro(erro);
     return;
   }
-  if (numero < 1 || numero > MAXIMO_DE_LOGS_POR_PEDIDO) {
-    consolaErro("quantos: 1 a " CONSOLA_EM_TEXTO(MAXIMO_DE_LOGS_POR_PEDIDO));
-    return;
-  }
-  filtro.saltar          = (uint16_t)saltar;
-  filtro.quantos         = (uint16_t)numero;
-  filtro.sessoesParaTras = (int32_t)sessao;
 
   //  Sem isto, um registo vazio e um filtro que não apanha nada ficavam
   //  indistinguíveis de o comando não ter feito nada.

@@ -18,7 +18,11 @@
 
 #include "comum.h"
 
-static const uint8_t NUMERO_MAXIMO_DE_ITENS_POR_LOTE = 8;
+//  Uma gravação inteira cabe num lote, porque cada lote aplicado reinicia o
+//  produto: partir uma gravação em dois perdia o segundo. Hoje há 24
+//  parâmetros; cada item custa 136 B, e o lote vive na PSRAM
+//  (escritaNovoLote). Revê-se quando entrarem os do ecrã e do dinheiro.
+static const uint8_t NUMERO_MAXIMO_DE_ITENS_POR_LOTE = 32;
 
 struct ItemDeEscrita {
   const RegistoDeTarefa* tarefa;
@@ -33,6 +37,11 @@ struct LoteDeEscrita {
 
 void escritaComecar(LoteDeEscrita& lote);
 
+//  Um lote vazio na PSRAM (na interna, sem PSRAM), já começado. São 4,4 KB:
+//  não vai para a pilha de ninguém. nullptr sem memória.
+LoteDeEscrita* escritaNovoLote();
+void           escritaLibertarLote(LoteDeEscrita* lote);
+
 //  Acrescenta um par ao lote, já identificado, conferido e validado.
 //
 //  A chave é o número do dado ("4009") ou o nome dele ("nomeDaRede"). O nome
@@ -42,6 +51,17 @@ void escritaComecar(LoteDeEscrita& lote);
 //  O mesmo dado duas vezes no lote fica com o último valor.
 bool escritaAcrescentar(LoteDeEscrita& lote, uint8_t canal, const char* tarefa,
                         const char* chave, const char* texto, char* erro, size_t tamanhoDoErro);
+
+//  O mesmo, com o valor em JSON, na forma dos ficheiros e da API: os números
+//  na escala do campo (235 num dado com 1 casa é 23.5), e as opções pelo
+//  texto. A chave é o número do dado.
+//
+//  O TEXTO_OFUSCADO num dado que o canal ofusca quer dizer "mantém o que está
+//  gravado": não entra no lote, e devolve verdadeiro. Assim o que se leu pela
+//  API, ou de um ficheiro descarregado, pode voltar sem trocar uma
+//  palavra-passe por oito asteriscos.
+bool escritaAcrescentarJson(LoteDeEscrita& lote, uint8_t canal, const char* chave,
+                            JsonVariantConst valor, char* erro, size_t tamanhoDoErro);
 
 //  Aplica o lote inteiro. Verdadeiro: gravado, e o reinício está pedido.
 bool escritaAplicar(const LoteDeEscrita& lote, char* erro, size_t tamanhoDoErro);

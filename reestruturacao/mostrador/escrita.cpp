@@ -8,6 +8,7 @@
 #include "configuracao.h"
 #include "sistema.h"
 
+#include <esp_heap_caps.h>
 #include <string.h>
 #include <stdlib.h>
 
@@ -21,11 +22,12 @@ static bool escritaSoAlgarismos(const char* texto) {
   return true;
 }
 
-bool escritaAcrescentar(LoteDeEscrita& lote, uint8_t canal, const char* tarefa,
-                        const char* chave, const char* texto, char* erro, size_t tamanhoDoErro) {
-  // --- 1. o dado ---
-  const RegistoDeTarefa* dona  = nullptr;
-  const LinhaDado*       linha = nullptr;
+//  Os passos 1 e 2: o dado, e se o canal o pode escrever.
+static bool escritaIdentificar(uint8_t canal, const char* tarefa, const char* chave,
+                               const RegistoDeTarefa*& dona, const LinhaDado*& linha, char* erro,
+                               size_t tamanhoDoErro) {
+  dona  = nullptr;
+  linha = nullptr;
 
   if (escritaSoAlgarismos(chave)) {
     const unsigned long numero = strtoul(chave, nullptr, 10);
@@ -55,37 +57,89 @@ bool escritaAcrescentar(LoteDeEscrita& lote, uint8_t canal, const char* tarefa,
     return false;
   }
 
-  // --- 2. o canal ---
   //  A propriedade de escrita manda sempre: nenhum canal altera um dado fora
   //  do que ela permite.
   if ((linha->p.escrita & canal) == 0) {
     snprintf(erro, tamanhoDoErro, "%s não se pode alterar por aqui", linha->nome);
     return false;
   }
+  return true;
+}
+
+//  O lugar do dado no lote: o que já tem, ou um novo. nullptr com o lote cheio.
+static ItemDeEscrita* escritaLugar(LoteDeEscrita& lote, const LinhaDado* linha, char* erro,
+                                   size_t tamanhoDoErro) {
+  for (uint8_t i = 0; i < lote.numero; i++) {
+    if (lote.itens[i].linha == linha) return &lote.itens[i];
+  }
+  if (lote.numero >= NUMERO_MAXIMO_DE_ITENS_POR_LOTE) {
+    snprintf(erro, tamanhoDoErro, "no máximo %u dados de cada vez",
+             (unsigned)NUMERO_MAXIMO_DE_ITENS_POR_LOTE);
+    return nullptr;
+  }
+  return &lote.itens[lote.numero];
+}
+
+static void escritaGuardar(LoteDeEscrita& lote, ItemDeEscrita* item, const RegistoDeTarefa* dona,
+                           const LinhaDado* linha, const uint8_t* valor) {
+  item->tarefa = dona;
+  item->linha  = linha;
+  memcpy(item->valor, valor, TAMANHO_MAXIMO_DO_VALOR);
+  if (item == &lote.itens[lote.numero]) lote.numero++;
+}
+
+bool escritaAcrescentar(LoteDeEscrita& lote, uint8_t canal, const char* tarefa,
+                        const char* chave, const char* texto, char* erro, size_t tamanhoDoErro) {
+  const RegistoDeTarefa* dona  = nullptr;
+  const LinhaDado*       linha = nullptr;
+  if (!escritaIdentificar(canal, tarefa, chave, dona, linha, erro, tamanhoDoErro)) return false;
+
+  ItemDeEscrita* item = escritaLugar(lote, linha, erro, tamanhoDoErro);
+  if (item == nullptr) return false;
 
   // --- 3. o valor ---
-  ItemDeEscrita* item = nullptr;
-  for (uint8_t i = 0; i < lote.numero; i++) {
-    if (lote.itens[i].linha == linha) item = &lote.itens[i];
-  }
-  if (item == nullptr) {
-    if (lote.numero >= NUMERO_MAXIMO_DE_ITENS_POR_LOTE) {
-      snprintf(erro, tamanhoDoErro, "no máximo %u dados de cada vez",
-               (unsigned)NUMERO_MAXIMO_DE_ITENS_POR_LOTE);
-      return false;
-    }
-    item = &lote.itens[lote.numero];
-  }
-
   uint8_t valor[TAMANHO_MAXIMO_DO_VALOR];
   memset(valor, 0, sizeof(valor));
   if (!valorDeTexto(*linha, texto, valor, erro, tamanhoDoErro)) return false;
 
-  item->tarefa = dona;
-  item->linha  = linha;
-  memcpy(item->valor, valor, sizeof(valor));
-  if (item == &lote.itens[lote.numero]) lote.numero++;
+  escritaGuardar(lote, item, dona, linha, valor);
   return true;
+}
+
+bool escritaAcrescentarJson(LoteDeEscrita& lote, uint8_t canal, const char* chave,
+                            JsonVariantConst valor, char* erro, size_t tamanhoDoErro) {
+  const RegistoDeTarefa* dona  = nullptr;
+  const LinhaDado*       linha = nullptr;
+  if (!escritaIdentificar(canal, nullptr, chave, dona, linha, erro, tamanhoDoErro)) return false;
+
+  if ((linha->p.ofuscar & canal) != 0 && valor.is<const char*>() &&
+      strcmp(valor.as<const char*>(), TEXTO_OFUSCADO) == 0) {
+    return true;   // mantém o que está gravado
+  }
+
+  ItemDeEscrita* item = escritaLugar(lote, linha, erro, tamanhoDoErro);
+  if (item == nullptr) return false;
+
+  // --- 3. o valor ---
+  uint8_t novo[TAMANHO_MAXIMO_DO_VALOR];
+  memset(novo, 0, sizeof(novo));
+  if (!valorDeJson(*linha, valor, novo, erro, tamanhoDoErro)) return false;
+
+  escritaGuardar(lote, item, dona, linha, novo);
+  return true;
+}
+
+LoteDeEscrita* escritaNovoLote() {
+  void* memoria = heap_caps_malloc(sizeof(LoteDeEscrita), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (memoria == nullptr) memoria = heap_caps_malloc(sizeof(LoteDeEscrita), MALLOC_CAP_8BIT);
+  if (memoria == nullptr) return nullptr;
+  LoteDeEscrita* lote = static_cast<LoteDeEscrita*>(memoria);
+  escritaComecar(*lote);
+  return lote;
+}
+
+void escritaLibertarLote(LoteDeEscrita* lote) {
+  if (lote != nullptr) heap_caps_free(lote);
 }
 
 bool escritaAplicar(const LoteDeEscrita& lote, char* erro, size_t tamanhoDoErro) {

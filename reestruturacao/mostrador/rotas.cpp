@@ -1,0 +1,229 @@
+// ============================================================================
+//  rotas.cpp — O registo das rotas e a forma de responder
+// ============================================================================
+
+#include "rotas.h"
+
+#include <string.h>
+
+// ============================================================================
+//  O pedido
+// ============================================================================
+
+const char* PedidoDaRota::parametro(const char* nome) const {
+  for (uint8_t i = 0; i < numeroDeParametros; i++) {
+    if (strcmp(parametros[i].nome, nome) == 0) return parametros[i].valor;
+  }
+  return nullptr;
+}
+
+bool rotasLerCorpo(const PedidoDaRota& pedido, char* destino, size_t capacidade, size_t& lidos) {
+  lidos = 0;
+  if (destino == nullptr || capacidade == 0) return false;
+  destino[0] = '\0';
+  if (pedido.tamanhoDoCorpo + 1 > capacidade) return false;
+  if (pedido.lerCorpo == nullptr) return pedido.tamanhoDoCorpo == 0;
+
+  while (lidos < pedido.tamanhoDoCorpo) {
+    const int n = pedido.lerCorpo(pedido.contextoDoCorpo, (uint8_t*)destino + lidos,
+                                  pedido.tamanhoDoCorpo - lidos);
+    if (n <= 0) return false;
+    lidos += (size_t)n;
+  }
+  destino[lidos] = '\0';
+  return true;
+}
+
+// ============================================================================
+//  A resposta
+// ============================================================================
+
+void RespostaDaRota::escreverTexto(const char* texto) {
+  if (texto != nullptr) escrever(texto, strlen(texto));
+}
+
+void RespostaDaRota::erro(int codigo, const char* descricao) {
+  if (comecou()) {
+    interromper();
+    return;
+  }
+  comecar(codigo, "application/json; charset=utf-8", -1, nullptr);
+  EscritorJson json(*this);
+  json.abrirObjeto();
+  json.abrirObjeto("erro");
+  json.inteiro("codigo", codigo);
+  json.texto("descricao", descricao != nullptr ? descricao : "");
+  json.fecharObjeto();
+  json.fecharObjeto();
+}
+
+// ============================================================================
+//  O JSON aos pedaços
+// ============================================================================
+
+void EscritorJson::textoEntreAspas(const char* texto) {
+  resposta.escrever("\"", 1);
+  //  Junta os carateres que não precisam de escape, para não escrever um a um.
+  const char* inicio = texto;
+  const char* p      = texto;
+  for (; *p != '\0'; p++) {
+    const uint8_t c = (uint8_t)*p;
+    if (c >= 0x20 && c != '"' && c != '\\') continue;
+    if (p > inicio) resposta.escrever(inicio, (size_t)(p - inicio));
+    char escape[8];
+    switch (c) {
+      case '"':  snprintf(escape, sizeof(escape), "\\\""); break;
+      case '\\': snprintf(escape, sizeof(escape), "\\\\"); break;
+      case '\n': snprintf(escape, sizeof(escape), "\\n");  break;
+      case '\r': snprintf(escape, sizeof(escape), "\\r");  break;
+      case '\t': snprintf(escape, sizeof(escape), "\\t");  break;
+      default:   snprintf(escape, sizeof(escape), "\\u%04x", (unsigned)c); break;
+    }
+    resposta.escreverTexto(escape);
+    inicio = p + 1;
+  }
+  if (p > inicio) resposta.escrever(inicio, (size_t)(p - inicio));
+  resposta.escrever("\"", 1);
+}
+
+void EscritorJson::antes(const char* nome) {
+  const uint8_t n = (nivel < PROFUNDIDADE_MAXIMA) ? nivel : (uint8_t)(PROFUNDIDADE_MAXIMA - 1);
+  if (!primeiro[n]) resposta.escrever(",", 1);
+  primeiro[n] = false;
+  if (nome != nullptr) {
+    textoEntreAspas(nome);
+    resposta.escrever(":", 1);
+  }
+}
+
+void EscritorJson::abrirObjeto(const char* nome) {
+  antes(nome);
+  resposta.escrever("{", 1);
+  nivel++;
+  if (nivel < PROFUNDIDADE_MAXIMA) primeiro[nivel] = true;
+}
+
+void EscritorJson::fecharObjeto() {
+  if (nivel == 0) return;
+  resposta.escrever("}", 1);
+  nivel--;
+}
+
+void EscritorJson::abrirLista(const char* nome) {
+  antes(nome);
+  resposta.escrever("[", 1);
+  nivel++;
+  if (nivel < PROFUNDIDADE_MAXIMA) primeiro[nivel] = true;
+}
+
+void EscritorJson::fecharLista() {
+  if (nivel == 0) return;
+  resposta.escrever("]", 1);
+  nivel--;
+}
+
+void EscritorJson::inteiro(const char* nome, int64_t valor) {
+  antes(nome);
+  char texto[24];
+  snprintf(texto, sizeof(texto), "%lld", (long long)valor);
+  resposta.escreverTexto(texto);
+}
+
+void EscritorJson::texto(const char* nome, const char* valor) {
+  antes(nome);
+  if (valor == nullptr) resposta.escrever("null", 4);
+  else                  textoEntreAspas(valor);
+}
+
+void EscritorJson::booleano(const char* nome, bool valor) {
+  antes(nome);
+  resposta.escreverTexto(valor ? "true" : "false");
+}
+
+void EscritorJson::nulo(const char* nome) {
+  antes(nome);
+  resposta.escrever("null", 4);
+}
+
+void EscritorJson::variante(const char* nome, JsonVariantConst valor) {
+  antes(nome);
+  //  Um valor de um dado: no máximo uma lista de inteiros ou um texto de
+  //  128 B, que com os escapes cabe aqui com folga.
+  char texto[1024];
+  const size_t n = serializeJson(valor, texto, sizeof(texto));
+  if (n == 0 || n >= sizeof(texto) - 1) resposta.escrever("null", 4);
+  else                                  resposta.escrever(texto, n);
+}
+
+// ============================================================================
+//  O registo
+// ============================================================================
+
+struct EntradaDeRota {
+  const char*  caminho;
+  uint8_t      metodos;
+  uint8_t      origens;
+  FuncaoDaRota funcao;
+};
+
+static EntradaDeRota rotasTabela[NUMERO_MAXIMO_DE_ROTAS];
+static uint8_t       rotasNumero = 0;
+
+bool rotasRegistar(const char* caminho, uint8_t metodos, uint8_t origens, bool soEmDesenvolvimento,
+                   FuncaoDaRota funcao) {
+  if (caminho == nullptr || funcao == nullptr) return false;
+  if (soEmDesenvolvimento && !FIRMWARE_EM_DESENVOLVIMENTO) return true;   // não existe, e não é erro
+  if (rotasNumero >= NUMERO_MAXIMO_DE_ROTAS) return false;
+  for (uint8_t i = 0; i < rotasNumero; i++) {
+    if (strcmp(rotasTabela[i].caminho, caminho) == 0) return false;
+  }
+  rotasTabela[rotasNumero++] = {caminho, metodos, origens, funcao};
+  return true;
+}
+
+static const char* rotasNomeDosMetodos(uint8_t metodos) {
+  if (metodos == (METODO_DA_ROTA_GET | METODO_DA_ROTA_POST)) return "GET, POST";
+  return (metodos & METODO_DA_ROTA_POST) ? "POST" : "GET";
+}
+
+//  A lista do que esta origem pode usar.
+static void rotasListar(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
+  EscritorJson json(resposta);
+  json.abrirObjeto();
+  json.abrirLista("rotas");
+  for (uint8_t i = 0; i < rotasNumero; i++) {
+    const EntradaDeRota& rota = rotasTabela[i];
+    if ((rota.origens & pedido.origem) == 0) continue;
+    json.abrirObjeto();
+    json.texto("caminho", rota.caminho);
+    json.texto("metodos", rotasNomeDosMetodos(rota.metodos));
+    json.fecharObjeto();
+  }
+  json.fecharLista();
+  json.fecharObjeto();
+}
+
+void rotasServir(const char* caminho, const PedidoDaRota& pedido, RespostaDaRota& resposta) {
+  if (strcmp(caminho, "/api") == 0 || strcmp(caminho, "/api/") == 0) {
+    rotasListar(pedido, resposta);
+    return;
+  }
+  for (uint8_t i = 0; i < rotasNumero; i++) {
+    const EntradaDeRota& rota = rotasTabela[i];
+    if (strcmp(rota.caminho, caminho) != 0) continue;
+    //  A origem antes do método: a quem não pode usar a rota, não se diz mais.
+    if ((rota.origens & pedido.origem) == 0) {
+      resposta.erro(403, "rota não permitida nesta origem");
+      return;
+    }
+    if ((rota.metodos & pedido.metodo) == 0) {
+      char texto[48];
+      snprintf(texto, sizeof(texto), "método não aceite; esta rota aceita %s", rotasNomeDosMetodos(rota.metodos));
+      resposta.erro(405, texto);
+      return;
+    }
+    rota.funcao(pedido, resposta);
+    return;
+  }
+  resposta.erro(404, "rota inexistente; a lista está em /api");
+}

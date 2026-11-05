@@ -83,3 +83,8 @@ bool valorDeJson(const LinhaDado& linha, JsonVariantConst valor, void* destino, 
 //  O valor como se guarda. A opção vai pelo texto, para o ficheiro continuar
 //  válido se as opções forem reordenadas.
 void valorParaJson(const LinhaDado& linha, const void* campo, JsonVariant destino);
+
+//  O mesmo, para um canal, com a regra do valorFormatarNoCanal: onde a linha
+//  manda ofuscar, sai TEXTO_OFUSCADO, ou o texto vazio num texto vazio. É o
+//  que a API e o descarregamento da configuração escrevem.
+void valorParaJsonNoCanal(const LinhaDado& linha, const void* campo, uint8_t canal, JsonVariant destino);
