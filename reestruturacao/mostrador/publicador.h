@@ -19,6 +19,22 @@
 
 #include "comum.h"
 
+//  Como se escrevem os nascimentos no texto: pela forma de cada linha
+//  (.nascimentoComo), que é o de omissão, ou todos pela idade, pelo instante
+//  cru (na forma da coluna dos logs, para os cruzar), ou pela hora ISO.
+enum FormaDoNascimento : uint8_t {
+  NASCIMENTO_PELA_IDADE    = 0,
+  NASCIMENTO_PELO_INSTANTE = 1,
+  NASCIMENTO_PELA_HORA_ISO = 2,
+  NASCIMENTO_PELA_LINHA    = 3
+};
+
+//  Uma tarefa em texto, como o estados da consola: é a consola que a chama
+//  com a Serial e o canal SERIE, e a rota com formato=texto, com a resposta.
+//  Um grupo nullptr é todos.
+void publicadorEscreverTarefaEmTexto(Print& saida, const RegistoDeTarefa& tarefa, uint8_t canal,
+                                     FormaDoNascimento forma, bool ocultarInexistentes, const char* grupo);
+
 //  As três rotas, no registo das rotas. Chama-o a porta que as serve, no
 //  Iniciar() dela.
 void publicadorRegistarRotas();

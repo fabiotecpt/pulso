@@ -109,6 +109,7 @@
 #include "relogio.h"
 #include "valores.h"
 #include "rotas.h"
+#include "erse.h"
 
 #define LISTA_DADOS     "armazenamento_dados.h"
 #define ESTADO          EstadoArmazenamento
@@ -1436,14 +1437,15 @@ static FicheiroDaFlash* armazenamentoReservarLista() {
   return static_cast<FicheiroDaFlash*>(lista);
 }
 
-static void armazenamentoComandoFicheiros(char** /*argumentos*/, uint8_t /*quantos*/) {
+//  O texto da lista, o mesmo na consola e na rota (formato=texto).
+static void armazenamentoFicheirosEmTexto(Print& saida) {
   if (!armazenamentoMontada) {
-    Serial.printf("sem flash: %s\n", opcaoDoValor(&LISTA_DE_MontagemDaFlash, armazenamentoFase)->rotulo);
+    saida.printf("sem flash: %s\n", opcaoDoValor(&LISTA_DE_MontagemDaFlash, armazenamentoFase)->rotulo);
     return;
   }
   FicheiroDaFlash* lista = armazenamentoReservarLista();
   if (lista == nullptr) {
-    Serial.println(F("erro: sem memória para a lista"));
+    saida.println("erro: sem memória para a lista");
     return;
   }
   uint16_t      quantos = 0;
@@ -1453,14 +1455,18 @@ static void armazenamentoComandoFicheiros(char** /*argumentos*/, uint8_t /*quant
 
   uint64_t bytes = 0;
   for (uint16_t i = 0; i < quantos; i++) {
-    Serial.printf("  %-40s %10lu B\n", lista[i].nome, (unsigned long)lista[i].tamanho);
+    saida.printf("  %-40s %10lu B\n", lista[i].nome, (unsigned long)lista[i].tamanho);
     bytes += lista[i].tamanho;
   }
-  if (total > quantos) Serial.printf("  (e mais %u, que não couberam na lista)\n", (unsigned)(total - quantos));
-  Serial.printf("  %u ficheiros, %llu B; livre %lu de %lu B (%u.%u %%)\n", (unsigned)total,
-                (unsigned long long)bytes, (unsigned long)espaco.livre, (unsigned long)espaco.total,
-                (unsigned)(espaco.livrePercentagem / 10), (unsigned)(espaco.livrePercentagem % 10));
+  if (total > quantos) saida.printf("  (e mais %u, que não couberam na lista)\n", (unsigned)(total - quantos));
+  saida.printf("  %u ficheiros, %llu B; livre %lu de %lu B (%u.%u %%)\n", (unsigned)total,
+               (unsigned long long)bytes, (unsigned long)espaco.livre, (unsigned long)espaco.total,
+               (unsigned)(espaco.livrePercentagem / 10), (unsigned)(espaco.livrePercentagem % 10));
   heap_caps_free(lista);
+}
+
+static void armazenamentoComandoFicheiros(char** /*argumentos*/, uint8_t /*quantos*/) {
+  armazenamentoFicheirosEmTexto(Serial);
 }
 
 // ---------------------------------------------------------------------------
@@ -1468,7 +1474,21 @@ static void armazenamentoComandoFicheiros(char** /*argumentos*/, uint8_t /*quant
 // ---------------------------------------------------------------------------
 
 //  /api/ficheiros: a mesma lista, em JSON.
-static void armazenamentoRotaFicheiros(const PedidoDaRota& /*pedido*/, RespostaDaRota& resposta) {
+static const ArgumentoDaRota ARMAZENAMENTO_ARGUMENTOS_DE_FICHEIROS[] = {
+    {"formato", "json|texto", "json (por omissão), ou o texto do comando ficheiros, para ler no browser"}};
+
+static void armazenamentoRotaFicheiros(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
+  const char* formato = pedido.parametro("formato");
+  if (formato != nullptr && strcmp(formato, "texto") == 0) {
+    resposta.comecar(200, "text/plain; charset=utf-8", -1, nullptr);
+    TextoDaRota saida(resposta);
+    armazenamentoFicheirosEmTexto(saida);
+    return;
+  }
+  if (formato != nullptr && strcmp(formato, "json") != 0) {
+    resposta.erro(400, "formato: json|texto");
+    return;
+  }
   if (!armazenamentoMontada) {
     resposta.erro(503, opcaoDoValor(&LISTA_DE_MontagemDaFlash, armazenamentoFase)->rotulo);
     return;
@@ -1563,6 +1583,35 @@ static void armazenamentoRotaDescarregar(const PedidoDaRota& pedido, RespostaDaR
     resposta.erro(400, "nome: só ficheiros da raiz");
     return;
   }
+  const char* formato = pedido.parametro("formato");
+  const char* origem  = pedido.parametro("origem");
+  const bool  emTexto = (formato != nullptr && strcmp(formato, "texto") == 0);
+  if (formato != nullptr && !emTexto && strcmp(formato, "bin") != 0) {
+    resposta.erro(400, "formato: bin|texto");
+    return;
+  }
+  const bool doCodigo = (origem != nullptr && strcmp(origem, "codigo") == 0);
+  if (origem != nullptr && !doCodigo && strcmp(origem, "flash") != 0) {
+    resposta.erro(400, "origem: flash|codigo");
+    return;
+  }
+  if (origem != nullptr && strcmp(nome, FICHEIRO_DA_TABELA_ERSE) != 0) {
+    resposta.erro(400, "a origem só se aplica à tabela_erse.json");
+    return;
+  }
+  if (doCodigo) {
+    //  A tabela do firmware não é um ficheiro da flash: vem da erse.
+    const char* texto   = nullptr;
+    size_t      tamanho = 0;
+    erseTabelaDoCodigo(texto, tamanho);
+    resposta.comecar(200, "application/json; charset=utf-8", (int64_t)tamanho, FICHEIRO_DA_TABELA_ERSE);
+    resposta.escrever(texto, tamanho);
+    return;
+  }
+  if (emTexto) {
+    logsDescarregarEmTexto(nome, resposta);   // é a logs a dona do formato
+    return;
+  }
   if (armazenamentoEDaConfiguracao(nome)) {
     configuracaoDescarregar(nome, pedido.canalDeConfiguracao, resposta);
     return;
@@ -1613,7 +1662,9 @@ static void armazenamentoRotaDescarregar(const PedidoDaRota& pedido, RespostaDaR
 }
 
 static const ArgumentoDaRota ARMAZENAMENTO_ARGUMENTOS_DE_DESCARREGAR[] = {
-    {"nome", "energia-2026-11.bin", "o ficheiro, da lista do /api/ficheiros"}};
+    {"nome", "energia-2026-11.bin", "o ficheiro, da lista do /api/ficheiros"},
+    {"formato", "bin|texto", "num ficheiro dos logs, texto dá-o traduzido, com as linhas da consola (logs-NNNNNN.txt)"},
+    {"origem", "flash|codigo", "na tabela_erse.json: a gravada na flash (por omissão) ou a do código do firmware"}};
 
 static const ArgumentoDaRota ARMAZENAMENTO_ARGUMENTOS_DE_LER[] = {
     {"familia", "energia|tri_energia|mono_eletrico|tri_eletrico|mono_extremos|tri_extremos", "a família dos registos"},
@@ -1806,9 +1857,9 @@ void armazenamentoIniciar() {
 
   //  Só locais: os dados do cliente não saem pelo túnel sem se decidir.
   rotasRegistar(ROTA_FICHEIROS, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, armazenamentoRotaFicheiros,
-                "os ficheiros da flash, o tamanho de cada um, e o espaço livre");
+                "os ficheiros da flash, o tamanho de cada um, e o espaço livre", ARMAZENAMENTO_ARGUMENTOS_DE_FICHEIROS);
   rotasRegistar(ROTA_DESCARREGAR, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, armazenamentoRotaDescarregar,
-                "um ficheiro inteiro; o da configuração sai com as palavras-passe ofuscadas",
+                "a única rota que guarda ficheiros: um ficheiro inteiro, com o tamanho à cabeça; o da configuração sai com as palavras-passe ofuscadas",
                 ARMAZENAMENTO_ARGUMENTOS_DE_DESCARREGAR);
   rotasRegistar(ROTA_LER, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, armazenamentoRotaLer,
                 "os registos seguidos de uma família, crus, sem cabeçalho; o que não existe vem a 0xFF",

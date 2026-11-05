@@ -39,7 +39,9 @@ struct FiltroDaPublicacao {
   uint8_t                canal;
   bool                   configuracao;         // a rota da configuração: com o formulário
   FormaDaPublicacao      forma;
+  bool                   emTexto;              // formato=texto: o texto da consola
   bool                   tempoIso;             // compacta: os tempos pela hora ISO
+  FormaDoNascimento      nascimentos;          // texto: a forma dos nascimentos
   bool                   ocultarInexistentes;
   const char*            grupo;                // prefixo; nullptr = todos
   const RegistoDeTarefa* tarefa;               // nullptr = todas
@@ -75,13 +77,24 @@ static bool publicadorMostra(const FiltroDaPublicacao& f, const LinhaDado& linha
 //  Falso com o erro já escrito na resposta.
 static bool publicadorLerFiltro(const PedidoDaRota& pedido, FiltroDaPublicacao& f, RespostaDaRota& resposta) {
   f.forma               = FORMA_DESCRITIVA;
+  f.emTexto             = false;
   f.tempoIso            = false;
+  f.nascimentos         = NASCIMENTO_PELA_LINHA;
   f.ocultarInexistentes = false;
   f.grupo               = pedido.parametro("grupo");
   f.tarefa              = nullptr;
   f.quantosNumeros      = 0;
 
-  const char* texto = pedido.parametro("forma");
+  const char* texto = pedido.parametro("formato");
+  if (texto != nullptr) {
+    if      (strcmp(texto, "texto") == 0) f.emTexto = true;
+    else if (strcmp(texto, "json") != 0) {
+      resposta.erro(400, "formato: json|texto");
+      return false;
+    }
+  }
+
+  texto = pedido.parametro("forma");
   if (texto != nullptr) {
     if      (strcmp(texto, "compacta") == 0)   f.forma = FORMA_COMPACTA;
     else if (strcmp(texto, "descritiva") == 0) f.forma = FORMA_DESCRITIVA;
@@ -91,8 +104,18 @@ static bool publicadorLerFiltro(const PedidoDaRota& pedido, FiltroDaPublicacao& 
     }
   }
 
+  //  No JSON, o tempo diz como saem os tempos da compacta; no texto, como na
+  //  consola, a forma dos nascimentos.
   texto = pedido.parametro("tempo");
-  if (texto != nullptr) {
+  if (texto != nullptr && f.emTexto) {
+    if      (strcmp(texto, "idade") == 0)    f.nascimentos = NASCIMENTO_PELA_IDADE;
+    else if (strcmp(texto, "instante") == 0) f.nascimentos = NASCIMENTO_PELO_INSTANTE;
+    else if (strcmp(texto, "iso") == 0)      f.nascimentos = NASCIMENTO_PELA_HORA_ISO;
+    else {
+      resposta.erro(400, "tempo, no texto: idade|instante|iso");
+      return false;
+    }
+  } else if (texto != nullptr) {
     if      (strcmp(texto, "iso") == 0)      f.tempoIso = true;
     else if (strcmp(texto, "instante") == 0) f.tempoIso = false;
     else {
@@ -433,6 +456,130 @@ static void publicadorCompacta(RespostaDaRota& resposta, const FiltroDaPublicaca
 }
 
 // ============================================================================
+//  O texto: o estados da consola
+// ============================================================================
+//  O mesmo texto na consola e na rota (formato=texto): uma tarefa por bloco,
+//  os grupos pela ordem em que aparecem na lista, e cada dado numa linha:
+//      4009* nomeDaRede                  : Casa
+//      108   tensaoL1                    : 227.6 V                    há +0000:00:00:08.710
+//  o número (com "*" nos que se guardam), o nome, o valor no canal, e nos
+//  dados com nascimento o nascimento à frente. Sem valor sai "—".
+
+static const uint8_t     PUBLICADOR_LARGURA_DO_NUMERO = 6;
+static const uint8_t     PUBLICADOR_MAXIMO_DE_GRUPOS  = 40;
+static const char* const PUBLICADOR_AUSENTE           = "—";
+
+static void publicadorAlinhado(Print& saida, const char* texto, size_t largura) {
+  saida.print(texto);
+  for (size_t n = carateresDoTexto(texto); n < largura; n++) saida.write(' ');
+}
+
+static void publicadorLinhaEmTexto(Print& saida, const LinhaDado& linha, const uint8_t* estado, uint8_t canal,
+                                   FormaDoNascimento forma) {
+  char numero[8];
+  snprintf(numero, sizeof(numero), "%u%s", (unsigned)linha.numero, (linha.p.ficheiro != FICHEIRO_NENHUM) ? "*" : "");
+
+  char       valor[TAMANHO_DO_TEXTO_DE_UM_VALOR];
+  const bool comValor = registoValorJaExiste(linha, estado);
+  if (comValor) valorFormatarNoCanal(linha, estado + linha.posicao, canal, valor, sizeof(valor));
+  else          snprintf(valor, sizeof(valor), "%s", PUBLICADOR_AUSENTE);
+
+  saida.print("    ");
+  publicadorAlinhado(saida, numero, PUBLICADOR_LARGURA_DO_NUMERO);
+  publicadorAlinhado(saida, linha.nome, LARGURA_DO_NOME);
+  saida.print(": ");
+
+  if (!linha.p.nascimento || !comValor) {
+    saida.println(valor);
+    return;
+  }
+
+  const int64_t nascimento = registoNascimento(linha, estado);
+  char          tempo[TAMANHO_DO_TEXTO_DE_UM_VALOR];
+  if (forma == NASCIMENTO_PELA_LINHA) {
+    forma = (linha.p.nascimentoComo == TEMPO_ISO) ? NASCIMENTO_PELA_HORA_ISO : NASCIMENTO_PELA_IDADE;
+  }
+  switch (forma) {
+    case NASCIMENTO_PELO_INSTANTE: formatarTempo(TEMPO_DURACAO, nascimento, tempo, sizeof(tempo)); break;
+    case NASCIMENTO_PELA_HORA_ISO: formatarTempo(TEMPO_ISO, nascimento, tempo, sizeof(tempo));     break;
+    default:                       formatarTempo(TEMPO_IDADE, nascimento, tempo, sizeof(tempo));   break;
+  }
+  publicadorAlinhado(saida, valor, LARGURA_DO_VALOR);
+  saida.print(' ');
+  saida.println(tempo);
+}
+
+//  Uma tarefa inteira, de uma fotografia só, na PSRAM. Falso sem memória.
+static bool publicadorTarefaEmTexto(Print& saida, const RegistoDeTarefa& tarefa, const FiltroDaPublicacao& f) {
+  uint8_t* fotografia = publicadorFotografar(tarefa);
+  if (fotografia == nullptr) {
+    saida.print(tarefa.nome);
+    saida.println(": sem memória para a fotografia");
+    return false;
+  }
+
+  saida.println(tarefa.nome);
+
+  const char* grupos[PUBLICADOR_MAXIMO_DE_GRUPOS];
+  uint8_t     numeroDeGrupos = 0;
+  for (uint16_t i = 0; i < tarefa.numeroDeDados; i++) {
+    const LinhaDado& linha = tarefa.tabela[i];
+    if (!publicadorMostra(f, linha, fotografia)) continue;
+    bool conhecido = false;
+    for (uint8_t g = 0; g < numeroDeGrupos; g++) {
+      if (strcmp(grupos[g], linha.p.grupo) == 0) conhecido = true;
+    }
+    if (!conhecido && numeroDeGrupos < PUBLICADOR_MAXIMO_DE_GRUPOS) grupos[numeroDeGrupos++] = linha.p.grupo;
+  }
+
+  for (uint8_t g = 0; g < numeroDeGrupos; g++) {
+    if (grupos[g][0] != '\0') {
+      saida.print("  ");
+      saida.println(grupos[g]);
+    }
+    for (uint16_t i = 0; i < tarefa.numeroDeDados; i++) {
+      const LinhaDado& linha = tarefa.tabela[i];
+      if (!publicadorMostra(f, linha, fotografia)) continue;
+      if (strcmp(linha.p.grupo, grupos[g]) != 0) continue;
+      publicadorLinhaEmTexto(saida, linha, fotografia, f.canal, f.nascimentos);
+    }
+  }
+  saida.println();
+
+  heap_caps_free(fotografia);
+  return true;
+}
+
+void publicadorEscreverTarefaEmTexto(Print& saida, const RegistoDeTarefa& tarefa, uint8_t canal,
+                                     FormaDoNascimento forma, bool ocultarInexistentes, const char* grupo) {
+  FiltroDaPublicacao f;
+  f.canal               = canal;
+  f.configuracao        = false;
+  f.forma               = FORMA_DESCRITIVA;
+  f.emTexto             = true;
+  f.tempoIso            = false;
+  f.nascimentos         = forma;
+  f.ocultarInexistentes = ocultarInexistentes;
+  f.grupo               = grupo;
+  f.tarefa              = &tarefa;
+  f.quantosNumeros      = 0;
+  publicadorTarefaEmTexto(saida, tarefa, f);
+}
+
+static void publicadorTexto(RespostaDaRota& resposta, const FiltroDaPublicacao& f) {
+  resposta.comecar(200, "text/plain; charset=utf-8", -1, nullptr);
+  TextoDaRota saida(resposta);
+  for (uint8_t t = 0; t < registoQuantas() && !resposta.interrompida(); t++) {
+    const RegistoDeTarefa& tarefa = *registoPorIndice(t);
+    if (!publicadorPedeTarefa(f, tarefa)) continue;
+    if (!publicadorTarefaEmTexto(saida, tarefa, f)) {
+      resposta.interromper();
+      break;
+    }
+  }
+}
+
+// ============================================================================
 //  As rotas
 // ============================================================================
 
@@ -442,7 +589,8 @@ static void publicadorPublicar(const PedidoDaRota& pedido, RespostaDaRota& respo
   f.canal        = canal;
   f.configuracao = configuracao;
   if (!publicadorLerFiltro(pedido, f, resposta)) return;
-  if (f.forma == FORMA_COMPACTA) publicadorCompacta(resposta, f);
+  if (f.emTexto)                      publicadorTexto(resposta, f);
+  else if (f.forma == FORMA_COMPACTA) publicadorCompacta(resposta, f);
   else                           publicadorDescritiva(resposta, f);
 }
 
@@ -519,10 +667,13 @@ static void publicadorRotaConfiguracao(const PedidoDaRota& pedido, RespostaDaRot
 #define PUBLICADOR_ARGUMENTOS_DO_FILTRO                                                                          \
   {"tarefa", "nome de uma tarefa", "só essa tarefa; sem ele, todas"},                                          \
   {"numeros", "4013,4008", "só estes dados, até 64"},                                                          \
-  {"forma", "compacta|descritiva", "a compacta é número e valor; a descritiva, tudo (por omissão)"},           \
+  {"formato", "json|texto", "json (por omissão), ou o texto da consola, para ler no browser"},               \
+  {"forma", "compacta|descritiva", "no JSON: a compacta é número e valor; a descritiva, tudo (por omissão)"},   \
   {"ocultar", "0|1", "1 esconde o que o contador em vigor não tem"},                                           \
   {"grupo", "texto", "só os grupos cujo nome começa assim"},                                                   \
-  {"tempo", "instante|iso", "na compacta, os tempos pelo instante cru (por omissão) ou pela hora ISO"}
+  {"tempo", "instante|iso, ou idade|instante|iso no texto",                                                    \
+   "na compacta, os tempos pelo instante cru (por omissão) ou pela hora ISO; no texto, como na consola, "      \
+   "todos os nascimentos numa forma (por omissão, cada um pela da sua linha)"}
 
 static const ArgumentoDaRota PUBLICADOR_ARGUMENTOS_DOS_ESTADOS[] = {PUBLICADOR_ARGUMENTOS_DO_FILTRO};
 

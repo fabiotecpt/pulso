@@ -1039,16 +1039,15 @@ static void erseTraduzirMontagem(int32_t, char* destino, size_t tamanho) {
 // ---------------------------------------------------------------------------
 //  A rota
 // ---------------------------------------------------------------------------
-//  A tabela em JSON, tal como está: a que está em uso (a da flash, se for
-//  válida e mais recente, ou a do código), ou a do código com origem=codigo.
-//  Com descarregar=1 o browser guarda-a como ficheiro.
+//  A tabela em JSON, tal como está, para ver: a que está em uso (a da flash,
+//  se for válida e mais recente, ou a do código), ou a do código com
+//  origem=codigo. Para a guardar, é o /api/descarregar.
 //
 //  >>> AQUI: aceitar uma tabela nova por POST, que se grava em
 //      FICHEIRO_DA_TABELA_ERSE e entra no arranque seguinte se for mais
 //      recente (arquitetura.md, 22.2.8). <<<
 static const ArgumentoDaRota ERSE_ARGUMENTOS_DA_ROTA[] = {
-    {"origem", "uso|codigo", "a tabela em uso (por omissão) ou a do código"},
-    {"descarregar", "1", "guarda-a como tabela_erse.json"}};
+    {"origem", "uso|codigo", "a tabela em uso (por omissão) ou a do código"}};
 
 static void erseRota(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
   const char* origem = pedido.parametro("origem");
@@ -1057,7 +1056,6 @@ static void erseRota(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
     resposta.erro(400, "origem: uso|codigo");
     return;
   }
-  const char* descarregar = pedido.parametro("descarregar");
 
   const char* texto   = nullptr;
   size_t      tamanho = 0;
@@ -1067,8 +1065,7 @@ static void erseRota(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
     resposta.erro(503, "sem tabela");
     return;
   }
-  resposta.comecar(200, "application/json; charset=utf-8", (int64_t)tamanho,
-                   (descarregar != nullptr && strcmp(descarregar, "1") == 0) ? FICHEIRO_DA_TABELA_ERSE : nullptr);
+  resposta.comecar(200, "application/json; charset=utf-8", (int64_t)tamanho, nullptr);
   resposta.escrever(texto, tamanho);
 }
 

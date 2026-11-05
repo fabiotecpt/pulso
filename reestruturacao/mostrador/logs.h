@@ -16,6 +16,7 @@
 #pragma once
 
 #include "comum.h"
+#include "rotas.h"
 
 //  A SituacaoDosLogs vem da lista (logs_dados.h).
 #define LISTA_DADOS "logs_dados.h"
@@ -120,6 +121,11 @@ bool logsRegistarTradutor(uint16_t codigo, TradutorDeValorDeLog tradutor);
 //  eles, e sem a sessão percorrem-se todas. Falso com o erro escrito.
 bool logsFiltroDosArgumentos(bool semArgumentos, const char* sessao, const char* nivel, const char* quantos,
                              const char* saltar, FiltroDeLogs& filtro, char* erro, size_t tamanhoDoErro);
+
+//  Um ficheiro dos logs (/logs-NNNNNN.bin) em texto, com as linhas da
+//  consola, para o /api/descarregar com formato=texto. Sai com o
+//  Content-Length, como os outros ficheiros.
+void logsDescarregarEmTexto(const char* nome, RespostaDaRota& resposta);
 
 //  Do mais recente para trás: primeiro o anel, depois os ficheiros, do mais
 //  novo ao mais velho. Devolve quantas entregou ao visitante.

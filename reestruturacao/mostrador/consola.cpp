@@ -33,6 +33,7 @@
 #include "configuracao.h"
 #include "sistema.h"
 #include "logs.h"
+#include "publicador.h"
 
 #include <esp_heap_caps.h>
 #include <string.h>
@@ -42,12 +43,8 @@ static TaskHandle_t consolaHandle = nullptr;
 
 static const uint16_t CONSOLA_TAMANHO_DA_LINHA      = 256;
 static const uint8_t  CONSOLA_MAXIMO_DE_ARGUMENTOS  = 16;
-static const uint8_t  CONSOLA_MAXIMO_DE_GRUPOS      = 40;
-static const uint8_t  CONSOLA_LARGURA_DO_NUMERO     = 6;
 static const uint8_t  CONSOLA_LARGURA_DO_COMANDO    = 14;
 
-//  O que se escreve no lugar de um dado sem valor.
-static const char* const CONSOLA_AUSENTE = "—";
 
 static char     consolaLinha[CONSOLA_TAMANHO_DA_LINHA];
 static uint16_t consolaOcupacao = 0;
@@ -60,123 +57,6 @@ static uint16_t consolaOcupacao = 0;
 static void consolaEscreverAlinhado(const char* texto, size_t largura) {
   Serial.print(texto);
   for (size_t n = carateresDoTexto(texto); n < largura; n++) Serial.write(' ');
-}
-
-//  Como se escrevem os nascimentos: pela forma de cada linha (.nascimentoComo),
-//  que é o de omissão, ou todos pela idade, pelo instante cru (na forma da
-//  coluna dos logs, para os cruzar), ou pela hora ISO.
-enum FormaDoNascimento : uint8_t {
-  NASCIMENTO_PELA_IDADE    = 0,
-  NASCIMENTO_PELO_INSTANTE = 1,
-  NASCIMENTO_PELA_HORA_ISO = 2,
-  NASCIMENTO_PELA_LINHA    = 3
-};
-
-static void consolaMostrarDado(const LinhaDado& linha, const uint8_t* estado,
-                               FormaDoNascimento forma) {
-  char numero[8];
-  snprintf(numero, sizeof(numero), "%u%s", (unsigned)linha.numero,
-           (linha.p.ficheiro != FICHEIRO_NENHUM) ? "*" : "");
-
-  char       valor[TAMANHO_DO_TEXTO_DE_UM_VALOR];
-  const bool valorJaExiste = registoValorJaExiste(linha, estado);
-  if (valorJaExiste) valorFormatarNoCanal(linha, estado + linha.posicao, SERIE, valor, sizeof(valor));
-  else               snprintf(valor, sizeof(valor), "%s", CONSOLA_AUSENTE);
-
-  Serial.print(F("    "));
-  consolaEscreverAlinhado(numero, CONSOLA_LARGURA_DO_NUMERO);
-  consolaEscreverAlinhado(linha.nome, LARGURA_DO_NOME);
-  Serial.print(F(": "));
-
-  if (!linha.p.nascimento || !valorJaExiste) {
-    Serial.println(valor);
-    return;
-  }
-
-  //  O nascimento à frente do valor.
-  const int64_t nascimento = registoNascimento(linha, estado);
-  char          tempo[TAMANHO_DO_TEXTO_DE_UM_VALOR];
-  if (forma == NASCIMENTO_PELA_LINHA) {
-    forma = (linha.p.nascimentoComo == TEMPO_ISO) ? NASCIMENTO_PELA_HORA_ISO : NASCIMENTO_PELA_IDADE;
-  }
-  switch (forma) {
-    case NASCIMENTO_PELO_INSTANTE: formatarTempo(TEMPO_DURACAO, nascimento, tempo, sizeof(tempo)); break;
-    case NASCIMENTO_PELA_HORA_ISO: formatarTempo(TEMPO_ISO, nascimento, tempo, sizeof(tempo));     break;
-    default:                       formatarTempo(TEMPO_IDADE, nascimento, tempo, sizeof(tempo));   break;
-  }
-  consolaEscreverAlinhado(valor, LARGURA_DO_VALOR);
-  Serial.print(' ');
-  Serial.println(tempo);
-}
-
-//  O que o pedido do estados filtra, para além da leitura de cada linha.
-//    ocultar   esconde as linhas que a dona diz que o contador em vigor não
-//              tem; por omissão mostra-se tudo
-//    grupo     só os grupos cujo nome começa por este texto; nullptr = todos
-struct FiltroDosEstados {
-  bool        ocultarInexistentes;
-  const char* grupo;
-};
-
-//  Uma linha aparece com SERIE na leitura, e, com ocultar=1, enquanto a dona
-//  não disser que o contador em vigor não a tem.
-static bool consolaMostra(const LinhaDado& linha, const uint8_t* estado,
-                          const FiltroDosEstados& filtro) {
-  if ((linha.p.leitura & SERIE) == 0) return false;
-  if (filtro.ocultarInexistentes && !registoExisteNoContador(linha, estado)) return false;
-  if (filtro.grupo != nullptr && strncmp(linha.p.grupo, filtro.grupo, strlen(filtro.grupo)) != 0) {
-    return false;
-  }
-  return true;
-}
-
-//  Uma tarefa inteira, de uma fotografia só: todos os valores vêm da mesma
-//  publicação. A fotografia vai para a PSRAM, para não pesar na pilha.
-static void consolaMostrarTarefa(const RegistoDeTarefa& tarefa, FormaDoNascimento forma,
-                                 const FiltroDosEstados& filtro) {
-  uint8_t* fotografia = static_cast<uint8_t*>(
-      heap_caps_malloc(tarefa.tamanhoDoEstado, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-  if (fotografia == nullptr) {
-    fotografia = static_cast<uint8_t*>(heap_caps_malloc(tarefa.tamanhoDoEstado, MALLOC_CAP_8BIT));
-  }
-  if (fotografia == nullptr) {
-    Serial.print(tarefa.nome);
-    Serial.println(F(": sem memória para a fotografia"));
-    return;
-  }
-  memset(fotografia, 0, tarefa.tamanhoDoEstado);
-  tarefa.fotografar(fotografia);
-
-  Serial.println(tarefa.nome);
-
-  //  Os grupos pela ordem em que aparecem na lista.
-  const char* grupos[CONSOLA_MAXIMO_DE_GRUPOS];
-  uint8_t     numeroDeGrupos = 0;
-  for (uint16_t i = 0; i < tarefa.numeroDeDados; i++) {
-    const LinhaDado& linha = tarefa.tabela[i];
-    if (!consolaMostra(linha, fotografia, filtro)) continue;
-    bool conhecido = false;
-    for (uint8_t g = 0; g < numeroDeGrupos; g++) {
-      if (strcmp(grupos[g], linha.p.grupo) == 0) conhecido = true;
-    }
-    if (!conhecido && numeroDeGrupos < CONSOLA_MAXIMO_DE_GRUPOS) grupos[numeroDeGrupos++] = linha.p.grupo;
-  }
-
-  for (uint8_t g = 0; g < numeroDeGrupos; g++) {
-    if (grupos[g][0] != '\0') {
-      Serial.print(F("  "));
-      Serial.println(grupos[g]);
-    }
-    for (uint16_t i = 0; i < tarefa.numeroDeDados; i++) {
-      const LinhaDado& linha = tarefa.tabela[i];
-      if (!consolaMostra(linha, fotografia, filtro)) continue;
-      if (strcmp(linha.p.grupo, grupos[g]) != 0) continue;
-      consolaMostrarDado(linha, fotografia, forma);
-    }
-  }
-  Serial.println();
-
-  heap_caps_free(fotografia);
 }
 
 static void consolaErro(const char* texto) {
@@ -290,11 +170,12 @@ static void consolaComandoEstados(char** argumentos, uint8_t quantos) {
     }
   }
 
-  FiltroDosEstados filtro = {false, consolaParametro(argumentos, quantos, "grupo")};
-  const char*      ocultar = consolaParametro(argumentos, quantos, "ocultar");
+  const char* grupo                = consolaParametro(argumentos, quantos, "grupo");
+  bool        ocultarInexistentes  = false;
+  const char* ocultar              = consolaParametro(argumentos, quantos, "ocultar");
   if (ocultar != nullptr) {
-    if      (strcmp(ocultar, "0") == 0) filtro.ocultarInexistentes = false;
-    else if (strcmp(ocultar, "1") == 0) filtro.ocultarInexistentes = true;
+    if      (strcmp(ocultar, "0") == 0) ocultarInexistentes = false;
+    else if (strcmp(ocultar, "1") == 0) ocultarInexistentes = true;
     else {
       consolaErro("ocultar: 0|1");
       return;
@@ -303,14 +184,14 @@ static void consolaComandoEstados(char** argumentos, uint8_t quantos) {
 
   if (pedida == nullptr) {
     for (uint8_t i = 0; i < registoQuantas(); i++) {
-      consolaMostrarTarefa(*registoPorIndice(i), forma, filtro);
+      publicadorEscreverTarefaEmTexto(Serial, *registoPorIndice(i), SERIE, forma, ocultarInexistentes, grupo);
     }
     return;
   }
 
   const RegistoDeTarefa* tarefa = registoPorNome(pedida);
   if (tarefa != nullptr) {
-    consolaMostrarTarefa(*tarefa, forma, filtro);
+    publicadorEscreverTarefaEmTexto(Serial, *tarefa, SERIE, forma, ocultarInexistentes, grupo);
     return;
   }
 

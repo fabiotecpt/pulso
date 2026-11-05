@@ -1103,7 +1103,7 @@ static const ArgumentoDaRota LOGS_ARGUMENTOS_DA_ROTA[] = {
     {"nivel", "detalhe|nota|aviso|falha|evento", "esse nível e os mais graves"},
     {"quantos", "1 a " LOGS_EM_TEXTO(MAXIMO_DE_LOGS_POR_PEDIDO), "quantas entradas"},
     {"saltar", "N", "salta as N mais recentes; com o quantos, vê-se às páginas"},
-    {"formato", "json|texto", "o texto é um logs.txt com as linhas da consola"}};
+    {"formato", "json|texto", "json (por omissão), ou as linhas da consola, para ler no browser"}};
 
 static void logsRota(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
   const char* formato = pedido.parametro("formato");
@@ -1127,7 +1127,7 @@ static void logsRota(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
 
   EntregaDosLogs entrega = {&resposta, nullptr};
   if (emTexto) {
-    resposta.comecar(200, "text/plain; charset=utf-8", -1, "logs.txt");
+    resposta.comecar(200, "text/plain; charset=utf-8", -1, nullptr);
     if (logsPercorrer(filtro, logsEntregarNaRota, &entrega) == 0) resposta.escreverTexto("sem entradas\n");
     return;
   }
@@ -1139,6 +1139,81 @@ static void logsRota(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
   logsPercorrer(filtro, logsEntregarNaRota, &entrega);
   json.fecharLista();
   json.fecharObjeto();
+}
+
+// ---------------------------------------------------------------------------
+//  Um ficheiro dos logs em texto, para o /api/descarregar
+// ---------------------------------------------------------------------------
+//  Os registos do ficheiro, do mais antigo para o mais recente, como se
+//  guardaram, cada um numa linha da consola. Duas passagens: a primeira só
+//  conta os bytes do texto, e a segunda envia-o com esse Content-Length, para
+//  quem descarrega ver o progresso, sem guardar o texto inteiro em memória. Os
+//  registos contam-se no cabeçalho, uma vez: o que se acrescentar entretanto
+//  fica de fora, como no descarregamento cru.
+
+static const uint16_t LOGS_REGISTOS_POR_PEDACO = 64;
+
+static bool logsPassagemEmTexto(const char* nome, uint32_t registos, uint8_t* pedaco, RespostaDaRota* resposta,
+                                uint32_t& bytes) {
+  bytes = 0;
+  for (uint32_t k = 0; k < registos; k += LOGS_REGISTOS_POR_PEDACO) {
+    const uint32_t n       = (registos - k < LOGS_REGISTOS_POR_PEDACO) ? registos - k : LOGS_REGISTOS_POR_PEDACO;
+    size_t         lidos   = 0;
+    uint32_t       tamanho = 0;
+    if (!armazenamentoLerPedaco(nome, LOGS_TAMANHO_DO_CABECALHO + k * LOGS_TAMANHO_DO_REGISTO, pedaco,
+                                (size_t)n * LOGS_TAMANHO_DO_REGISTO, lidos, tamanho) ||
+        lidos != (size_t)n * LOGS_TAMANHO_DO_REGISTO) {
+      return false;
+    }
+    for (uint32_t i = 0; i < n; i++) {
+      MensagemDeLog mensagem;
+      logsDesserializar(pedaco + (size_t)i * LOGS_TAMANHO_DO_REGISTO, mensagem);
+      char tempos[TAMANHO_DOS_TEMPOS_DO_LOG];
+      char texto[TAMANHO_DO_TEXTO_DO_LOG];
+      logsFormatarMensagem(mensagem, tempos, sizeof(tempos), texto, sizeof(texto));
+      char linha[TAMANHO_DOS_TEMPOS_DO_LOG + TAMANHO_DO_TEXTO_DO_LOG + 3];
+      const int escritos = snprintf(linha, sizeof(linha), "%s %s\n", tempos, texto);
+      if (escritos <= 0) continue;
+      const size_t m = ((size_t)escritos < sizeof(linha)) ? (size_t)escritos : sizeof(linha) - 1;
+      bytes += (uint32_t)m;
+      if (resposta != nullptr) resposta->escrever(linha, m);
+    }
+    if (resposta != nullptr && resposta->interrompida()) return false;
+  }
+  return true;
+}
+
+void logsDescarregarEmTexto(const char* nome, RespostaDaRota& resposta) {
+  unsigned long numero = 0;
+  char          prefixo[24];
+  snprintf(prefixo, sizeof(prefixo), "/%s-%%06lu.bin", PREFIXO_LOGS);
+  if (sscanf(nome, prefixo, &numero) != 1) {
+    resposta.erro(400, "o texto só existe para os ficheiros dos logs, logs-NNNNNN.bin");
+    return;
+  }
+  uint32_t registos = 0;
+  if (!logsLerCabecalho((uint32_t)numero, registos)) {
+    resposta.erro(404, "ficheiro inexistente, ou com o cabeçalho de outro formato");
+    return;
+  }
+  uint8_t* pedaco = (uint8_t*)heap_caps_malloc((size_t)LOGS_REGISTOS_POR_PEDACO * LOGS_TAMANHO_DO_REGISTO,
+                                               MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (pedaco == nullptr) {
+    resposta.erro(503, "sem memória para o pedaço");
+    return;
+  }
+
+  uint32_t bytes = 0;
+  if (!logsPassagemEmTexto(nome, registos, pedaco, nullptr, bytes)) {
+    resposta.erro(500, "a leitura do ficheiro falhou");
+  } else {
+    char texto[32];
+    snprintf(texto, sizeof(texto), "%s-%06lu.txt", PREFIXO_LOGS, numero);
+    resposta.comecar(200, "text/plain; charset=utf-8", (int64_t)bytes, texto);
+    uint32_t enviados = 0;
+    if (!logsPassagemEmTexto(nome, registos, pedaco, &resposta, enviados)) resposta.interromper();
+  }
+  heap_caps_free(pedaco);
 }
 
 // ---------------------------------------------------------------------------

@@ -710,6 +710,8 @@ OPCOES_LISTA(CaminhoParaABase,
 - 25.2.1. **O acesso muda-se numa linha**: um dado, pela `.leitura` e pela `.escrita` da linha dele, pelos canais que o pedido traz (`API_LOCAL` e `CFG_LOCAL` na porta local; `API_EXTERNA` e `CFG_REMOTA` no túnel); uma rota que não é de dados, pelas origens com que a dona a regista. Por omissão nada é remoto.
 - 25.2.2. Uma rota "só em desenvolvimento" não existe sem `FIRMWARE_EM_DESENVOLVIMENTO`.
 - 25.2.3. Os erros saem todos da mesma forma, `{"erro": {"codigo": 404, "descricao": "…"}}`, com o código HTTP: 400 argumentos, 403 origem, 404 rota ou recurso, 405 método, 413 corpo grande, 422 ficheiro ilegível, 502 e 504 a Base, 503 sem memória ou sem flash. O código só se escolhe antes do primeiro byte; um erro a meio corta a ligação.
+- 25.2.5. **Só o `/api/descarregar` guarda ficheiros** (com o `Content-Disposition` e o `Content-Length`). As outras rotas mostram, em JSON ou em texto, e o browser abre-as em vez de as guardar.
+- 25.2.6. **O texto**: as rotas que se leem de seguida aceitam `formato=texto`, e escrevem o mesmo texto que a consola, pelas mesmas funções, que escrevem para um `Print` (a `Serial`, ou a resposta, pela `TextoDaRota`): o `/api/estados` e o `/api/configuracao` (o `estados` da consola, `publicadorEscreverTarefaEmTexto`), o `/api/logs` e o `/api/ficheiros`.
 - 25.2.4. O `/api` devolve a lista das rotas que a origem do pedido pode usar, cada uma com os métodos, as origens, o que faz (`descricao`) e os argumentos que aceita (`argumentos`: o nome, os valores e o que faz). A dona escreve-os ao registar a rota, numa lista ao lado da função que os lê (`ArgumentoDaRota`).
 
 25.3. **As rotas**:
@@ -719,7 +721,7 @@ OPCOES_LISTA(CaminhoParaABase,
 | 25.3.1 | `/api/estados` | GET | local, remota | publicador | os dados pelo canal de consulta (25.4) |
 | 25.3.2 | `/api/configuracao` | GET, POST | local | publicador | os parâmetros pelo canal de configuração; o POST grava (25.5) |
 | 25.3.3 | `/api/logs` | GET | local, remota | logs | os logs, em JSON ou em texto (25.6) |
-| 25.3.4 | `/api/erse` | GET | local | erse | a tabela da ERSE: a em uso, ou `origem=codigo`; `descarregar=1` guarda-a como `tabela_erse.json` |
+| 25.3.4 | `/api/erse` | GET | local | erse | a tabela da ERSE, para ver: a em uso, ou `origem=codigo`; para a guardar, o `/api/descarregar` (25.7.2) |
 | 25.3.5 | `/api/ficheiros` | GET | local | armazenamento | a lista dos ficheiros e o espaço (25.7) |
 | 25.3.6 | `/api/descarregar` | GET | local | armazenamento | um ficheiro inteiro (25.7) |
 | 25.3.7 | `/api/ler` | GET | local | armazenamento | os registos de uma família, em binário (25.7) |
@@ -729,7 +731,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 25.3.11. O `/api/reiniciar` e o `/api/repor` respondem primeiro e só depois pedem o reinício: a espera mínima do sistema (19.2.1) dá tempo à resposta de sair.
 
-25.4. **`/api/estados`**: o `estados` da consola do outro lado da porta (`publicador.h`, genérico). Os argumentos são os da consola: `tarefa=rede`, ou `numeros=4013,4008` (até 64); `ocultar=1`; `grupo=hoje`; e `forma=compacta|descritiva` (por omissão, a descritiva). Sai cada dado com o canal do pedido na `.leitura`, com a ofuscação desse canal (10.3). No topo, sempre, o `agoraEmMs` e o `agoraIso` (a hora legal do Mostrador, `null` sem hora): sem o agora, um instante cru não se lê. Cada tarefa sai de uma fotografia só (9.1), na PSRAM.
+25.4. **`/api/estados`**: o `estados` da consola do outro lado da porta (`publicador.h`, genérico). Os argumentos são os da consola: `tarefa=rede`, ou `numeros=4013,4008` (até 64); `ocultar=1`; `grupo=hoje`; e `forma=compacta|descritiva` (por omissão, a descritiva). Com `formato=texto`, sai o texto da consola, e o `tempo=` passa a ser o da consola (`idade|instante|iso`, a forma dos nascimentos). Sai cada dado com o canal do pedido na `.leitura`, com a ofuscação desse canal (10.3). No topo, sempre, o `agoraEmMs` e o `agoraIso` (a hora legal do Mostrador, `null` sem hora): sem o agora, um instante cru não se lê. Cada tarefa sai de uma fotografia só (9.1), na PSRAM.
 - 25.4.1. **A compacta**: o número e o valor, para programas que leem muitos valores e muitas vezes.
   ```
   {"agoraEmMs": 5123456, "agoraIso": "2026-11-05T14:03:35+00:00",
@@ -746,11 +748,13 @@ OPCOES_LISTA(CaminhoParaABase,
 - 25.5.2. O `********` num dado que o canal ofusca quer dizer "mantém o que está gravado": não entra no lote. Assim o que se leu pode voltar sem trocar uma palavra-passe por oito asteriscos. Um lote só com isso responde `"gravados": 0, "nota": "nada mudou"`, e não reinicia.
 - 25.5.3. **O lote é de 32 itens** (`NUMERO_MAXIMO_DE_ITENS_POR_LOTE`), na PSRAM: cada lote aplicado reinicia o produto, e por isso uma gravação inteira tem de caber num só. Hoje há 24 parâmetros; cada item custa 136 B (4,4 KB o lote). Revê-se quando entrarem os parâmetros do ecrã e do dinheiro.
 
-25.6. **`/api/logs`**: os filtros da consola (`sessao`, `nivel`, `quantos`, `saltar`), pela mesma `logsFiltroDosArgumentos` (14.2, 23.6). Em JSON, uma lista `logs`, cada entrada com o `instanteEmMs`, o `utc` e a `iso` (`null` sem hora), o nível, o código, o nome, o valor, a tradução (`null` sem tradutor), as `ocorrencias` e a sessão. Com `formato=texto`, um `logs.txt` com as linhas da consola.
+25.6. **`/api/logs`**: os filtros da consola (`sessao`, `nivel`, `quantos`, `saltar`), pela mesma `logsFiltroDosArgumentos` (14.2, 23.6). Em JSON, uma lista `logs`, cada entrada com o `instanteEmMs`, o `utc` e a `iso` (`null` sem hora), o nível, o código, o nome, o valor, a tradução (`null` sem tradutor), as `ocorrencias` e a sessão. Com `formato=texto`, as linhas da consola, para ler no browser.
 
 25.7. **Os ficheiros** (o armazenamento):
-- 25.7.1. `/api/ficheiros`: cada ficheiro da raiz com o tamanho, o `numeroDeFicheiros`, o total em bytes, e o espaço: `flashTotal`, `flashLivre` e `flashLivrePercentagem`, em décimas de %, pela mesma conta do 7006, com o `flashLivreTexto` ao lado ("98.9 %"), como o `texto` da descritiva. O comando `ficheiros` da consola escreve o mesmo, com a percentagem livre.
+- 25.7.1. `/api/ficheiros`: cada ficheiro da raiz com o tamanho, o `numeroDeFicheiros`, o total em bytes, e o espaço: `flashTotal`, `flashLivre` e `flashLivrePercentagem`, em décimas de %, pela mesma conta do 7006, com o `flashLivreTexto` ao lado ("98.9 %"), como o `texto` da descritiva. O comando `ficheiros` da consola escreve o mesmo, com a percentagem livre, e é esse texto que sai com `formato=texto`.
 - 25.7.2. `/api/descarregar?nome=energia-2026-11.bin`: o ficheiro inteiro e cru, com o `Content-Length`. O tamanho fixa-se no primeiro pedaço: o mês corrente cresce enquanto se descarrega. Saem os registos e as quarentenas deles, os logs e a tabela da ERSE; os temporários não. Os ficheiros da configuração (o `/configuracao.json` e o que nasça dele, um temporário ou uma quarentena) passam pela configuracao (`configuracaoDescarregar`): saem no mesmo formato, com os dados que o canal ofusca a `********`; um que não se leia como JSON não se pode ofuscar, e não sai (422).
+  - 25.7.2.1. `formato=texto` num ficheiro dos logs dá-o traduzido, `logs-NNNNNN.txt`, com as linhas da consola, do mais antigo para o mais recente (`logsDescarregarEmTexto`, da logs, que é a dona do formato). Duas passagens: a primeira conta os bytes do texto, a segunda envia-o com esse `Content-Length`, sem o guardar inteiro em memória. Medido: 512 registos, 56 KB em 1 s.
+  - 25.7.2.2. `nome=tabela_erse.json` é a gravada na flash; com `origem=codigo`, a do firmware, que não é um ficheiro e vem da erse.
 - 25.7.3. `/api/ler?familia=energia&desde=<UTC>&quantos=N`: os registos seguidos de uma família, sem cabeçalho, desde o limite desse UTC, a atravessar meses e sem ler o futuro, pela `armazenamentoLerRegistos`; o que não existe vem a 0xFF. A família vai pelo texto da `FamiliaDeRegisto`; as quantidades contam-se em registos, até 65535.
 
 25.8. **O acesso à Base** (a base): a rota `/api/base` e o comando `base` na consola (`base caminho=/api/data`, ou `metodo=post corpo=...`). Corre na tarefa de quem pediu, que espera até 6 s; o pedido entra na fila da tarefa base como os outros. Na consola, o corpo da resposta corta-se em 1 KB, e diz-se. O corpo do POST na consola não pode levar aspas, porque a consola as come (14.1).

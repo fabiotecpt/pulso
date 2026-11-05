@@ -99,6 +99,24 @@ class RespostaDaRota {
   ~RespostaDaRota() = default;
 };
 
+//  A resposta como um Print do Arduino, para o texto: quem escreve na consola
+//  (Serial) escreve aqui da mesma maneira, e o texto sai igual nas duas.
+class TextoDaRota : public Print {
+ public:
+  explicit TextoDaRota(RespostaDaRota& resposta) : resposta(resposta) {}
+  size_t write(uint8_t c) override {
+    resposta.escrever(&c, 1);
+    return 1;
+  }
+  size_t write(const uint8_t* dados, size_t quantidade) override {
+    resposta.escrever(dados, quantidade);
+    return quantidade;
+  }
+
+ private:
+  RespostaDaRota& resposta;
+};
+
 typedef void (*FuncaoDaRota)(const PedidoDaRota& pedido, RespostaDaRota& resposta);
 
 //  Um argumento que a rota aceita, para o /api o mostrar: o nome, os valores
