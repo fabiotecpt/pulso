@@ -147,6 +147,12 @@ static Dado<uint32_t[MOTOR_HORAS_DO_DIA], false>* aePerfilDoCancelado[NUMERO_DE_
 static Dado<bool[MOTOR_HORAS_DO_DIA], false>*     aePerfilHorasValidas[NUMERO_DE_SERIES_DA_ENERGIA];
 static Dado<int64_t, false>*                      aeUltimaLacunaPeloPerfil[NUMERO_DE_SERIES_DA_ENERGIA];
 
+//  Os do quarto em vigor, por série: as três contas do saldo e os dois brutos.
+static const uint8_t AE_BRUTO_IMPORTADO      = NUMERO_DE_CONTAS_DA_ENERGIA;
+static const uint8_t AE_BRUTO_EXPORTADO      = NUMERO_DE_CONTAS_DA_ENERGIA + 1;
+static const uint8_t AE_CAMPOS_DO_QUARTO     = NUMERO_DE_CONTAS_DA_ENERGIA + 2;
+static Dado<int64_t, true>* aeQuartoEmVigor[NUMERO_DE_SERIES_DA_ENERGIA][AE_CAMPOS_DO_QUARTO];
+
 static void aeLigarCampos() {
   memset(aeGrandeza, 0, sizeof(aeGrandeza));
   memset(aeTempoConhecido, 0, sizeof(aeTempoConhecido));
@@ -200,6 +206,13 @@ static void aeLigarCampos() {
   aeUltimaLacunaPeloPerfil[SERIE_L1]    = &d.ultimaLacunaPeloPerfilL1EmUtc;
   aeUltimaLacunaPeloPerfil[SERIE_L2]    = &d.ultimaLacunaPeloPerfilL2EmUtc;
   aeUltimaLacunaPeloPerfil[SERIE_L3]    = &d.ultimaLacunaPeloPerfilL3EmUtc;
+
+#define AE_LIGAR_QUARTO(S, SUF)                                                  aeQuartoEmVigor[S][CONTA_CONSUMO]      = &d.quartoEmVigorConsumo##SUF;         aeQuartoEmVigor[S][CONTA_EXCEDENTE]    = &d.quartoEmVigorExcedente##SUF;       aeQuartoEmVigor[S][CONTA_CANCELADO]    = &d.quartoEmVigorCancelado##SUF;       aeQuartoEmVigor[S][AE_BRUTO_IMPORTADO] = &d.quartoEmVigorBrutoImportado##SUF;   aeQuartoEmVigor[S][AE_BRUTO_EXPORTADO] = &d.quartoEmVigorBrutoExportado##SUF;
+  AE_LIGAR_QUARTO(SERIE_TOTAL, )
+  AE_LIGAR_QUARTO(SERIE_L1, L1)
+  AE_LIGAR_QUARTO(SERIE_L2, L2)
+  AE_LIGAR_QUARTO(SERIE_L3, L3)
+#undef AE_LIGAR_QUARTO
 }
 
 // ---------------------------------------------------------------------------
@@ -740,6 +753,17 @@ static void aePublicarSerie(uint8_t s, int64_t agoraUtc, int64_t fimDaFatura) {
     aePerfilHorasValidas[s]->definir(validas);
   }
   if (m.ultimaLacunaPeloPerfilUtc != 0) aeUltimaLacunaPeloPerfil[s]->definir(m.ultimaLacunaPeloPerfilUtc);
+
+  // --- o quarto em vigor: o saldo de até agora e os brutos ---
+  if (q.existe) {
+    int64_t valores[AE_CAMPOS_DO_QUARTO];
+    motorBalanco(q.importado, q.exportado, valores);
+    valores[AE_BRUTO_IMPORTADO] = q.importado;
+    valores[AE_BRUTO_EXPORTADO] = q.exportado;
+    for (uint8_t c = 0; c < AE_CAMPOS_DO_QUARTO; c++) aeQuartoEmVigor[s][c]->definir(valores[c], q.instanteEmMs);
+  } else {
+    for (uint8_t c = 0; c < AE_CAMPOS_DO_QUARTO; c++) aeQuartoEmVigor[s][c]->semValor();
+  }
 }
 
 static void aePublicarMotor(int64_t agoraUtc) {
@@ -786,26 +810,15 @@ static void aePublicarMotor(int64_t agoraUtc) {
     if (fim > 0) d.faturaFimEmUtc.definir(fim - 1);
   }
 
-  //  O quarto em vigor: o saldo de até agora e os brutos.
+  //  O intervalo do quarto em vigor, o do total; o saldo e os brutos, por
+  //  série, vão com o resto dela (aePublicarSerie).
   ProvisorioDoQuarto q = {};
   if (motorProvisorio(m, q)) {
-    int64_t saldo[NUMERO_DE_CONTAS_DA_ENERGIA];
-    motorBalanco(q.importado, q.exportado, saldo);
     d.quartoEmVigorInicioEmUtc.definir(q.quarto * MOTOR_QUARTO_S);
     d.quartoEmVigorFimEmUtc.definir((q.quarto + 1) * MOTOR_QUARTO_S - 1);
-    d.quartoEmVigorConsumo.definir(saldo[CONTA_CONSUMO], q.instanteEmMs);
-    d.quartoEmVigorExcedente.definir(saldo[CONTA_EXCEDENTE], q.instanteEmMs);
-    d.quartoEmVigorCancelado.definir(saldo[CONTA_CANCELADO], q.instanteEmMs);
-    d.quartoEmVigorBrutoImportado.definir(q.importado, q.instanteEmMs);
-    d.quartoEmVigorBrutoExportado.definir(q.exportado, q.instanteEmMs);
   } else {
     d.quartoEmVigorInicioEmUtc.semValor();
     d.quartoEmVigorFimEmUtc.semValor();
-    d.quartoEmVigorConsumo.semValor();
-    d.quartoEmVigorExcedente.semValor();
-    d.quartoEmVigorCancelado.semValor();
-    d.quartoEmVigorBrutoImportado.semValor();
-    d.quartoEmVigorBrutoExportado.semValor();
   }
 
   const DiaTipico* dt = m.diaTipico;

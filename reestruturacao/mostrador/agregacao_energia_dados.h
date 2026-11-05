@@ -129,7 +129,7 @@ DADO(int64_t, faturaFimEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 13, 1, SEM_VALOR,
 //  O saldo é o de até agora: só fica decidido quando o quarto fecha, e uma
 //  exportação no fim pode anular um consumo do princípio. Diz se o quarto vai
 //  com excedente, para se ligar alguma coisa que o aproveite. Os brutos são o
-//  A+ e o A− do quarto, antes do balanço. Só a série total, a que se fatura.
+//  A+ e o A− do quarto, antes do balanço. O início e o fim servem todas as séries.
 
 DADO(int64_t, quartoEmVigorInicioEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 14, 1, SEM_VALOR,
      .rotulo = "Quarto em vigor: início", .leitura = CANAIS_DE_CONSULTA | ECRA,
@@ -139,28 +139,22 @@ DADO(int64_t, quartoEmVigorFimEmUtc, BLOCO_DA_AGREGACAO_ENERGIA + 15, 1, SEM_VAL
      .rotulo = "Quarto em vigor: fim", .leitura = CANAIS_DE_CONSULTA | ECRA,
      .grupo = "quarto_em_vigor", .tempo = TEMPO_ISO_DE_UTC)
 
-DADO(int64_t, quartoEmVigorConsumo, BLOCO_DA_AGREGACAO_ENERGIA + 16, 1, SEM_VALOR,
-     .rotulo = "Quarto em vigor: consumo", .unidade = "kWh", .decimais = 3,
-     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "quarto_em_vigor", .nascimento = true)
+//  O saldo e os brutos, por série: 11140 + série × 10 + conta (como o perfil),
+//  com o consumo, o excedente e o cancelado nas contas, e os brutos A+ e A− em
+//  +3 e +4. As fases são o diagnóstico de cada uma; o que se fatura é o total.
+#ifndef AE_QUARTO_EM_VIGOR
+//  E é o .existeSe da série; E_EXPORTACAO, o do excedente, do cancelado e do
+//  A−, que só existem com exportação.
+#define AE_QUARTO_EM_VIGOR(S_NOME, S_I, S_R, G, E, E_EXPORTACAO)                                    DADO(int64_t, quartoEmVigorConsumo##S_NOME,                                                            BLOCO_DA_AGREGACAO_ENERGIA + 140 + (S_I) * 10 + CONTA_CONSUMO, 1, SEM_VALOR,                      .rotulo = "Quarto em vigor: consumo" S_R, .unidade = "kWh", .decimais = 3,                        .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .nascimento = true, .existeSe = E)         DADO(int64_t, quartoEmVigorExcedente##S_NOME,                                                          BLOCO_DA_AGREGACAO_ENERGIA + 140 + (S_I) * 10 + CONTA_EXCEDENTE, 1, SEM_VALOR,                    .rotulo = "Quarto em vigor: excedente" S_R, .unidade = "kWh", .decimais = 3,                      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .nascimento = true,                             .existeSe = E_EXPORTACAO)                                                                    DADO(int64_t, quartoEmVigorCancelado##S_NOME,                                                          BLOCO_DA_AGREGACAO_ENERGIA + 140 + (S_I) * 10 + CONTA_CANCELADO, 1, SEM_VALOR,                    .rotulo = "Quarto em vigor: cancelado" S_R, .unidade = "kWh", .decimais = 3,                      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .nascimento = true,                             .existeSe = E_EXPORTACAO)                                                                    DADO(int64_t, quartoEmVigorBrutoImportado##S_NOME,                                                     BLOCO_DA_AGREGACAO_ENERGIA + 143 + (S_I) * 10, 1, SEM_VALOR,                                      .rotulo = "Quarto em vigor: bruto A+" S_R, .unidade = "kWh", .decimais = 3,                       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .nascimento = true, .existeSe = E)         DADO(int64_t, quartoEmVigorBrutoExportado##S_NOME,                                                     BLOCO_DA_AGREGACAO_ENERGIA + 144 + (S_I) * 10, 1, SEM_VALOR,                                      .rotulo = "Quarto em vigor: bruto A−" S_R, .unidade = "kWh", .decimais = 3,                       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .nascimento = true,                             .existeSe = E_EXPORTACAO)
+#endif
 
-DADO(int64_t, quartoEmVigorExcedente, BLOCO_DA_AGREGACAO_ENERGIA + 17, 1, SEM_VALOR,
-     .rotulo = "Quarto em vigor: excedente", .unidade = "kWh", .decimais = 3,
-     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "quarto_em_vigor", .nascimento = true,
-     .existeSe = MONO | TRI | CEXP | HAN0 | HAN1)
-
-DADO(int64_t, quartoEmVigorCancelado, BLOCO_DA_AGREGACAO_ENERGIA + 18, 1, SEM_VALOR,
-     .rotulo = "Quarto em vigor: cancelado", .unidade = "kWh", .decimais = 3,
-     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "quarto_em_vigor", .nascimento = true,
-     .existeSe = MONO | TRI | CEXP | HAN0 | HAN1)
-
-DADO(int64_t, quartoEmVigorBrutoImportado, BLOCO_DA_AGREGACAO_ENERGIA + 19, 1, SEM_VALOR,
-     .rotulo = "Quarto em vigor: bruto importado (A+)", .unidade = "kWh", .decimais = 3,
-     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "quarto_em_vigor", .nascimento = true)
-
-DADO(int64_t, quartoEmVigorBrutoExportado, BLOCO_DA_AGREGACAO_ENERGIA + 20, 1, SEM_VALOR,
-     .rotulo = "Quarto em vigor: bruto exportado (A−)", .unidade = "kWh", .decimais = 3,
-     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "quarto_em_vigor", .nascimento = true,
-     .existeSe = MONO | TRI | CEXP | HAN0 | HAN1)
+AE_QUARTO_EM_VIGOR(, SERIE_TOTAL, "", "quarto_em_vigor", INDEPENDENTE, MONO | TRI | CEXP | HAN0 | HAN1)
+AE_QUARTO_EM_VIGOR(L1, SERIE_L1, " (L1)", "quarto_em_vigor_l1", TRI | SEXP | CEXP | HAN0 | HAN1,
+                   TRI | CEXP | HAN0 | HAN1)
+AE_QUARTO_EM_VIGOR(L2, SERIE_L2, " (L2)", "quarto_em_vigor_l2", TRI | SEXP | CEXP | HAN0 | HAN1,
+                   TRI | CEXP | HAN0 | HAN1)
+AE_QUARTO_EM_VIGOR(L3, SERIE_L3, " (L3)", "quarto_em_vigor_l3", TRI | SEXP | CEXP | HAN0 | HAN1,
+                   TRI | CEXP | HAN0 | HAN1)
 
 // ============================================================================
 //  O motor da série total
