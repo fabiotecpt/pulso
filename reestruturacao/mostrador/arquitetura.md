@@ -710,9 +710,9 @@ OPCOES_LISTA(CaminhoParaABase,
 - 25.2.1. **O acesso muda-se numa linha**: um dado, pela `.leitura` e pela `.escrita` da linha dele, pelos canais que o pedido traz (`API_LOCAL` e `CFG_LOCAL` na porta local; `API_EXTERNA` e `CFG_REMOTA` no túnel); uma rota que não é de dados, pelas origens com que a dona a regista. Por omissão nada é remoto.
 - 25.2.2. Uma rota "só em desenvolvimento" não existe sem `FIRMWARE_EM_DESENVOLVIMENTO`.
 - 25.2.3. Os erros saem todos da mesma forma, `{"erro": {"codigo": 404, "descricao": "…"}}`, com o código HTTP: 400 argumentos, 403 origem, 404 rota ou recurso, 405 método, 413 corpo grande, 422 ficheiro ilegível, 502 e 504 a Base, 503 sem memória ou sem flash. O código só se escolhe antes do primeiro byte; um erro a meio corta a ligação.
+- 25.2.4. O `/api` devolve a lista das rotas que a origem do pedido pode usar, cada uma com os métodos, as origens, o que faz (`descricao`) e os argumentos que aceita (`argumentos`: o nome, os valores e o que faz). A dona escreve-os ao registar a rota, numa lista ao lado da função que os lê (`ArgumentoDaRota`).
 - 25.2.5. **Só o `/api/descarregar` guarda ficheiros** (com o `Content-Disposition` e o `Content-Length`). As outras rotas mostram, em JSON ou em texto, e o browser abre-as em vez de as guardar.
 - 25.2.6. **O texto**: as rotas que se leem de seguida aceitam `formato=texto`, e escrevem o mesmo texto que a consola, pelas mesmas funções, que escrevem para um `Print` (a `Serial`, ou a resposta, pela `TextoDaRota`): o `/api/estados` e o `/api/configuracao` (o `estados` da consola, `publicadorEscreverTarefaEmTexto`), o `/api/logs` e o `/api/ficheiros`.
-- 25.2.4. O `/api` devolve a lista das rotas que a origem do pedido pode usar, cada uma com os métodos, as origens, o que faz (`descricao`) e os argumentos que aceita (`argumentos`: o nome, os valores e o que faz). A dona escreve-os ao registar a rota, numa lista ao lado da função que os lê (`ArgumentoDaRota`).
 
 25.3. **As rotas**:
 
