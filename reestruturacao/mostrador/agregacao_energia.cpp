@@ -796,16 +796,16 @@ static void aePublicarMotor(int64_t agoraUtc) {
     d.quartoEmVigorConsumo.definir(saldo[CONTA_CONSUMO], q.instanteEmMs);
     d.quartoEmVigorExcedente.definir(saldo[CONTA_EXCEDENTE], q.instanteEmMs);
     d.quartoEmVigorCancelado.definir(saldo[CONTA_CANCELADO], q.instanteEmMs);
-    d.quartoEmVigorImportado.definir(q.importado, q.instanteEmMs);
-    d.quartoEmVigorExportado.definir(q.exportado, q.instanteEmMs);
+    d.quartoEmVigorBrutoImportado.definir(q.importado, q.instanteEmMs);
+    d.quartoEmVigorBrutoExportado.definir(q.exportado, q.instanteEmMs);
   } else {
     d.quartoEmVigorInicioEmUtc.semValor();
     d.quartoEmVigorFimEmUtc.semValor();
     d.quartoEmVigorConsumo.semValor();
     d.quartoEmVigorExcedente.semValor();
     d.quartoEmVigorCancelado.semValor();
-    d.quartoEmVigorImportado.semValor();
-    d.quartoEmVigorExportado.semValor();
+    d.quartoEmVigorBrutoImportado.semValor();
+    d.quartoEmVigorBrutoExportado.semValor();
   }
 
   const DiaTipico* dt = m.diaTipico;

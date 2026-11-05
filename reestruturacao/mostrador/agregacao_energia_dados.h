@@ -153,12 +153,12 @@ DADO(int64_t, quartoEmVigorCancelado, BLOCO_DA_AGREGACAO_ENERGIA + 18, 1, SEM_VA
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "quarto_em_vigor", .nascimento = true,
      .existeSe = MONO | TRI | CEXP | HAN0 | HAN1)
 
-DADO(int64_t, quartoEmVigorImportado, BLOCO_DA_AGREGACAO_ENERGIA + 19, 1, SEM_VALOR,
-     .rotulo = "Quarto em vigor: importado (A+)", .unidade = "kWh", .decimais = 3,
+DADO(int64_t, quartoEmVigorBrutoImportado, BLOCO_DA_AGREGACAO_ENERGIA + 19, 1, SEM_VALOR,
+     .rotulo = "Quarto em vigor: bruto importado (A+)", .unidade = "kWh", .decimais = 3,
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "quarto_em_vigor", .nascimento = true)
 
-DADO(int64_t, quartoEmVigorExportado, BLOCO_DA_AGREGACAO_ENERGIA + 20, 1, SEM_VALOR,
-     .rotulo = "Quarto em vigor: exportado (A−)", .unidade = "kWh", .decimais = 3,
+DADO(int64_t, quartoEmVigorBrutoExportado, BLOCO_DA_AGREGACAO_ENERGIA + 20, 1, SEM_VALOR,
+     .rotulo = "Quarto em vigor: bruto exportado (A−)", .unidade = "kWh", .decimais = 3,
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "quarto_em_vigor", .nascimento = true,
      .existeSe = MONO | TRI | CEXP | HAN0 | HAN1)
 
