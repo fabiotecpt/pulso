@@ -515,11 +515,29 @@ static void publicadorRotaConfiguracao(const PedidoDaRota& pedido, RespostaDaRot
   else                                      publicadorPublicar(pedido, resposta, pedido.canalDeConfiguracao, true);
 }
 
+//  Os argumentos que o /api mostra. Os do filtro servem as duas rotas.
+#define PUBLICADOR_ARGUMENTOS_DO_FILTRO                                                                          \
+  {"tarefa", "nome de uma tarefa", "só essa tarefa; sem ele, todas"},                                          \
+  {"numeros", "4013,4008", "só estes dados, até 64"},                                                          \
+  {"forma", "compacta|descritiva", "a compacta é número e valor; a descritiva, tudo (por omissão)"},           \
+  {"ocultar", "0|1", "1 esconde o que o contador em vigor não tem"},                                           \
+  {"grupo", "texto", "só os grupos cujo nome começa assim"},                                                   \
+  {"tempo", "instante|iso", "na compacta, os tempos pelo instante cru (por omissão) ou pela hora ISO"}
+
+static const ArgumentoDaRota PUBLICADOR_ARGUMENTOS_DOS_ESTADOS[] = {PUBLICADOR_ARGUMENTOS_DO_FILTRO};
+
+static const ArgumentoDaRota PUBLICADOR_ARGUMENTOS_DA_CONFIGURACAO[] = {
+    PUBLICADOR_ARGUMENTOS_DO_FILTRO,
+    {"corpo (POST)", "{\"4009\": \"Casa\", ...}",
+     "grava um lote, tudo ou nada, e reinicia; ******** mantém o valor gravado"}};
+
 void publicadorRegistarRotas() {
   //  Os estados aceitam o túnel, como os logs: é o que deixa perceber a
   //  distância porque é que um produto se comporta mal. A configuração mostra
   //  a rede de casa e os parâmetros do cliente, e por isso não.
-  rotasRegistar(ROTA_ESTADOS, METODO_DA_ROTA_GET, ORIGEM_LOCAL | ORIGEM_REMOTA, false, publicadorRotaEstados);
+  rotasRegistar(ROTA_ESTADOS, METODO_DA_ROTA_GET, ORIGEM_LOCAL | ORIGEM_REMOTA, false, publicadorRotaEstados,
+                "os dados das tarefas, pelo canal de consulta", PUBLICADOR_ARGUMENTOS_DOS_ESTADOS);
   rotasRegistar(ROTA_CONFIGURACAO, METODO_DA_ROTA_GET | METODO_DA_ROTA_POST, ORIGEM_LOCAL, false,
-                publicadorRotaConfiguracao);
+                publicadorRotaConfiguracao, "os parâmetros, pelo canal de configuração; o POST grava-os",
+                PUBLICADOR_ARGUMENTOS_DA_CONFIGURACAO);
 }

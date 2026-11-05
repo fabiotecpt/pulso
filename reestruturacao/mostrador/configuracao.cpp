@@ -296,6 +296,9 @@ void configuracaoDescarregar(const char* nome, uint8_t canal, RespostaDaRota& re
 //  /api/repor?ambito=rede|configuracao|total, só em desenvolvimento.
 //  >>> AQUI: uma palavra-passe, ou outro controlo de acesso, antes de existir
 //      em produção (arquitetura.md, 22.2). <<<
+static const ArgumentoDaRota CONFIGURACAO_ARGUMENTOS_DE_REPOR[] = {
+    {"ambito", "rede|configuracao|total", "as credenciais da rede; toda a configuração gravada; a flash formatada"}};
+
 static void configuracaoRotaRepor(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
   const char* nome = pedido.parametro("ambito");
   AmbitoDeReposicao ambito = REPOR_NADA;
@@ -476,7 +479,8 @@ void configuracaoIniciar() {
   LOGS_REGISTAR_TRADUTOR(LOG_CONFIGURACAO_INCOMPLETA, configuracaoTraduzirIncompleta);
   LOGS_REGISTAR_TRADUTOR(LOG_CONFIGURACAO_GRAVADA,    configuracaoTraduzirGravada);
 
-  rotasRegistar(ROTA_REPOR, METODO_DA_ROTA_POST, ORIGEM_LOCAL, true, configuracaoRotaRepor);
+  rotasRegistar(ROTA_REPOR, METODO_DA_ROTA_POST, ORIGEM_LOCAL, true, configuracaoRotaRepor,
+                "repõe e reinicia (só em desenvolvimento)", CONFIGURACAO_ARGUMENTOS_DE_REPOR);
 
   //  Aqui e não na tarefa: o armazenamento inicia-se a seguir e precisa de
   //  saber logo se tem de formatar antes de montar.

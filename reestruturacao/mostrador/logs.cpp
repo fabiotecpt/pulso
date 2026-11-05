@@ -1098,6 +1098,13 @@ static bool logsEntregarNaRota(void* contexto, const MensagemDeLog& mensagem) {
   return true;
 }
 
+static const ArgumentoDaRota LOGS_ARGUMENTOS_DA_ROTA[] = {
+    {"sessao", "0, 1, ...", "uma sessão: 0 é a atual, 1 a anterior; sem filtros nenhuns, a atual"},
+    {"nivel", "detalhe|nota|aviso|falha|evento", "esse nível e os mais graves"},
+    {"quantos", "1 a " LOGS_EM_TEXTO(MAXIMO_DE_LOGS_POR_PEDIDO), "quantas entradas"},
+    {"saltar", "N", "salta as N mais recentes; com o quantos, vê-se às páginas"},
+    {"formato", "json|texto", "o texto é um logs.txt com as linhas da consola"}};
+
 static void logsRota(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
   const char* formato = pedido.parametro("formato");
   const bool  emTexto = (formato != nullptr && strcmp(formato, "texto") == 0);
@@ -1158,7 +1165,8 @@ void logsIniciar() {
   LOGS_REGISTAR_TRADUTOR(LOG_TRADUTOR_RECUSADO,        logsTraduzirTradutorRecusado);
 
   //  Pelo túnel também: é o que deixa perceber a distância o que se passa.
-  rotasRegistar(ROTA_LOGS, METODO_DA_ROTA_GET, ORIGEM_LOCAL | ORIGEM_REMOTA, false, logsRota);
+  rotasRegistar(ROTA_LOGS, METODO_DA_ROTA_GET, ORIGEM_LOCAL | ORIGEM_REMOTA, false, logsRota,
+                "o registo de eventos, do mais recente para trás", LOGS_ARGUMENTOS_DA_ROTA);
 
   //  O lote vive na PSRAM; sem PSRAM, vai para a interna.
   logsLote = (uint8_t*)heap_caps_malloc(LOGS_TAMANHO_DO_LOTE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);

@@ -1046,6 +1046,10 @@ static void erseTraduzirMontagem(int32_t, char* destino, size_t tamanho) {
 //  >>> AQUI: aceitar uma tabela nova por POST, que se grava em
 //      FICHEIRO_DA_TABELA_ERSE e entra no arranque seguinte se for mais
 //      recente (arquitetura.md, 22.2.8). <<<
+static const ArgumentoDaRota ERSE_ARGUMENTOS_DA_ROTA[] = {
+    {"origem", "uso|codigo", "a tabela em uso (por omissão) ou a do código"},
+    {"descarregar", "1", "guarda-a como tabela_erse.json"}};
+
 static void erseRota(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
   const char* origem = pedido.parametro("origem");
   const bool  doCodigo = (origem != nullptr && strcmp(origem, "codigo") == 0);
@@ -1090,7 +1094,8 @@ void erseIniciar() {
   LOGS_REGISTAR_TRADUTOR(LOG_TABELA_ERSE_DA_FLASH_RECUSADA,  erseTraduzirValidacao);
   LOGS_REGISTAR_TRADUTOR(LOG_TABELA_ERSE_SEM_FLASH,          erseTraduzirMontagem);
 
-  rotasRegistar(ROTA_ERSE, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, erseRota);
+  rotasRegistar(ROTA_ERSE, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, erseRota, "a tabela da ERSE, em JSON",
+                ERSE_ARGUMENTOS_DA_ROTA);
 
   if (xTaskCreatePinnedToCore(erseTarefa, "erse", PILHA_DA_ERSE, nullptr, PRIORIDADE_DA_ERSE,
                               &erseHandle, NUCLEO_DA_ERSE) != pdPASS) {

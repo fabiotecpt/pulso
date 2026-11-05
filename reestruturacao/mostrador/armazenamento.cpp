@@ -1501,6 +1501,10 @@ static void armazenamentoRotaFicheiros(const PedidoDaRota& /*pedido*/, RespostaD
   json.inteiro("flashTotal", espaco.total);
   json.inteiro("flashLivre", espaco.livre);
   json.inteiro("flashLivrePercentagem", espaco.livrePercentagem);   // em décimas de %, como o 7006
+  char texto[16];
+  snprintf(texto, sizeof(texto), "%u.%u %%", (unsigned)(espaco.livrePercentagem / 10),
+           (unsigned)(espaco.livrePercentagem % 10));
+  json.texto("flashLivreTexto", texto);
   json.fecharObjeto();
   heap_caps_free(lista);
 }
@@ -1607,6 +1611,14 @@ static void armazenamentoRotaDescarregar(const PedidoDaRota& pedido, RespostaDaR
   }
   heap_caps_free(pedaco);
 }
+
+static const ArgumentoDaRota ARMAZENAMENTO_ARGUMENTOS_DE_DESCARREGAR[] = {
+    {"nome", "energia-2026-11.bin", "o ficheiro, da lista do /api/ficheiros"}};
+
+static const ArgumentoDaRota ARMAZENAMENTO_ARGUMENTOS_DE_LER[] = {
+    {"familia", "energia|tri_energia|mono_eletrico|tri_eletrico|mono_extremos|tri_extremos", "a família dos registos"},
+    {"desde", "UTC, em segundos", "o primeiro registo, arredondado ao limite do intervalo"},
+    {"quantos", "1 a 65535", "quantos registos; para no agora"}};
 
 //  /api/ler?familia=energia&desde=<UTC>&quantos=N — os registos seguidos de
 //  uma família, crus e sem cabeçalho, desde o limite deste UTC, a atravessar
@@ -1793,9 +1805,14 @@ void armazenamentoIniciar() {
                          "os ficheiros da flash, o tamanho de cada um, e o espaço livre");
 
   //  Só locais: os dados do cliente não saem pelo túnel sem se decidir.
-  rotasRegistar(ROTA_FICHEIROS, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, armazenamentoRotaFicheiros);
-  rotasRegistar(ROTA_DESCARREGAR, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, armazenamentoRotaDescarregar);
-  rotasRegistar(ROTA_LER, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, armazenamentoRotaLer);
+  rotasRegistar(ROTA_FICHEIROS, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, armazenamentoRotaFicheiros,
+                "os ficheiros da flash, o tamanho de cada um, e o espaço livre");
+  rotasRegistar(ROTA_DESCARREGAR, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, armazenamentoRotaDescarregar,
+                "um ficheiro inteiro; o da configuração sai com as palavras-passe ofuscadas",
+                ARMAZENAMENTO_ARGUMENTOS_DE_DESCARREGAR);
+  rotasRegistar(ROTA_LER, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, armazenamentoRotaLer,
+                "os registos seguidos de uma família, crus, sem cabeçalho; o que não existe vem a 0xFF",
+                ARMAZENAMENTO_ARGUMENTOS_DE_LER);
 
   armazenamentoTrancaDosFicheiros = xSemaphoreCreateMutex();
   memset(armazenamentoVazio, 0xFF, sizeof(armazenamentoVazio));

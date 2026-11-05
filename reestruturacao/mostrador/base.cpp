@@ -453,6 +453,10 @@ static bool baseAcessar(MetodoHttp metodo, const char* caminho, const char* corp
   return false;
 }
 
+static const ArgumentoDaRota BASE_ARGUMENTOS_DO_ACESSO[] = {
+    {"caminho", "/api/data", "o caminho na Base; por omissão, /api/data"},
+    {"corpo (POST)", "o que a Base espera", "vai tal como chega"}};
+
 static void baseRotaAcesso(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
   //  O caminho vai por valor para um buffer desta função, que só sai depois
   //  de colher: é a regra de posse do PedidoHttp.
@@ -567,7 +571,8 @@ void baseIniciar() {
   LOGS_REGISTAR_TRADUTOR(LOG_BASE_RECUPERADA,   baseTraduzirCodigo);
 
   //  Só local: pelo túnel seria entrar na Base de fora.
-  rotasRegistar(ROTA_BASE, METODO_DA_ROTA_GET | METODO_DA_ROTA_POST, ORIGEM_LOCAL, false, baseRotaAcesso);
+  rotasRegistar(ROTA_BASE, METODO_DA_ROTA_GET | METODO_DA_ROTA_POST, ORIGEM_LOCAL, false, baseRotaAcesso,
+                "um pedido à Base, devolvido com o código e os bytes dela", BASE_ARGUMENTOS_DO_ACESSO);
   consolaRegistarComando("base", baseComandoAcesso,
                          "um pedido à Base, tal como ela responde\n"
                          "base caminho=/api/data            GET\n"

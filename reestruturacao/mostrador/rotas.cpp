@@ -160,24 +160,28 @@ void EscritorJson::variante(const char* nome, JsonVariantConst valor) {
 // ============================================================================
 
 struct EntradaDeRota {
-  const char*  caminho;
-  uint8_t      metodos;
-  uint8_t      origens;
-  FuncaoDaRota funcao;
+  const char*            caminho;
+  uint8_t                metodos;
+  uint8_t                origens;
+  FuncaoDaRota           funcao;
+  const char*            descricao;
+  const ArgumentoDaRota* argumentos;
+  uint8_t                numeroDeArgumentos;
 };
 
 static EntradaDeRota rotasTabela[NUMERO_MAXIMO_DE_ROTAS];
 static uint8_t       rotasNumero = 0;
 
 bool rotasRegistar(const char* caminho, uint8_t metodos, uint8_t origens, bool soEmDesenvolvimento,
-                   FuncaoDaRota funcao) {
+                   FuncaoDaRota funcao, const char* descricao, const ArgumentoDaRota* argumentos,
+                   uint8_t numeroDeArgumentos) {
   if (caminho == nullptr || funcao == nullptr) return false;
   if (soEmDesenvolvimento && !FIRMWARE_EM_DESENVOLVIMENTO) return true;   // não existe, e não é erro
   if (rotasNumero >= NUMERO_MAXIMO_DE_ROTAS) return false;
   for (uint8_t i = 0; i < rotasNumero; i++) {
     if (strcmp(rotasTabela[i].caminho, caminho) == 0) return false;
   }
-  rotasTabela[rotasNumero++] = {caminho, metodos, origens, funcao};
+  rotasTabela[rotasNumero++] = {caminho, metodos, origens, funcao, descricao, argumentos, numeroDeArgumentos};
   return true;
 }
 
@@ -186,7 +190,12 @@ static const char* rotasNomeDosMetodos(uint8_t metodos) {
   return (metodos & METODO_DA_ROTA_POST) ? "POST" : "GET";
 }
 
-//  A lista do que esta origem pode usar.
+static const char* rotasNomeDasOrigens(uint8_t origens) {
+  if (origens == (ORIGEM_LOCAL | ORIGEM_REMOTA)) return "local, remota";
+  return (origens & ORIGEM_REMOTA) ? "remota" : "local";
+}
+
+//  A lista do que esta origem pode usar, com o que cada rota faz e aceita.
 static void rotasListar(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
   EscritorJson json(resposta);
   json.abrirObjeto();
@@ -197,6 +206,17 @@ static void rotasListar(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
     json.abrirObjeto();
     json.texto("caminho", rota.caminho);
     json.texto("metodos", rotasNomeDosMetodos(rota.metodos));
+    json.texto("origens", rotasNomeDasOrigens(rota.origens));
+    json.texto("descricao", rota.descricao != nullptr ? rota.descricao : "");
+    json.abrirLista("argumentos");
+    for (uint8_t a = 0; a < rota.numeroDeArgumentos; a++) {
+      json.abrirObjeto();
+      json.texto("nome", rota.argumentos[a].nome);
+      json.texto("valores", rota.argumentos[a].valores);
+      json.texto("descricao", rota.argumentos[a].descricao);
+      json.fecharObjeto();
+    }
+    json.fecharLista();
     json.fecharObjeto();
   }
   json.fecharLista();

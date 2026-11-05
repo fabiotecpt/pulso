@@ -413,6 +413,9 @@ static void sistemaTarefa(void* /*parametro*/) {
 //  reiniciar um produto em serviço interrompe a recolha. O motivo sai da
 //  origem, e não de um parâmetro: quem pede não o declara.
 //  >>> AQUI: uma palavra-passe, ou outro controlo de acesso. <<<
+static const ArgumentoDaRota SISTEMA_ARGUMENTOS_DE_REINICIAR[] = {
+    {"autorizado", "1", "obrigatório"}};
+
 static void sistemaRotaReiniciar(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
   const char* autorizado = pedido.parametro("autorizado");
   if (autorizado == nullptr || strcmp(autorizado, "1") != 0) {
@@ -466,7 +469,8 @@ void sistemaIniciar() {
   LOGS_REGISTAR_TRADUTOR(LOG_VIDA_DO_ARRANQUE_ANTERIOR, sistemaTraduzirVida);
   LOGS_REGISTAR_TRADUTOR(LOG_REINICIO_ANTERIOR_PEDIDO,  sistemaTraduzirMotivo);
 
-  rotasRegistar(ROTA_REINICIAR, METODO_DA_ROTA_POST, ORIGEM_LOCAL, false, sistemaRotaReiniciar);
+  rotasRegistar(ROTA_REINICIAR, METODO_DA_ROTA_POST, ORIGEM_LOCAL, false, sistemaRotaReiniciar,
+                "reinicia o produto", SISTEMA_ARGUMENTOS_DE_REINICIAR);
 
   //  Antes de tudo o resto: o bloco RTC ainda tem o que sobreviveu, e a partir
   //  daqui passa a ser deste arranque.

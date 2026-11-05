@@ -101,12 +101,34 @@ class RespostaDaRota {
 
 typedef void (*FuncaoDaRota)(const PedidoDaRota& pedido, RespostaDaRota& resposta);
 
+//  Um argumento que a rota aceita, para o /api o mostrar: o nome, os valores
+//  (a forma, ou as opções separadas por "|") e o que faz. Literais.
+struct ArgumentoDaRota {
+  const char* nome;
+  const char* valores;
+  const char* descricao;
+};
+
 // --- o registo ---------------------------------------------------------------
 
 //  No Iniciar() da tarefa. Falso se o caminho já existir ou não houver lugar.
 //  Uma rota "só em desenvolvimento" não existe sem FIRMWARE_EM_DESENVOLVIMENTO.
+//  A descrição diz o que a rota faz, e os argumentos o que ela aceita: é o que
+//  o /api mostra, e a lista fica ao lado da função que os lê.
 bool rotasRegistar(const char* caminho, uint8_t metodos, uint8_t origens, bool soEmDesenvolvimento,
-                   FuncaoDaRota funcao);
+                   FuncaoDaRota funcao, const char* descricao, const ArgumentoDaRota* argumentos,
+                   uint8_t numeroDeArgumentos);
+
+template <size_t N>
+bool rotasRegistar(const char* caminho, uint8_t metodos, uint8_t origens, bool soEmDesenvolvimento,
+                   FuncaoDaRota funcao, const char* descricao, const ArgumentoDaRota (&argumentos)[N]) {
+  return rotasRegistar(caminho, metodos, origens, soEmDesenvolvimento, funcao, descricao, argumentos, (uint8_t)N);
+}
+
+inline bool rotasRegistar(const char* caminho, uint8_t metodos, uint8_t origens, bool soEmDesenvolvimento,
+                          FuncaoDaRota funcao, const char* descricao) {
+  return rotasRegistar(caminho, metodos, origens, soEmDesenvolvimento, funcao, descricao, nullptr, 0);
+}
 
 //  O que a porta chama: procura, confere o método e a origem, e entrega. O
 //  "/api" devolve a lista das rotas que esta origem pode usar.
