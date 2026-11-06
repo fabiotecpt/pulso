@@ -36,6 +36,7 @@
 // ============================================================================
 
 #include <esp_heap_caps.h>
+#include <mbedtls/platform.h>
 
 #include "sistema.h"
 #include "agregacao_eletrica.h"
@@ -455,7 +456,19 @@ static void sistemaTraduzirVida(int32_t valor, char* destino, size_t tamanho) {
 //  Criação
 // ---------------------------------------------------------------------------
 
+//  A memória do mbedTLS vai para a PSRAM (arquitetura.md, ponto 19.6.1).
+static void* sistemaCallocDoTls(size_t numero, size_t tamanho) {
+  void* p = heap_caps_calloc(numero, tamanho, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  return (p != nullptr) ? p : heap_caps_calloc(numero, tamanho, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+
+static void sistemaFreeDoTls(void* p) { heap_caps_free(p); }
+
 void sistemaIniciar() {
+  //  Antes do Wi-Fi e de qualquer TLS: o que já estiver reservado liberta-se
+  //  na mesma pelo heap_caps_free, de qualquer memória.
+  mbedtls_platform_set_calloc_free(sistemaCallocDoTls, sistemaFreeDoTls);
+
   estadoDaTarefa.iniciar();
   REGISTO_DA_TAREFA.aplicarIniciais(&sistemaTrabalho);
 

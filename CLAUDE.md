@@ -14,9 +14,9 @@ Projeto ESP32 em Arduino: migração do Mostrador antigo, tarefa a tarefa, para 
 
 | N.º | Estado | Tarefas |
 |---|---|---|
-| 1.4.1 | Completas | `rede`, `base`, `sondagem_mundo`, `codec_mundo`, `relogio`, `erse`, `sistema`, `agregacao_energia`, `armazenamento`, `logs`, `agregacao_eletrica`, `ligacao_local` |
+| 1.4.1 | Completas | `rede`, `base`, `sondagem_mundo`, `codec_mundo`, `relogio`, `erse`, `sistema`, `agregacao_energia`, `armazenamento`, `logs`, `agregacao_eletrica`, `ligacao_local`, `ota` |
 | 1.4.2 | Infraestrutura migrada, sem dados próprios | `configuracao`, `consola` |
-| 1.4.3 | Por migrar | `ecra`, `ligacao_remota`, `ota` |
+| 1.4.3 | Por migrar | `ecra`, `ligacao_remota` |
 
 A `rotas.ino` antiga não é tarefa: reparte-se pelas tarefas que a usam. Esta tabela atualiza-se no fim de cada tarefa.
 

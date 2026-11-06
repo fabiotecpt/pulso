@@ -114,6 +114,7 @@ static const char* ligacaoLocalTextoDoCodigo(int codigo) {
     case 403: return "403 Forbidden";
     case 404: return "404 Not Found";
     case 405: return "405 Method Not Allowed";
+    case 409: return "409 Conflict";
     case 413: return "413 Payload Too Large";
     case 422: return "422 Unprocessable Entity";
     case 500: return "500 Internal Server Error";

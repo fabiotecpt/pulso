@@ -22,3 +22,4 @@
 #include "agregacao_eletrica_dados.h"
 #include "ligacao_local_dados.h"
 #include "logs_dados.h"
+#include "ota_dados.h"

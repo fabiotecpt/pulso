@@ -576,6 +576,7 @@ struct Restricao {
   bool           aceitaVazio       = false;   // vazio aceite, à parte das outras regras
   const char*    permitidos        = nullptr; // nullptr = qualquer caracter
   FormatoDeTexto formato           = FORMATO_LIVRE;
+  const char*    prefixo           = nullptr; // nullptr = qualquer começo
 };
 
 static constexpr Restricao LIVRE{};
@@ -608,6 +609,13 @@ constexpr Restricao caracteres(const char* permitidos) {
   return r;
 }
 
+//  O texto tem de começar assim (um endereço "https://").
+constexpr Restricao prefixo(const char* comeco) {
+  Restricao r;
+  r.prefixo = comeco;
+  return r;
+}
+
 constexpr Restricao ip() {
   Restricao r;
   r.formato = FORMATO_IP;
@@ -635,6 +643,7 @@ constexpr Restricao operator+(Restricao a, const Restricao& b) {
   if (b.aceitaVazio) a.aceitaVazio = true;
   if (b.permitidos != nullptr) a.permitidos = b.permitidos;
   if (b.formato != FORMATO_LIVRE) a.formato = b.formato;
+  if (b.prefixo != nullptr) a.prefixo = b.prefixo;
   return a;
 }
 
@@ -648,7 +657,8 @@ enum RecusaDoValor : uint8_t {
   RECUSA_FORMATO   = 4,
   RECUSA_INTERVALO = 5,
   RECUSA_OPCAO     = 6,
-  RECUSA_TIPO      = 7    // não se lê como o tipo do dado, ou não cabe no campo
+  RECUSA_TIPO      = 7,   // não se lê como o tipo do dado, ou não cabe no campo
+  RECUSA_PREFIXO   = 8
 };
 
 //  Conta BYTES, não carateres: um "ç" são dois. É o que conta para caber no
@@ -702,6 +712,11 @@ constexpr RecusaDoValor recusaDoTexto(const Restricao& r, const char* texto,
     }
   }
   if (r.formato == FORMATO_IP && !ipValido(texto)) return RECUSA_FORMATO;
+  if (r.prefixo != nullptr) {
+    for (size_t i = 0; r.prefixo[i] != ' '; i++) {
+      if (texto[i] != r.prefixo[i]) return RECUSA_PREFIXO;
+    }
+  }
   return RECUSA_NENHUMA;
 }
 

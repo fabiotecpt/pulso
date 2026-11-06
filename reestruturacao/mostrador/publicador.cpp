@@ -272,7 +272,8 @@ static void publicadorFormulario(EscritorJson& json, const LinhaDado& linha, uin
   if (linha.p.ajuda[0] != '\0') json.texto("ajuda", linha.p.ajuda);
 
   const Restricao& r = linha.p.restricao;
-  if (r.temIntervalo || r.temComprimento || r.aceitaVazio || r.permitidos != nullptr || r.formato != FORMATO_LIVRE) {
+  if (r.temIntervalo || r.temComprimento || r.aceitaVazio || r.permitidos != nullptr || r.formato != FORMATO_LIVRE ||
+      r.prefixo != nullptr) {
     json.abrirObjeto("restricao");
     if (r.temIntervalo) {
       json.inteiro("minimo", r.minimo);
@@ -285,6 +286,7 @@ static void publicadorFormulario(EscritorJson& json, const LinhaDado& linha, uin
     if (r.aceitaVazio) json.booleano("aceitaVazio", true);
     if (r.permitidos != nullptr) json.texto("caracteres", r.permitidos);
     if (r.formato == FORMATO_IP) json.texto("formato", "ip");
+    if (r.prefixo != nullptr) json.texto("prefixo", r.prefixo);
     json.fecharObjeto();
   }
 

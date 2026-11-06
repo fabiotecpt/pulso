@@ -120,6 +120,13 @@ static const uint32_t PILHA_DO_SERVIDOR_LOCAL          = 8192;
 static const uint8_t  PRIORIDADE_DO_SERVIDOR_LOCAL     = 1;
 static const uint8_t  NUCLEO_DO_SERVIDOR_LOCAL         = 0;
 
+//  A ota: o HTTPS ao manifesto e à imagem corre na pilha dela (o handshake do
+//  mbedTLS), e escreve na flash, por isso a pilha é interna. Prioridade
+//  baixa: uma descarga de minutos não atrasa ninguém.
+static const uint32_t PILHA_DA_OTA                     = 12288;
+static const uint8_t  PRIORIDADE_DA_OTA                = 1;
+static const uint8_t  NUCLEO_DA_OTA                    = 0;
+
 // ============================================================================
 //  Blocos de números dos dados
 // ============================================================================
@@ -157,6 +164,8 @@ static const uint16_t BLOCO_DOS_LOGS         = 14000;
 static const uint16_t BLOCO_DA_AGREGACAO_ELETRICA = 15000;
 
 static const uint16_t BLOCO_DA_LIGACAO_LOCAL = 16000;
+
+static const uint16_t BLOCO_DA_OTA           = 17000;
 
 //  O arranque não é uma tarefa nem tem dados. Fica com o último bloco, para os
 //  logs dele ficarem no fim e não parecerem do codec_mundo. Nenhuma tarefa usa
@@ -371,6 +380,10 @@ enum : uint16_t {
 //  vem dentro, no "v", e uma tabela nova substitui a anterior.
 #define FICHEIRO_DA_TABELA_ERSE   "/tabela_erse.json"
 
+//  A ota: a versão a instalar, a que falhou e quantas vezes, e de onde veio a
+//  que corre. Tamanho fixo: só a última versão interessa.
+#define FICHEIRO_DA_OTA           "/ota.json"
+
 //  A gravação atómica escreve primeiro aqui, e troca no fim.
 #define SUFIXO_DO_TEMPORARIO      ".tmp"
 
@@ -413,6 +426,8 @@ enum : uint16_t {
 #define ROTA_REINICIAR            "/api/reiniciar"      // sistema
 #define ROTA_REPOR                "/api/repor"          // configuracao; só em desenvolvimento
 #define ROTA_BASE                 "/api/base"           // base: um pedido à Base, devolvido tal como vem
+#define ROTA_CARREGAR             "/api/carregar"       // ota, por agora: um ficheiro para o produto (o firmware)
+#define ROTA_OTA_INSTALAR         "/api/ota/instalar"   // ota: instalar a versão descarregada
 
 // ============================================================================
 //  Códigos de log
@@ -442,6 +457,7 @@ static const uint16_t LOGS_DA_AGREGACAO_ENERGIA = BLOCO_DA_AGREGACAO_ENERGIA / 1
 static const uint16_t LOGS_DOS_LOGS         = BLOCO_DOS_LOGS / 10;
 static const uint16_t LOGS_DA_AGREGACAO_ELETRICA = BLOCO_DA_AGREGACAO_ELETRICA / 10;
 static const uint16_t LOGS_DA_LIGACAO_LOCAL = BLOCO_DA_LIGACAO_LOCAL / 10;
+static const uint16_t LOGS_DA_OTA           = BLOCO_DA_OTA / 10;
 static const uint16_t LOGS_DO_ARRANQUE      = BLOCO_DO_ARRANQUE / 10;
 
 enum : uint16_t {
@@ -628,6 +644,18 @@ enum : uint16_t {
   LOG_SERVIDOR_LOCAL_NO_AR            = LOGS_DA_LIGACAO_LOCAL + 1,   // valor = tentativas até subir
   LOG_SERVIDOR_LOCAL_FALHOU           = LOGS_DA_LIGACAO_LOCAL + 2,   // valor = esp_err_t do httpd_start
 
+  // --- a ota ----------------------------------------------------------------
+  //  As versões vão codificadas: a × 10000 + b × 100 + c (otaCodificarVersao).
+  LOG_OTA_VERIFICADA                  = LOGS_DA_OTA + 1,    // valor = ResultadoDaOta
+  LOG_OTA_DESCARREGADA                = LOGS_DA_OTA + 2,    // valor = versão
+  LOG_OTA_A_INSTALAR                  = LOGS_DA_OTA + 3,    // valor = versão
+  LOG_OTA_CONFIRMADA                  = LOGS_DA_OTA + 4,    // valor = versão
+  LOG_OTA_REVERTIDA                   = LOGS_DA_OTA + 5,    // valor = versão que falhou
+  LOG_OTA_NAO_CONFIRMADA              = LOGS_DA_OTA + 6,    // valor = CriterioDaConfirmacao em falta
+  LOG_OTA_VERSAO_RECUSADA             = LOGS_DA_OTA + 7,    // valor = versão
+  LOG_OTA_CARREGADA                   = LOGS_DA_OTA + 8,    // valor = versão
+  LOG_OTA_CARREGAMENTO_RECUSADO       = LOGS_DA_OTA + 9,    // valor = ResultadoDaOta
+
   // --- os logs --------------------------------------------------------------
   //  Saem todos da logs, que é a dona do conteúdo dos ficheiros dela; o
   //  armazenamento só lhe empresta as funções de ficheiro. O tradutor recusado
@@ -754,6 +782,15 @@ static constexpr NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
 
     {LOG_SERVIDOR_LOCAL_NO_AR,      "Servidor local no ar"},
     {LOG_SERVIDOR_LOCAL_FALHOU,     "Servidor local falhou"},
+    {LOG_OTA_VERIFICADA,            "Atualizações verificadas"},
+    {LOG_OTA_DESCARREGADA,          "Versão nova descarregada"},
+    {LOG_OTA_A_INSTALAR,            "A instalar versão nova"},
+    {LOG_OTA_CONFIRMADA,            "Versão nova confirmada"},
+    {LOG_OTA_REVERTIDA,             "Versão nova revertida"},
+    {LOG_OTA_NAO_CONFIRMADA,        "Versão nova não confirmada a tempo"},
+    {LOG_OTA_VERSAO_RECUSADA,       "Versão posta de parte"},
+    {LOG_OTA_CARREGADA,             "Firmware carregado"},
+    {LOG_OTA_CARREGAMENTO_RECUSADO, "Firmware carregado recusado"},
 
     {LOG_FICHEIRO_DE_LOGS_CRIADO,   "Ficheiro de logs criado"},
     {LOG_FICHEIRO_DE_LOGS_APAGADO,  "Ficheiro de logs apagado"},
