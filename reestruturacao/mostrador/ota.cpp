@@ -23,6 +23,7 @@
 #include <esp_partition.h>
 #include <mbedtls/sha256.h>
 
+#include "agregacao_eletrica.h"
 #include "armazenamento.h"
 #include "codec_mundo.h"
 #include "configuracao.h"
@@ -56,7 +57,6 @@ static const uint8_t  OTA_TENTATIVAS_POR_DIA          = 4;
 static const uint8_t  OTA_FALHAS_ATE_DESISTIR         = 3;
 static const int64_t  OTA_CONFIRMACAO_MAXIMA_MS       = 45LL * 60LL * 1000LL;
 static const uint32_t OTA_RESPOSTAS_DA_BASE_MINIMAS   = 10;
-static const int64_t  OTA_SEGUNDOS_DO_QUARTO          = 900;    // o quarto de hora do 26.4.1
 static const int64_t  OTA_FOLGA_DAS_TAREFAS_MS        = 10LL * 1000LL;
 static const uint16_t OTA_LIMITE_HTTP_MS              = 15000;
 static const int64_t  OTA_DESCARGA_PARADA_MS          = 20LL * 1000LL;
@@ -622,27 +622,40 @@ static void otaColherOArranque() {
 //  A confirmação (arquitetura.md, ponto 26.4)
 // ============================================================================
 
-//  O último poste de energia gravado neste arranque: os gravados ficam sem
-//  valor até ao primeiro (o ultimoRegistoDeEnergiaEmUtc, 7023). -1 sem nenhum.
-static void otaCopiarPoste(const EstadoArmazenamento& e, void* contexto) {
-  *static_cast<int64_t*>(contexto) =
-      e.ultimoRegistoDeEnergiaEmUtc.valorJaExisteFuncao() ? e.ultimoRegistoDeEnergiaEmUtc.valor : -1;
+//  As primeiras gravações válidas (26.4.1), lidas do que o armazenamento e a
+//  agregacao_eletrica já publicam. Os registos gravados ficam sem valor até
+//  ao primeiro deste arranque, e o enchimento a 0xFF não lhes toca.
+struct GravacoesDoArranque {
+  bool    poste;           // um poste de energia (7023)
+  int64_t minutoMono;      // o último minuto elétrico gravado (7029), ou -1
+  int64_t minutoTri;       // o mesmo, no trifásico (7032), ou -1
+};
+
+static void otaCopiarGravacoes(const EstadoArmazenamento& e, void* contexto) {
+  GravacoesDoArranque& g = *static_cast<GravacoesDoArranque*>(contexto);
+  g.poste      = e.ultimoRegistoDeEnergiaEmUtc.valorJaExisteFuncao();
+  g.minutoMono = e.ultimoRegistoDeMonoEletricoEmUtc.valorJaExisteFuncao() ? e.ultimoRegistoDeMonoEletricoEmUtc.valor : -1;
+  g.minutoTri  = e.ultimoRegistoDeTriEletricoEmUtc.valorJaExisteFuncao() ? e.ultimoRegistoDeTriEletricoEmUtc.valor : -1;
 }
 
-//  O primeiro poste deste arranque, visto pela confirmação; 0 antes dele.
-static int64_t otaPrimeiroPosteUtc = 0;
+//  O último minuto fechado neste arranque, se teve valor (as médias só se
+//  publicam ao vivo, nunca pela reconstrução); -1 sem ele.
+static void otaCopiarMinutoComValor(const EstadoAgregacaoEletrica& e, void* contexto) {
+  const bool comValor = e.ultimoMinutoTensaoL1.valorJaExisteFuncao() || e.ultimoMinutoAparente.valorJaExisteFuncao();
+  *static_cast<int64_t*>(contexto) =
+      (comValor && e.ultimoMinutoFechadoInicioEmUtc.valorJaExisteFuncao()) ? e.ultimoMinutoFechadoInicioEmUtc.valor : -1;
+}
 
-//  O primeiro quarto válido (26.4.1): um quarto inteiro com os dois postes,
-//  o do início e o do fim, gravados neste arranque. O enchimento de posições
-//  a 0xFF não conta: não é poste. Chega entre 15 e 30 min depois do primeiro.
-static bool otaPrimeiroQuartoGravado() {
-  int64_t poste = -1;
-  armazenamentoConsultar(otaCopiarPoste, &poste);
-  if (poste < 0) return false;
-  if (otaPrimeiroPosteUtc == 0) otaPrimeiroPosteUtc = poste;
-  const int64_t inicio = (otaPrimeiroPosteUtc + OTA_SEGUNDOS_DO_QUARTO - 1) / OTA_SEGUNDOS_DO_QUARTO *
-                         OTA_SEGUNDOS_DO_QUARTO;
-  return poste >= inicio + OTA_SEGUNDOS_DO_QUARTO;
+//  Um poste de energia gravado, e um minuto elétrico com valor gravado: o
+//  minuto gravado tem de ser o mesmo que teve valor, e não um anterior a 0xFF
+//  ainda à frente na fila.
+static bool otaPrimeirasGravacoes() {
+  GravacoesDoArranque g = {false, -1, -1};
+  armazenamentoConsultar(otaCopiarGravacoes, &g);
+  if (!g.poste) return false;
+  int64_t minuto = -1;
+  agregacaoEletricaConsultar(otaCopiarMinutoComValor, &minuto);
+  return minuto >= 0 && (minuto == g.minutoMono || minuto == g.minutoTri);
 }
 
 struct LeituraDaBase {
@@ -706,9 +719,9 @@ static bool otaTarefasVivas() {
 }
 
 //  O primeiro critério em falta, ou -1 com todos cumpridos. Num reinício
-//  anunciado não se espera pelo primeiro quarto (26.4.8).
-static int32_t otaCriterioEmFalta(bool comOPrimeiroQuarto) {
-  if (comOPrimeiroQuarto && !otaPrimeiroQuartoGravado()) return CRITERIO_PRIMEIRO_QUARTO;
+//  anunciado não se espera pelas primeiras gravações (26.4.8.1).
+static int32_t otaCriterioEmFalta(bool comAsGravacoes) {
+  if (comAsGravacoes && !otaPrimeirasGravacoes()) return CRITERIO_PRIMEIRAS_GRAVACOES;
 
   bool hora = false;
   relogioConsultar(otaCopiarHora, &hora);
