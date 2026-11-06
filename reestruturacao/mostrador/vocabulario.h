@@ -17,7 +17,7 @@
 // ============================================================================
 //  A DATA NÃO ESTÁ COLADA À VERSÃO, e é decisão: o __DATE__ é escrito pelo
 //  pré-processador no ato de compilar, e não pode mentir.
-#define VERSAO_DO_FIRMWARE        "0.0.1"
+#define VERSAO_DO_FIRMWARE        "0.0.2"
 #define DATA_DA_COMPILACAO        __DATE__ " " __TIME__
 
 //  Em produção, os comandos de consola marcados "só em desenvolvimento" deixam
@@ -655,6 +655,7 @@ enum : uint16_t {
   LOG_OTA_VERSAO_RECUSADA             = LOGS_DA_OTA + 7,    // valor = versão
   LOG_OTA_CARREGADA                   = LOGS_DA_OTA + 8,    // valor = versão
   LOG_OTA_CARREGAMENTO_RECUSADO       = LOGS_DA_OTA + 9,    // valor = ResultadoDaOta
+  LOG_OTA_REINICIO_ANTES_DA_CONFIRMACAO = LOGS_DA_OTA + 10, // valor = CriterioDaConfirmacao em falta
 
   // --- os logs --------------------------------------------------------------
   //  Saem todos da logs, que é a dona do conteúdo dos ficheiros dela; o
@@ -791,6 +792,7 @@ static constexpr NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_OTA_VERSAO_RECUSADA,       "Versão posta de parte"},
     {LOG_OTA_CARREGADA,             "Firmware carregado"},
     {LOG_OTA_CARREGAMENTO_RECUSADO, "Firmware carregado recusado"},
+    {LOG_OTA_REINICIO_ANTES_DA_CONFIRMACAO, "Reinício antes da confirmação: a versão nova volta atrás"},
 
     {LOG_FICHEIRO_DE_LOGS_CRIADO,   "Ficheiro de logs criado"},
     {LOG_FICHEIRO_DE_LOGS_APAGADO,  "Ficheiro de logs apagado"},

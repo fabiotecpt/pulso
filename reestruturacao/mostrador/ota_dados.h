@@ -14,7 +14,8 @@ OPCOES_LISTA(SituacaoDaOta,
              OPCAO(OTA_A_ESPERA_DE_ORDEM,  "a_espera_de_ordem",  "Descarregada, à espera de ordem para instalar"),
              OPCAO(OTA_A_RECEBER,          "a_receber",          "A receber um firmware carregado"),
              OPCAO(OTA_A_CONFIRMAR,        "a_confirmar",        "Versão nova a confirmar"),
-             OPCAO(OTA_A_REINICIAR,        "a_reiniciar",        "A reiniciar para instalar"))
+             OPCAO(OTA_A_REINICIAR,        "a_reiniciar",        "A reiniciar para instalar"),
+             OPCAO(OTA_A_REVERTER,         "a_reverter",         "A reiniciar antes da confirmação: volta à versão anterior"))
 
 //  O desfecho da última verificação, com a descarga, ou de um carregamento.
 OPCOES_LISTA(ResultadoDaOta,
@@ -53,7 +54,7 @@ OPCOES_LISTA(OrigemDaImagem,
 //  Os critérios para confirmar uma versão nova, pela ordem em que se olham:
 //  arquitetura.md, ponto 26.4.
 OPCOES_LISTA(CriterioDaConfirmacao,
-             OPCAO(CRITERIO_TEMPO_MINIMO,  "tempo_minimo",       "Ainda não passaram 5 min"),
+             OPCAO(CRITERIO_PRIMEIRO_QUARTO, "primeiro_quarto",  "O primeiro quarto de hora ainda não foi gravado"),
              OPCAO(CRITERIO_HORA,          "hora",               "Sem hora"),
              OPCAO(CRITERIO_FLASH,         "flash",              "Flash por montar"),
              OPCAO(CRITERIO_SERVIDOR,      "servidor",           "Servidor local fora do ar"),

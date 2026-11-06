@@ -1543,6 +1543,7 @@ static bool armazenamentoPodeSairCru(const char* nome) {
   const size_t s = strlen(SUFIXO_DO_TEMPORARIO);
   if (n >= s && strcmp(nome + n - s, SUFIXO_DO_TEMPORARIO) == 0) return false;
   if (strcmp(nome, FICHEIRO_DA_TABELA_ERSE + 1) == 0) return true;
+  if (strcmp(nome, FICHEIRO_DA_OTA + 1) == 0) return true;
   if (armazenamentoComecaPor(nome, PREFIXO_LOGS)) return true;
   for (uint8_t f = 0; f < NUMERO_DE_FAMILIAS_DE_REGISTO; f++) {
     if (armazenamentoComecaPor(nome, ARMAZENAMENTO_FAMILIAS[f].prefixo)) return true;
@@ -1617,7 +1618,7 @@ static void armazenamentoRotaDescarregar(const PedidoDaRota& pedido, RespostaDaR
     return;
   }
   if (!armazenamentoPodeSairCru(nome)) {
-    resposta.erro(403, "só ficheiros de registos, de logs, a tabela da ERSE e a configuração");
+    resposta.erro(403, "só ficheiros de registos, de logs, a tabela da ERSE, o da ota e a configuração");
     return;
   }
 
@@ -1860,7 +1861,7 @@ void armazenamentoIniciar() {
   rotasRegistar(ROTA_FICHEIROS, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, armazenamentoRotaFicheiros,
                 "os ficheiros da flash, o tamanho de cada um, e o espaço livre", ARMAZENAMENTO_ARGUMENTOS_DE_FICHEIROS);
   rotasRegistar(ROTA_DESCARREGAR, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, armazenamentoRotaDescarregar,
-                "a única rota que guarda ficheiros: um ficheiro inteiro, com o tamanho à cabeça; o da configuração sai com as palavras-passe ofuscadas",
+                "a única rota que descarrega ficheiros do produto: um ficheiro inteiro, com o tamanho à cabeça; o da configuração sai com as palavras-passe ofuscadas",
                 ARMAZENAMENTO_ARGUMENTOS_DE_DESCARREGAR);
   rotasRegistar(ROTA_LER, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, armazenamentoRotaLer,
                 "os registos seguidos de uma família, crus, sem cabeçalho; o que não existe vem a 0xFF",

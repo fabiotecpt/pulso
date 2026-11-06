@@ -26,3 +26,8 @@ void otaLer(EstadoOta& destino);
 //  A leitura parcial: a função recebe o estado debaixo da tranca e copia o que
 //  lhe interessa, e mais nada.
 void otaConsultar(void (*funcao)(const EstadoOta& estado, void* contexto), void* contexto);
+
+//  O "já salvei" do sistema: com a imagem por confirmar, só depois de a ota
+//  ter visto o reinício anunciado e decidido (arquitetura.md, ponto 26.4.8).
+//  Corre na tarefa do sistema, e acorda a ota.
+bool otaJaSalvou();

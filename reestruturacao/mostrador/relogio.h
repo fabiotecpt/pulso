@@ -77,9 +77,9 @@ bool relogioInstanteDe(int64_t utc, int64_t& instanteEmMs);
 bool relogioParaHoraLegal(int64_t utc, HoraLegal& destino);
 
 //  O contrário, para uma hora certa: o primeiro UTC depois de depoisDeUtc em
-//  que a hora legal marca hora:00:00. Atravessa as mudanças da hora: num dia
+//  que a hora legal marca horaLegal:00:00. Atravessa as mudanças da hora: num dia
 //  em que essa hora não existe, dá a que a substitui. Falso sem região.
-bool relogioProximaHoraLegal(int64_t depoisDeUtc, uint8_t hora, int64_t& utc);
+bool relogioUtcDoProximoInicioDaHora(int64_t depoisDeUtc, uint8_t horaLegal, int64_t& utc);
 
 //  As formas ISO 8601, com LARGURA_DA_HORA_LEGAL carateres no máximo; o
 //  destino deve ter TAMANHO_DA_HORA_ISO:

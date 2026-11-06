@@ -45,14 +45,18 @@
 static TaskHandle_t otaHandle = nullptr;
 static EstadoOta    otaTrabalho;
 
-static const int64_t  OTA_CADENCIA_MS                 = 1000LL;
+//  A espera: até ao próximo acontecimento, com um teto; curta enquanto há
+//  bytes a passar ou uma imagem por confirmar (arquitetura.md, ponto 26.8).
+static const int64_t  OTA_ESPERA_MAXIMA_MS            = 60LL * 1000LL;
+static const int64_t  OTA_ESPERA_A_CONFIRMAR_MS       = 10LL * 1000LL;
+static const int64_t  OTA_ESPERA_COM_BYTES_MS         = 1000LL;
 static const int64_t  OTA_SEGUNDOS_POR_DIA            = 86400LL;
 static const int64_t  OTA_ESPERA_ENTRE_TENTATIVAS_S   = 15LL * 60LL;
 static const uint8_t  OTA_TENTATIVAS_POR_DIA          = 4;
 static const uint8_t  OTA_FALHAS_ATE_DESISTIR         = 3;
-static const int64_t  OTA_CONFIRMACAO_MINIMA_MS       = 5LL * 60LL * 1000LL;
-static const int64_t  OTA_CONFIRMACAO_MAXIMA_MS       = 30LL * 60LL * 1000LL;
+static const int64_t  OTA_CONFIRMACAO_MAXIMA_MS       = 45LL * 60LL * 1000LL;
 static const uint32_t OTA_RESPOSTAS_DA_BASE_MINIMAS   = 10;
+static const int64_t  OTA_SEGUNDOS_DO_QUARTO          = 900;    // o quarto de hora do 26.4.1
 static const int64_t  OTA_FOLGA_DAS_TAREFAS_MS        = 10LL * 1000LL;
 static const uint16_t OTA_LIMITE_HTTP_MS              = 15000;
 static const int64_t  OTA_DESCARGA_PARADA_MS          = 20LL * 1000LL;
@@ -457,6 +461,14 @@ static int64_t otaProximaUtc        = 0;       // 0 = por calcular
 static uint8_t otaTentativasDeHoje  = 0;
 static int64_t otaSegundoDoDia      = 0;
 static ResultadoDaOta otaUltimoResultado = OTA_SEM_NOVIDADE;
+static int64_t otaEsperaMs         = OTA_ESPERA_COM_BYTES_MS;
+
+//  O reinício anunciado com a imagem por confirmar: a ota já decidiu.
+static volatile bool otaReinicioDecidido = false;
+
+static void otaAcordar() {
+  if (otaHandle != nullptr) xTaskNotifyGive(otaHandle);
+}
 
 static void otaPublicar() {
   EstadoOta& d = otaTrabalho;
@@ -473,7 +485,7 @@ static void otaPublicar() {
   else            d.bytesGravados.semValor();
 
   d.pilhaMinimaLivre.definir(pilhaMinimaLivreDestaTarefa());
-  d.cadenciaMs.definir(OTA_CADENCIA_MS);
+  d.cadenciaMs.definir(otaEsperaMs);
   d.estadoAtualizadoEmMs.definir(agoraEmMs());
   estadoDaTarefa.publicar(d);
 }
@@ -583,6 +595,29 @@ static void otaColherOArranque() {
 //  A confirmação (arquitetura.md, ponto 26.4)
 // ============================================================================
 
+//  O último poste de energia gravado neste arranque: os gravados ficam sem
+//  valor até ao primeiro (o ultimoRegistoDeEnergiaEmUtc, 7023). -1 sem nenhum.
+static void otaCopiarPoste(const EstadoArmazenamento& e, void* contexto) {
+  *static_cast<int64_t*>(contexto) =
+      e.ultimoRegistoDeEnergiaEmUtc.valorJaExisteFuncao() ? e.ultimoRegistoDeEnergiaEmUtc.valor : -1;
+}
+
+//  O primeiro poste deste arranque, visto pela confirmação; 0 antes dele.
+static int64_t otaPrimeiroPosteUtc = 0;
+
+//  O primeiro quarto válido (26.4.1): um quarto inteiro com os dois postes,
+//  o do início e o do fim, gravados neste arranque. O enchimento de posições
+//  a 0xFF não conta: não é poste. Chega entre 15 e 30 min depois do primeiro.
+static bool otaPrimeiroQuartoGravado() {
+  int64_t poste = -1;
+  armazenamentoConsultar(otaCopiarPoste, &poste);
+  if (poste < 0) return false;
+  if (otaPrimeiroPosteUtc == 0) otaPrimeiroPosteUtc = poste;
+  const int64_t inicio = (otaPrimeiroPosteUtc + OTA_SEGUNDOS_DO_QUARTO - 1) / OTA_SEGUNDOS_DO_QUARTO *
+                         OTA_SEGUNDOS_DO_QUARTO;
+  return poste >= inicio + OTA_SEGUNDOS_DO_QUARTO;
+}
+
 struct LeituraDaBase {
   uint32_t respondidos;
   bool     temCodigo;
@@ -643,9 +678,10 @@ static bool otaTarefasVivas() {
   return true;
 }
 
-//  O primeiro critério em falta, ou -1 com todos cumpridos.
-static int32_t otaCriterioEmFalta() {
-  if (agoraEmMs() < OTA_CONFIRMACAO_MINIMA_MS) return CRITERIO_TEMPO_MINIMO;
+//  O primeiro critério em falta, ou -1 com todos cumpridos. Num reinício
+//  anunciado não se espera pelo primeiro quarto (26.4.8).
+static int32_t otaCriterioEmFalta(bool comOPrimeiroQuarto) {
+  if (comOPrimeiroQuarto && !otaPrimeiroQuartoGravado()) return CRITERIO_PRIMEIRO_QUARTO;
 
   bool hora = false;
   relogioConsultar(otaCopiarHora, &hora);
@@ -674,11 +710,22 @@ static int32_t otaCriterioEmFalta() {
 }
 
 static void otaConfirmar() {
-  EstadoOta&    d     = otaTrabalho;
-  const int32_t falta = otaCriterioEmFalta();
+  EstadoOta& d = otaTrabalho;
+  //  Um reinício anunciado por outro: confirma-se já, se o resto estiver
+  //  cumprido; senão diz-se que a versão nova vai voltar atrás.
+  const bool    reinicio = vaiReiniciar() && !otaReinicioDecidido;
+  const int32_t falta    = otaCriterioEmFalta(!reinicio);
+  if (reinicio && falta >= 0) {
+    d.criterioEmFalta.definir((CriterioDaConfirmacao)falta);
+    d.situacaoDaOta.definir(OTA_A_REVERTER);
+    registarLog(LOG_AVISO, LOG_OTA_REINICIO_ANTES_DA_CONFIRMACAO, falta);
+    otaReinicioDecidido = true;
+    return;
+  }
   if (falta < 0) {
     if (esp_ota_mark_app_valid_cancel_rollback() != ESP_OK) return;
-    otaAConfirmar = false;
+    otaAConfirmar       = false;
+    otaReinicioDecidido = true;
     d.estadoDaImagem.definir(IMAGEM_VALIDA);
     d.imagemConfirmadaEmMs.definir(agoraEmMs());
     d.confirmacaoAteEmMs.semValor();
@@ -696,10 +743,11 @@ static void otaConfirmar() {
 
   //  O prazo esgotou: volta-se à anterior, pelo reinício do sistema, que deixa
   //  as outras tarefas salvarem. No arranque seguinte conta-se a falha.
-  if (agoraEmMs() >= OTA_CONFIRMACAO_MAXIMA_MS) {
+  if (!vaiReiniciar() && agoraEmMs() >= OTA_CONFIRMACAO_MAXIMA_MS) {
     const esp_partition_t* anterior = esp_ota_get_next_update_partition(nullptr);
     if (anterior != nullptr && esp_ota_set_boot_partition(anterior) == ESP_OK) {
-      d.situacaoDaOta.definir(OTA_A_REINICIAR);
+      d.situacaoDaOta.definir(OTA_A_REVERTER);
+      otaReinicioDecidido = true;
       pedirReinicioComLog(REINICIO_POR_OTA, LOG_OTA_NAO_CONFIRMADA, falta);
     }
   }
@@ -708,6 +756,16 @@ static void otaConfirmar() {
 //  O Arduino confirma sozinho a imagem no arranque, a não ser que isto diga
 //  que sim: a confirmação é da ota (otaConfirmar).
 extern "C" bool verifyRollbackLater() { return true; }
+
+bool otaJaSalvou() {
+  bool aConfirmar = false;
+  portENTER_CRITICAL(&otaTranca);
+  aConfirmar = otaPartilhado.aConfirmar;
+  portEXIT_CRITICAL(&otaTranca);
+  if (!aConfirmar || otaReinicioDecidido) return true;
+  otaAcordar();
+  return false;
+}
 
 // ============================================================================
 //  A instalação
@@ -746,10 +804,12 @@ static void otaInstalar(const char* versao, OrigemDaImagem origem) {
 
 //  A hora da instalação marcada: agora, se já se está nessa hora legal.
 static bool otaInstalacaoMarcada(int64_t agoraUtc, int64_t& marcadaUtc) {
-  if (!relogioProximaHoraLegal(agoraUtc - 3600LL, otaTrabalho.horaDaInstalacao.valor, marcadaUtc)) {
+  if (!relogioUtcDoProximoInicioDaHora(agoraUtc - 3600LL, otaTrabalho.horaDaInstalacao.valor, marcadaUtc)) {
     return false;
   }
-  if (marcadaUtc + 3600LL <= agoraUtc) return relogioProximaHoraLegal(agoraUtc, otaTrabalho.horaDaInstalacao.valor, marcadaUtc);
+  if (marcadaUtc + 3600LL <= agoraUtc) {
+    return relogioUtcDoProximoInicioDaHora(agoraUtc, otaTrabalho.horaDaInstalacao.valor, marcadaUtc);
+  }
   return true;
 }
 
@@ -860,7 +920,8 @@ static ResultadoDaOta otaDescarregar(const Manifesto& m, int32_t& codigo) {
         } else {
           vTaskDelay(pdMS_TO_TICKS(10));
         }
-        if (agoraEmMs() - ultimaPublicacao >= OTA_CADENCIA_MS) {
+        if (agoraEmMs() - ultimaPublicacao >= OTA_ESPERA_COM_BYTES_MS) {
+          otaEsperaMs      = OTA_ESPERA_COM_BYTES_MS;
           ultimaPublicacao = agoraEmMs();
           otaPublicar();
         }
@@ -926,8 +987,12 @@ static ResultadoDaOta otaVerificarAgora(int32_t& codigo) {
   const ResultadoDaOta descarga = otaDescarregar(m, codigo);
   otaLibertar();
   if (descarga == OTA_VERSAO_NOVA) {
+    //  A outra partição mudou: a versão e o estado dela mostram-se já. A
+    //  candidata é a descarregada, mesmo que tenha falhado antes (pediu-se).
+    otaOlharParaAOutraParticao();
     snprintf(otaVersaoCandidata, sizeof(otaVersaoCandidata), "%s", m.versao);
-    otaTemCandidata = true;
+    otaTemCandidata    = true;
+    otaCandidataRetida = false;
     registarLog(LOG_NOTA, LOG_OTA_DESCARREGADA, otaCodificarVersao(m.versao));
   }
   return descarga;
@@ -1009,6 +1074,7 @@ static void otaRotaCarregar(const PedidoDaRota& pedido, RespostaDaRota& resposta
   portENTER_CRITICAL(&otaTranca);
   otaPartilhado.aReceber = true;
   portEXIT_CRITICAL(&otaTranca);
+  otaAcordar();
 
   ResultadoDaOta resultado = OTA_SEM_NOVIDADE;
   char           versao[OTA_TAMANHO_DA_VERSAO] = {};
@@ -1035,6 +1101,7 @@ static void otaRotaCarregar(const PedidoDaRota& pedido, RespostaDaRota& resposta
   }
   portEXIT_CRITICAL(&otaTranca);
   otaLibertar();
+  otaAcordar();
 
   if (resultado != OTA_VERSAO_NOVA) {
     const Opcao* o = opcaoDoValor(&LISTA_DE_ResultadoDaOta, (int32_t)resultado);
@@ -1070,6 +1137,7 @@ static void otaRotaInstalar(const PedidoDaRota& /*pedido*/, RespostaDaRota& resp
     resposta.erro(409, "não há versão descarregada para instalar");
     return;
   }
+  otaAcordar();
   EscritorJson json(resposta);
   json.abrirObjeto();
   json.texto("versao", versao);
@@ -1104,6 +1172,7 @@ static void otaComando(char** argumentos, uint8_t quantos) {
                             : F("erro: há uma atualização em curso, ou a versão está por confirmar"));
     return;
   }
+  otaAcordar();
   Serial.println(instalar ? F("a instalar: o produto reinicia daqui a pouco")
                           : F("a verificar: o resultado sai no estados ota e nos logs"));
 }
@@ -1193,8 +1262,27 @@ static void otaTarefa(void* /*parametro*/) {
       }
     }
 
+    //  A espera até ao próximo acontecimento; uma ordem acorda a tarefa antes.
+    int64_t espera = OTA_ESPERA_MAXIMA_MS;
+    if (p.ocupada || p.aReceber) {
+      espera = OTA_ESPERA_COM_BYTES_MS;
+    } else if (otaAConfirmar) {
+      espera = OTA_ESPERA_A_CONFIRMAR_MS;
+    } else if (temHora) {
+      int64_t proximo = (d.verificacaoAutomatica.valor && otaProximaUtc > 0) ? otaProximaUtc : 0;
+      int64_t marcada = 0;
+      if (otaTemCandidata && d.verificacaoAutomatica.valor && d.instalacaoAutomatica.valor &&
+          otaInstalacaoMarcada(agoraUtc, marcada) && (proximo == 0 || marcada < proximo)) {
+        proximo = marcada;
+      }
+      if (proximo > 0) {
+        const int64_t ate = (proximo - agoraUtc) * 1000LL;
+        if (ate < espera) espera = (ate < OTA_ESPERA_COM_BYTES_MS) ? OTA_ESPERA_COM_BYTES_MS : ate;
+      }
+    }
+    otaEsperaMs = espera;
     otaPublicar();
-    vTaskDelay(pdMS_TO_TICKS(OTA_CADENCIA_MS));
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(espera));
   }
 }
 
@@ -1246,6 +1334,7 @@ void otaIniciar() {
   LOGS_REGISTAR_TRADUTOR(LOG_OTA_CONFIRMADA,            otaTraduzirVersao);
   LOGS_REGISTAR_TRADUTOR(LOG_OTA_REVERTIDA,             otaTraduzirVersao);
   LOGS_REGISTAR_TRADUTOR(LOG_OTA_NAO_CONFIRMADA,        otaTraduzirCriterio);
+  LOGS_REGISTAR_TRADUTOR(LOG_OTA_REINICIO_ANTES_DA_CONFIRMACAO, otaTraduzirCriterio);
   LOGS_REGISTAR_TRADUTOR(LOG_OTA_VERSAO_RECUSADA,       otaTraduzirVersao);
   LOGS_REGISTAR_TRADUTOR(LOG_OTA_CARREGADA,             otaTraduzirVersao);
   LOGS_REGISTAR_TRADUTOR(LOG_OTA_CARREGAMENTO_RECUSADO, otaTraduzirResultado);

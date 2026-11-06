@@ -296,16 +296,16 @@ bool relogioParaHoraLegal(int64_t utc, HoraLegal& destino) {
   return true;
 }
 
-bool relogioProximaHoraLegal(int64_t depoisDeUtc, uint8_t hora, int64_t& utc) {
+bool relogioUtcDoProximoInicioDaHora(int64_t depoisDeUtc, uint8_t horaLegal, int64_t& utc) {
   utc = 0;
   HoraLegal agora;
-  if (hora > 23 || !relogioParaHoraLegal(depoisDeUtc, agora)) return false;
+  if (horaLegal > 23 || !relogioParaHoraLegal(depoisDeUtc, agora)) return false;
   //  A meia-noite legal de hoje, com o desvio de agora; cada candidato
   //  corrige-se pelo desvio que tem, para os dias de 23 h e de 25 h.
   const int64_t meiaNoite = depoisDeUtc - ((int64_t)agora.hora * RELOGIO_SEGUNDOS_POR_HORA +
                                            (int64_t)agora.minuto * 60LL + (int64_t)agora.segundo);
   for (int64_t dia = 0; dia < 3; dia++) {
-    int64_t candidato = meiaNoite + dia * 86400LL + (int64_t)hora * RELOGIO_SEGUNDOS_POR_HORA;
+    int64_t candidato = meiaNoite + dia * 86400LL + (int64_t)horaLegal * RELOGIO_SEGUNDOS_POR_HORA;
     HoraLegal legal;
     relogioParaHoraLegal(candidato, legal);
     candidato -= (int64_t)(legal.desvioEmMinutos - agora.desvioEmMinutos) * 60LL;
