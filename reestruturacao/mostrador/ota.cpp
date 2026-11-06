@@ -718,10 +718,10 @@ static bool otaTarefasVivas() {
   return true;
 }
 
-//  O primeiro critério em falta, ou -1 com todos cumpridos. Num reinício
-//  anunciado não se espera pelas primeiras gravações (26.4.8.1).
-static int32_t otaCriterioEmFalta(bool comAsGravacoes) {
-  if (comAsGravacoes && !otaPrimeirasGravacoes()) return CRITERIO_PRIMEIRAS_GRAVACOES;
+//  O primeiro critério em falta, ou -1 com todos cumpridos. Uma regra só:
+//  a imagem só se confirma com todos, também num reinício anunciado (26.4.8.1).
+static int32_t otaCriterioEmFalta() {
+  if (!otaPrimeirasGravacoes()) return CRITERIO_PRIMEIRAS_GRAVACOES;
 
   bool hora = false;
   relogioConsultar(otaCopiarHora, &hora);
@@ -754,7 +754,7 @@ static void otaConfirmar() {
   //  Um reinício anunciado por outro: confirma-se já, se o resto estiver
   //  cumprido; senão diz-se que a versão nova vai voltar atrás.
   const bool    reinicio = vaiReiniciar() && !otaReinicioDecidido;
-  const int32_t falta    = otaCriterioEmFalta(!reinicio);
+  const int32_t falta    = otaCriterioEmFalta();
   if (reinicio && falta >= 0) {
     d.criterioEmFalta.definir((CriterioDaConfirmacao)falta);
     d.situacaoDaOta.definir(OTA_A_REVERTER);
