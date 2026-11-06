@@ -612,6 +612,19 @@ static void otaColherOArranque() {
 
   //  Sem estado no gestor de arranque é uma gravação por cabo, que apaga o
   //  otadata.
+  //  Sem estado, a imagem em execução foi gravada por cabo: uma entrada antiga
+  //  desta partição com a mesma versão (um carregamento de um ensaio, por
+  //  exemplo) corrige-se, para não se mostrar a origem errada mais tarde, na
+  //  outra partição. Só se grava se mudar.
+  if (estado == IMAGEM_SEM_ESTADO) {
+    for (OrigemDeParticao& o : otaRegisto.origens) {
+      if (strcmp(o.particao, rotulo) == 0 && strcmp(o.versao, VERSAO_DO_FIRMWARE) == 0 &&
+          o.origem != ORIGEM_POR_CABO) {
+        o.origem = ORIGEM_POR_CABO;
+        otaGravarRegisto();
+      }
+    }
+  }
   d.origemDaImagem.definir(estado == IMAGEM_SEM_ESTADO ? ORIGEM_POR_CABO
                                                        : otaOrigemRegistada(rotulo, VERSAO_DO_FIRMWARE));
   if (otaAConfirmar) d.confirmacaoAteEmMs.definir(OTA_CONFIRMACAO_MAXIMA_MS);

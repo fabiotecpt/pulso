@@ -792,7 +792,7 @@ static constexpr NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_OTA_VERSAO_RECUSADA,       "Versão posta de parte"},
     {LOG_OTA_CARREGADA,             "Firmware carregado"},
     {LOG_OTA_CARREGAMENTO_RECUSADO, "Firmware carregado recusado"},
-    {LOG_OTA_REINICIO_ANTES_DA_CONFIRMACAO, "Reinício antes da confirmação: a versão nova volta atrás"},
+    {LOG_OTA_REINICIO_ANTES_DA_CONFIRMACAO, "Confirmação interrompida"},
 
     {LOG_FICHEIRO_DE_LOGS_CRIADO,   "Ficheiro de logs criado"},
     {LOG_FICHEIRO_DE_LOGS_APAGADO,  "Ficheiro de logs apagado"},

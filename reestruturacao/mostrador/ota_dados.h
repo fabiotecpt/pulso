@@ -54,13 +54,13 @@ OPCOES_LISTA(OrigemDaImagem,
 //  Os critérios para confirmar uma versão nova, pela ordem em que se olham:
 //  arquitetura.md, ponto 26.4.
 OPCOES_LISTA(CriterioDaConfirmacao,
-             OPCAO(CRITERIO_PRIMEIRAS_GRAVACOES, "primeiras_gravacoes", "Ainda não há gravações válidas da energia e da eletricidade"),
+             OPCAO(CRITERIO_PRIMEIRAS_GRAVACOES, "primeiras_gravacoes", "Sem gravações válidas"),
              OPCAO(CRITERIO_HORA,          "hora",               "Sem hora"),
              OPCAO(CRITERIO_FLASH,         "flash",              "Flash por montar"),
              OPCAO(CRITERIO_SERVIDOR,      "servidor",           "Servidor local fora do ar"),
              OPCAO(CRITERIO_MUNDO,         "mundo",              "Mundo por apurar"),
-             OPCAO(CRITERIO_BASE,          "base",               "A Base ainda não deu leituras válidas"),
-             OPCAO(CRITERIO_TAREFAS,       "tarefas",            "Há uma tarefa parada"))
+             OPCAO(CRITERIO_BASE,          "base",               "Base sem leituras válidas"),
+             OPCAO(CRITERIO_TAREFAS,       "tarefas",            "Tarefa parada"))
 
 // ============================================================================
 //  Os parâmetros
