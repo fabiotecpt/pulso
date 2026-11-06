@@ -760,6 +760,13 @@ static void otaConfirmar() {
     d.situacaoDaOta.definir(OTA_PARADA);
     registarLog(LOG_NOTA, LOG_OTA_CONFIRMADA, otaCodificarVersao(VERSAO_DO_FIRMWARE));
     otaRegisto.pendente[0] = '\0';
+    //  A versão que tinha falhado provou que funciona neste produto: as
+    //  falhas dela apagam-se (26.4.9).
+    if (strcmp(otaRegisto.recusada, VERSAO_DO_FIRMWARE) == 0) {
+      otaRegisto.recusada[0] = '\0';
+      otaRegisto.falhas      = 0;
+      otaMostrarRegisto();
+    }
     otaGravarRegisto();
     otaOlharParaAOutraParticao();
     otaMostrarCandidata();
