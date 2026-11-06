@@ -999,7 +999,7 @@ bool logsFiltroDosArgumentos(bool semArgumentos, const char* sessao, const char*
   if (sessao != nullptr) {
     numeroDaSessao = atol(sessao);
     if (numeroDaSessao < 0 || numeroDaSessao > 0xFFFF) {
-      snprintf(erro, tamanhoDoErro, "sessao: 0 (a atual) a 65535");
+      snprintf(erro, tamanhoDoErro, "sessao: 0 (a atual) a 65535 (veio «%.32s»)", sessao);
       return false;
     }
   }
@@ -1010,16 +1010,16 @@ bool logsFiltroDosArgumentos(bool semArgumentos, const char* sessao, const char*
     else if (strcmp(nivel, "falha")   == 0) filtro.nivelMinimo = LOG_FALHA;
     else if (strcmp(nivel, "evento")  == 0) filtro.nivelMinimo = LOG_EVENTO;
     else {
-      snprintf(erro, tamanhoDoErro, "nivel: detalhe|nota|aviso|falha|evento");
+      snprintf(erro, tamanhoDoErro, "nivel: detalhe|nota|aviso|falha|evento (veio «%.32s»)", nivel);
       return false;
     }
   }
   if (aSaltar < 0 || aSaltar > 0xFFFF) {
-    snprintf(erro, tamanhoDoErro, "saltar: 0 a 65535");
+    snprintf(erro, tamanhoDoErro, "saltar: 0 a 65535 (veio «%.32s»)", saltar);
     return false;
   }
   if (numero < 1 || numero > MAXIMO_DE_LOGS_POR_PEDIDO) {
-    snprintf(erro, tamanhoDoErro, "quantos: 1 a " LOGS_EM_TEXTO(MAXIMO_DE_LOGS_POR_PEDIDO));
+    snprintf(erro, tamanhoDoErro, "quantos: 1 a " LOGS_EM_TEXTO(MAXIMO_DE_LOGS_POR_PEDIDO) " (veio «%.32s»)", quantos);
     return false;
   }
   filtro.saltar          = (uint16_t)aSaltar;
@@ -1109,7 +1109,7 @@ static void logsRota(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
   const char* formato = pedido.parametro("formato");
   const bool  emTexto = (formato != nullptr && strcmp(formato, "texto") == 0);
   if (formato != nullptr && !emTexto && strcmp(formato, "json") != 0) {
-    resposta.erro(400, "formato: json|texto");
+    resposta.erroDoArgumento("formato", formato, "json|texto");
     return;
   }
 

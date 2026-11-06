@@ -313,6 +313,7 @@ static esp_err_t ligacaoLocalAtender(httpd_req_t* pedidoHttp) {
   snprintf(ligacaoLocalCaminho, sizeof(ligacaoLocalCaminho), "%s", pedidoHttp->uri);
   char* consulta = strchr(ligacaoLocalCaminho, '?');
   if (consulta != nullptr) *consulta++ = '\0';
+  const bool segundoPonto = (consulta != nullptr && strchr(consulta, '?') != nullptr);
   ligacaoLocalDescodificar(ligacaoLocalCaminho);
 
   PedidoDaRota pedido;
@@ -327,6 +328,7 @@ static esp_err_t ligacaoLocalAtender(httpd_req_t* pedidoHttp) {
 
   RespostaHttp resposta(pedidoHttp);
   if (ligacaoLocalBuffer == nullptr) resposta.erro(503, "sem memória para a resposta");
+  else if (segundoPonto)             resposta.erro(400, "um segundo «?» no endereço: depois do primeiro, os argumentos separam-se com «&»");
   else                               rotasServir(ligacaoLocalCaminho, pedido, resposta);
   const bool inteira = (ligacaoLocalBuffer != nullptr) && resposta.concluir();
 

@@ -1053,7 +1053,7 @@ static void erseRota(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
   const char* origem = pedido.parametro("origem");
   const bool  doCodigo = (origem != nullptr && strcmp(origem, "codigo") == 0);
   if (origem != nullptr && !doCodigo && strcmp(origem, "uso") != 0) {
-    resposta.erro(400, "origem: uso|codigo");
+    resposta.erroDoArgumento("origem", origem, "uso|codigo");
     return;
   }
 

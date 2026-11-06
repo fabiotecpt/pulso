@@ -306,7 +306,7 @@ static void configuracaoRotaRepor(const PedidoDaRota& pedido, RespostaDaRota& re
     if (strcmp(nome, configuracaoNomeDoAmbito(a)) == 0) ambito = (AmbitoDeReposicao)a;
   }
   if (ambito == REPOR_NADA) {
-    resposta.erro(400, "ambito: rede|configuracao|total");
+    resposta.erroDoArgumento("ambito", nome, "rede|configuracao|total");
     return;
   }
   //  Responde-se PRIMEIRO: a reposição marca e reinicia, e a espera mínima do

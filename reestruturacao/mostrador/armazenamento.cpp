@@ -1486,7 +1486,7 @@ static void armazenamentoRotaFicheiros(const PedidoDaRota& pedido, RespostaDaRot
     return;
   }
   if (formato != nullptr && strcmp(formato, "json") != 0) {
-    resposta.erro(400, "formato: json|texto");
+    resposta.erroDoArgumento("formato", formato, "json|texto");
     return;
   }
   if (!armazenamentoMontada) {
@@ -1587,12 +1587,12 @@ static void armazenamentoRotaDescarregar(const PedidoDaRota& pedido, RespostaDaR
   const char* origem  = pedido.parametro("origem");
   const bool  emTexto = (formato != nullptr && strcmp(formato, "texto") == 0);
   if (formato != nullptr && !emTexto && strcmp(formato, "bin") != 0) {
-    resposta.erro(400, "formato: bin|texto");
+    resposta.erroDoArgumento("formato", formato, "bin|texto");
     return;
   }
   const bool doCodigo = (origem != nullptr && strcmp(origem, "codigo") == 0);
   if (origem != nullptr && !doCodigo && strcmp(origem, "flash") != 0) {
-    resposta.erro(400, "origem: flash|codigo");
+    resposta.erroDoArgumento("origem", origem, "flash|codigo");
     return;
   }
   if (origem != nullptr && strcmp(nome, FICHEIRO_DA_TABELA_ERSE) != 0) {
@@ -1680,7 +1680,8 @@ static void armazenamentoRotaLer(const PedidoDaRota& pedido, RespostaDaRota& res
   const Opcao* opcao          = (textoDaFamilia != nullptr) ? opcaoDoTexto(&LISTA_DE_FamiliaDeRegisto, textoDaFamilia)
                                                             : nullptr;
   if (opcao == nullptr) {
-    resposta.erro(400, "familia: energia|tri_energia|mono_eletrico|tri_eletrico|mono_extremos|tri_extremos");
+    resposta.erroDoArgumento("familia", textoDaFamilia,
+                             "energia|tri_energia|mono_eletrico|tri_eletrico|mono_extremos|tri_extremos");
     return;
   }
   const char* textoDesde   = pedido.parametro("desde");
@@ -1688,11 +1689,11 @@ static void armazenamentoRotaLer(const PedidoDaRota& pedido, RespostaDaRota& res
   const long long desde    = (textoDesde != nullptr) ? atoll(textoDesde) : -1;
   const long      quantos  = (textoQuantos != nullptr) ? atol(textoQuantos) : -1;
   if (desde <= 0) {
-    resposta.erro(400, "desde: o UTC do primeiro registo, em segundos");
+    resposta.erroDoArgumento("desde", textoDesde, "o UTC do primeiro registo, em segundos");
     return;
   }
   if (quantos < 1 || quantos > 0xFFFF) {
-    resposta.erro(400, "quantos: 1 a 65535 registos");
+    resposta.erroDoArgumento("quantos", textoQuantos, "1 a 65535 registos");
     return;
   }
 

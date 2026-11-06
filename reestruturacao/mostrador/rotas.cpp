@@ -57,6 +57,13 @@ void RespostaDaRota::erro(int codigo, const char* descricao) {
   json.fecharObjeto();
 }
 
+void RespostaDaRota::erroDoArgumento(const char* nome, const char* valor, const char* aceita) {
+  char texto[192];
+  if (valor == nullptr) snprintf(texto, sizeof(texto), "%s: %s (não veio)", nome, aceita);
+  else                  snprintf(texto, sizeof(texto), "%s: %s (veio «%.48s»)", nome, aceita, valor);
+  erro(400, texto);
+}
+
 // ============================================================================
 //  O JSON aos pedaços
 // ============================================================================

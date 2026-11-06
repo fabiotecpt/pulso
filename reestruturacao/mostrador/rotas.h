@@ -93,6 +93,11 @@ class RespostaDaRota {
   //  Depois dele, interrompe.
   void erro(int codigo, const char* descricao);
 
+  //  Um argumento recusado: 400, com o que se aceita e o que veio, para o
+  //  engano se ver logo — "ocultar: 0|1 (veio «1?formato=texto»)". Um valor
+  //  nullptr é um argumento que faltou.
+  void erroDoArgumento(const char* nome, const char* valor, const char* aceita);
+
   void escreverTexto(const char* texto);
 
  protected:

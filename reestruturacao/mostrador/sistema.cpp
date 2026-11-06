@@ -419,7 +419,7 @@ static const ArgumentoDaRota SISTEMA_ARGUMENTOS_DE_REINICIAR[] = {
 static void sistemaRotaReiniciar(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
   const char* autorizado = pedido.parametro("autorizado");
   if (autorizado == nullptr || strcmp(autorizado, "1") != 0) {
-    resposta.erro(400, "falta autorizado=1");
+    resposta.erroDoArgumento("autorizado", autorizado, "1, obrigatório");
     return;
   }
   //  Responde-se PRIMEIRO; a espera mínima dá-lhe tempo de sair.

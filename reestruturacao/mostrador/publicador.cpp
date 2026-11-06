@@ -89,7 +89,7 @@ static bool publicadorLerFiltro(const PedidoDaRota& pedido, FiltroDaPublicacao& 
   if (texto != nullptr) {
     if      (strcmp(texto, "texto") == 0) f.emTexto = true;
     else if (strcmp(texto, "json") != 0) {
-      resposta.erro(400, "formato: json|texto");
+      resposta.erroDoArgumento("formato", texto, "json|texto");
       return false;
     }
   }
@@ -99,7 +99,7 @@ static bool publicadorLerFiltro(const PedidoDaRota& pedido, FiltroDaPublicacao& 
     if      (strcmp(texto, "compacta") == 0)   f.forma = FORMA_COMPACTA;
     else if (strcmp(texto, "descritiva") == 0) f.forma = FORMA_DESCRITIVA;
     else {
-      resposta.erro(400, "forma: compacta|descritiva");
+      resposta.erroDoArgumento("forma", texto, "compacta|descritiva");
       return false;
     }
   }
@@ -112,14 +112,14 @@ static bool publicadorLerFiltro(const PedidoDaRota& pedido, FiltroDaPublicacao& 
     else if (strcmp(texto, "instante") == 0) f.nascimentos = NASCIMENTO_PELO_INSTANTE;
     else if (strcmp(texto, "iso") == 0)      f.nascimentos = NASCIMENTO_PELA_HORA_ISO;
     else {
-      resposta.erro(400, "tempo, no texto: idade|instante|iso");
+      resposta.erroDoArgumento("tempo", texto, "no texto, idade|instante|iso");
       return false;
     }
   } else if (texto != nullptr) {
     if      (strcmp(texto, "iso") == 0)      f.tempoIso = true;
     else if (strcmp(texto, "instante") == 0) f.tempoIso = false;
     else {
-      resposta.erro(400, "tempo: instante|iso");
+      resposta.erroDoArgumento("tempo", texto, "instante|iso (no texto, também idade)");
       return false;
     }
   }
@@ -129,7 +129,7 @@ static bool publicadorLerFiltro(const PedidoDaRota& pedido, FiltroDaPublicacao& 
     if      (strcmp(texto, "1") == 0) f.ocultarInexistentes = true;
     else if (strcmp(texto, "0") == 0) f.ocultarInexistentes = false;
     else {
-      resposta.erro(400, "ocultar: 0|1");
+      resposta.erroDoArgumento("ocultar", texto, "0|1");
       return false;
     }
   }
@@ -155,7 +155,7 @@ static bool publicadorLerFiltro(const PedidoDaRota& pedido, FiltroDaPublicacao& 
       char*               fim    = nullptr;
       const unsigned long numero = strtoul(p, &fim, 10);
       if (fim == p || numero > 0xFFFF || (*fim != ',' && *fim != '\0')) {
-        resposta.erro(400, "numeros: uma lista separada por vírgulas, como 4013,4008");
+        resposta.erroDoArgumento("numeros", texto, "uma lista separada por vírgulas, como 4013,4008");
         return false;
       }
       if (f.quantosNumeros >= PUBLICADOR_MAXIMO_DE_NUMEROS) {
