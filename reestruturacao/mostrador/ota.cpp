@@ -513,7 +513,37 @@ static void otaMostrarRegisto() {
   }
 }
 
-//  A outra partição: a versão que lá está, e se é candidata a instalar.
+//  A origem anotada no ota.json para esta partição e esta versão; sem
+//  registo dela, foi gravada por cabo.
+static OrigemDaImagem otaOrigemRegistada(const char* particao, const char* versao) {
+  for (const OrigemDeParticao& o : otaRegisto.origens) {
+    if (strcmp(o.particao, particao) == 0 && strcmp(o.versao, versao) == 0) return o.origem;
+  }
+  return ORIGEM_POR_CABO;
+}
+
+//  Anota a origem da imagem que acabou de chegar à outra partição: na
+//  entrada dessa partição, ou, sem ela, na que não é da partição em
+//  execução. Não grava: quem chama grava o ota.json.
+static void otaAnotarOrigem(const esp_partition_t* outra, const char* versao, OrigemDaImagem origem) {
+  const esp_partition_t* emExecucao = esp_ota_get_running_partition();
+  OrigemDeParticao*      entrada    = nullptr;
+  for (OrigemDeParticao& o : otaRegisto.origens) {
+    if (strcmp(o.particao, outra->label) == 0) entrada = &o;
+  }
+  for (OrigemDeParticao& o : otaRegisto.origens) {
+    if (entrada == nullptr && (emExecucao == nullptr || strcmp(o.particao, emExecucao->label) != 0)) {
+      entrada = &o;
+    }
+  }
+  if (entrada == nullptr) entrada = &otaRegisto.origens[0];
+  otaCopiarTexto(entrada->particao, sizeof(entrada->particao), outra->label);
+  otaCopiarTexto(entrada->versao, sizeof(entrada->versao), versao);
+  entrada->origem = origem;
+}
+
+//  A outra partição: a versão que lá está, de onde veio, e se é candidata a
+//  instalar.
 static void otaOlharParaAOutraParticao() {
   EstadoOta&             d     = otaTrabalho;
   const esp_partition_t* outra = esp_ota_get_next_update_partition(nullptr);
@@ -524,10 +554,12 @@ static void otaOlharParaAOutraParticao() {
   if (!otaVersaoDaParticao(outra, versao, sizeof(versao), tamanho)) {
     d.versaoNaOutraParticao.semValor();
     d.estadoDaOutraParticao.definir(IMAGEM_VAZIA);
+    d.origemDaOutraParticao.semValor();
     return;
   }
   d.versaoNaOutraParticao.definir(versao);
   d.estadoDaOutraParticao.definir(otaEstadoDe(outra));
+  d.origemDaOutraParticao.definir(otaOrigemRegistada(outra->label, versao));
 
   //  A imagem em execução por confirmar tem a anterior na outra partição: é
   //  para onde se volta, e nunca se instala.
@@ -580,13 +612,8 @@ static void otaColherOArranque() {
 
   //  Sem estado no gestor de arranque é uma gravação por cabo, que apaga o
   //  otadata.
-  OrigemDaImagem origem = ORIGEM_POR_CABO;
-  if (estado != IMAGEM_SEM_ESTADO) {
-    for (const OrigemDeParticao& o : otaRegisto.origens) {
-      if (strcmp(o.particao, rotulo) == 0 && strcmp(o.versao, VERSAO_DO_FIRMWARE) == 0) origem = o.origem;
-    }
-  }
-  d.origemDaImagem.definir(origem);
+  d.origemDaImagem.definir(estado == IMAGEM_SEM_ESTADO ? ORIGEM_POR_CABO
+                                                       : otaOrigemRegistada(rotulo, VERSAO_DO_FIRMWARE));
   if (otaAConfirmar) d.confirmacaoAteEmMs.definir(OTA_CONFIRMACAO_MAXIMA_MS);
   otaMostrarRegisto();
 }
@@ -781,22 +808,7 @@ static void otaInstalar(const char* versao, OrigemDaImagem origem) {
   }
   otaCopiarTexto(otaRegisto.pendente, sizeof(otaRegisto.pendente), versao);
   otaCopiarTexto(otaRegisto.particaoPendente, sizeof(otaRegisto.particaoPendente), outra->label);
-  //  A entrada da partição que se instala; sem ela, a que não é da partição
-  //  em execução.
-  const esp_partition_t* emExecucao = esp_ota_get_running_partition();
-  OrigemDeParticao*      entrada    = nullptr;
-  for (OrigemDeParticao& o : otaRegisto.origens) {
-    if (strcmp(o.particao, outra->label) == 0) entrada = &o;
-  }
-  for (OrigemDeParticao& o : otaRegisto.origens) {
-    if (entrada == nullptr && (emExecucao == nullptr || strcmp(o.particao, emExecucao->label) != 0)) {
-      entrada = &o;
-    }
-  }
-  if (entrada == nullptr) entrada = &otaRegisto.origens[0];
-  otaCopiarTexto(entrada->particao, sizeof(entrada->particao), outra->label);
-  otaCopiarTexto(entrada->versao, sizeof(entrada->versao), versao);
-  entrada->origem = origem;
+  otaAnotarOrigem(outra, versao, origem);
   otaGravarRegisto();
   d.situacaoDaOta.definir(OTA_A_REINICIAR);
   pedirReinicioComLog(REINICIO_POR_OTA, LOG_OTA_A_INSTALAR, otaCodificarVersao(versao));
@@ -987,8 +999,13 @@ static ResultadoDaOta otaVerificarAgora(int32_t& codigo) {
   const ResultadoDaOta descarga = otaDescarregar(m, codigo);
   otaLibertar();
   if (descarga == OTA_VERSAO_NOVA) {
-    //  A outra partição mudou: a versão e o estado dela mostram-se já. A
-    //  candidata é a descarregada, mesmo que tenha falhado antes (pediu-se).
+    //  A outra partição mudou: a versão, o estado e a origem dela mostram-se
+    //  já. A candidata é a descarregada, mesmo que tenha falhado antes.
+    const esp_partition_t* outra = esp_ota_get_next_update_partition(nullptr);
+    if (outra != nullptr) {
+      otaAnotarOrigem(outra, m.versao, ORIGEM_PELA_INTERNET);
+      otaGravarRegisto();
+    }
     otaOlharParaAOutraParticao();
     snprintf(otaVersaoCandidata, sizeof(otaVersaoCandidata), "%s", m.versao);
     otaTemCandidata    = true;

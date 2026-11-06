@@ -43,7 +43,7 @@ OPCOES_LISTA(EstadoDaImagem,
              OPCAO(IMAGEM_VALIDA,          "valida",             "Válida"),
              OPCAO(IMAGEM_INVALIDA,        "invalida",           "Inválida"),
              OPCAO(IMAGEM_ABORTADA,        "abortada",           "Abortada: reiniciou sem ser confirmada"),
-             OPCAO(IMAGEM_SEM_ESTADO,      "sem_estado",         "Sem estado (gravada por cabo)"),
+             OPCAO(IMAGEM_SEM_ESTADO,      "sem_estado",         "Sem estado: nunca arrancou pela ota"),
              OPCAO(IMAGEM_VAZIA,           "vazia",              "Sem imagem válida"))
 
 OPCOES_LISTA(OrigemDaImagem,
@@ -180,15 +180,20 @@ DADO(Texto, versaoNaOutraParticao, BLOCO_DA_OTA + 21, 23, SEM_VALOR,
 DADO(EstadoDaImagem, estadoDaOutraParticao, BLOCO_DA_OTA + 22, 1, SEM_VALOR,
      .rotulo = "Estado da outra partição", .leitura = CANAIS_DE_CONSULTA, .grupo = "particoes")
 
-DADO(uint32_t, espacoParaImagem, BLOCO_DA_OTA + 23, 1, SEM_VALOR,
+//  De onde veio a imagem da outra partição (ota.json), anotada na descarga,
+//  no carregamento e na instalação; sem registo dela, por cabo.
+DADO(OrigemDaImagem, origemDaOutraParticao, BLOCO_DA_OTA + 23, 1, SEM_VALOR,
+     .rotulo = "Origem da outra partição", .leitura = CANAIS_DE_CONSULTA, .grupo = "particoes")
+
+DADO(uint32_t, espacoParaImagem, BLOCO_DA_OTA + 24, 1, SEM_VALOR,
      .rotulo = "Espaço para uma imagem", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "particoes")
 
 //  A última versão que falhou ao confirmar, e quantas vezes (ota.json).
-DADO(Texto, versaoQueFalhou, BLOCO_DA_OTA + 24, 23, SEM_VALOR,
+DADO(Texto, versaoQueFalhou, BLOCO_DA_OTA + 25, 23, SEM_VALOR,
      .rotulo = "Versão que falhou", .leitura = CANAIS_DE_CONSULTA, .grupo = "particoes")
 
-DADO(uint8_t, falhasDaVersao, BLOCO_DA_OTA + 25, 1, SEM_VALOR,
+DADO(uint8_t, falhasDaVersao, BLOCO_DA_OTA + 26, 1, SEM_VALOR,
      .rotulo = "Falhas dessa versão", .leitura = CANAIS_DE_CONSULTA, .grupo = "particoes")
 
 // ============================================================================
@@ -196,16 +201,16 @@ DADO(uint8_t, falhasDaVersao, BLOCO_DA_OTA + 25, 1, SEM_VALOR,
 // ============================================================================
 //  Os quatro dados que todas as tarefas têm (arquitetura.md, ponto 15).
 
-DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_OTA + 26, 1, SEM_VALOR,
+DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_OTA + 27, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "tarefa")
 
-DADO(uint32_t, pilhaTotal, BLOCO_DA_OTA + 27, 1, PILHA_DA_OTA,
+DADO(uint32_t, pilhaTotal, BLOCO_DA_OTA + 28, 1, PILHA_DA_OTA,
      .rotulo = "Pilha", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
 
-DADO(int64_t, cadenciaMs, BLOCO_DA_OTA + 28, 1, SEM_VALOR,
+DADO(int64_t, cadenciaMs, BLOCO_DA_OTA + 29, 1, SEM_VALOR,
      .rotulo = "Cadência", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa", .tempo = TEMPO_DURACAO)
 
-DADO(int64_t, estadoAtualizadoEmMs, BLOCO_DA_OTA + 29, 1, SEM_VALOR,
+DADO(int64_t, estadoAtualizadoEmMs, BLOCO_DA_OTA + 30, 1, SEM_VALOR,
      .rotulo = "Estado atualizado", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa",
      .tempo = TEMPO_IDADE)
