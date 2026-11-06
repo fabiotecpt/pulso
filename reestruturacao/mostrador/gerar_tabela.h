@@ -14,6 +14,10 @@
 //
 //    #define BLOCOS_DA_TAREFA BLOCOS_DO_CODEC_MUNDO
 //
+//  e, só se o estado for grande (arquitetura.md, ponto 9.1.1):
+//
+//    #define ESTADO_NA_PSRAM true
+//
 //  O QUE FICA DEFINIDO, tudo static, privado da tarefa:
 //    estadoDaTarefa      o Estado<ESTADO> publicado
 //    TABELA_DE_DADOS     a tabela descritiva, uma linha por dado, em flash
@@ -37,6 +41,9 @@
 #endif
 #ifndef BLOCOS_DA_TAREFA
 #define BLOCOS_DA_TAREFA 1
+#endif
+#ifndef ESTADO_NA_PSRAM
+#define ESTADO_NA_PSRAM false
 #endif
 
 #include "registo.h"
@@ -94,7 +101,7 @@ static_assert(DadosDaTarefa<primeiraLinhaDoente(TABELA_DE_DADOS, NUMERO_DE_DADOS
               "linha DADO incoerente");
 
 // --- 3. o estado e o registo -------------------------------------------------
-static Estado<ESTADO> estadoDaTarefa;
+static Estado<ESTADO, ESTADO_NA_PSRAM> estadoDaTarefa;
 
 static void fotografarDaTarefa(void* destino) {
   estadoDaTarefa.ler(*static_cast<ESTADO*>(destino));
@@ -119,3 +126,4 @@ static const RegistoDeTarefa REGISTO_DA_TAREFA = {
 #undef NOME_DA_TAREFA
 #undef BLOCO_DA_TAREFA
 #undef BLOCOS_DA_TAREFA
+#undef ESTADO_NA_PSRAM

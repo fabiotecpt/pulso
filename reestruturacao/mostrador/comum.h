@@ -34,7 +34,9 @@
 #include <freertos/semphr.h>
 
 #include <esp_timer.h>
+#include <esp_heap_caps.h>
 
+#include <new>
 #include <stddef.h>
 #include <string.h>
 #include <type_traits>
@@ -78,7 +80,20 @@ inline int64_t agoraEmMs() {
 //  A instância vive no .cpp da tarefa que ESCREVE o estado, sempre privada.
 //  iniciar() chama-se no setup(), pelo Iniciar() da tarefa, antes de qualquer
 //  tarefa começar a correr.
+//  Um objeto na PSRAM, e sem ela na interna, construído no lugar. Para os
+//  estados grandes (arquitetura.md, ponto 9.1.1). Chama-se na inicialização
+//  estática: a PSRAM já está no heap antes dos construtores
+//  (CONFIG_SPIRAM_BOOT_INIT). Sem memória nenhuma não há produto: aborta.
 template <typename T>
+T& reservarNaPsram() {
+  void* memoria = heap_caps_calloc(1, sizeof(T), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (memoria == nullptr) memoria = heap_caps_calloc(1, sizeof(T), MALLOC_CAP_8BIT);
+  if (memoria == nullptr) abort();
+  return *new (memoria) T();
+}
+
+//  NA_PSRAM: a cópia publicada vive na PSRAM (arquitetura.md, ponto 9.1.1).
+template <typename T, bool NA_PSRAM = false>
 class Estado {
  public:
   void iniciar() {
@@ -88,7 +103,7 @@ class Estado {
   void publicar(const T& novo) {
     if (tranca == nullptr) return;
     if (xSemaphoreTake(tranca, portMAX_DELAY) == pdTRUE) {
-      valor = novo;
+      guardado() = novo;
       xSemaphoreGive(tranca);
     }
   }
@@ -96,7 +111,7 @@ class Estado {
   void ler(T& destino) {
     if (tranca == nullptr) return;
     if (xSemaphoreTake(tranca, portMAX_DELAY) == pdTRUE) {
-      destino = valor;
+      destino = guardado();
       xSemaphoreGive(tranca);
     }
   }
@@ -108,14 +123,22 @@ class Estado {
   void consultar(F funcao) {
     if (tranca == nullptr) return;
     if (xSemaphoreTake(tranca, portMAX_DELAY) == pdTRUE) {
-      funcao(static_cast<const T&>(valor));
+      funcao(static_cast<const T&>(guardado()));
       xSemaphoreGive(tranca);
     }
   }
 
  private:
-  T                 valor{};
-  SemaphoreHandle_t tranca = nullptr;
+  struct NaPsram {
+    T& valor = reservarNaPsram<T>();
+  };
+  struct NaInterna {
+    T valor{};
+  };
+  T& guardado() { return lugar.valor; }
+
+  std::conditional_t<NA_PSRAM, NaPsram, NaInterna> lugar;
+  SemaphoreHandle_t                                 tranca = nullptr;
 };
 
 // ============================================================================

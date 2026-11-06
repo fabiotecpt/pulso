@@ -42,6 +42,7 @@
 #define NOME_DA_TAREFA   "agregacao_energia"
 #define BLOCO_DA_TAREFA  BLOCO_DA_AGREGACAO_ENERGIA
 #define BLOCOS_DA_TAREFA BLOCOS_DA_AGREGACAO_ENERGIA
+#define ESTADO_NA_PSRAM  true
 #include "gerar_tabela.h"
 
 static TaskHandle_t agregacaoEnergiaHandle = nullptr;
@@ -70,7 +71,7 @@ static const int64_t AE_ESPERA_PELA_TRANCA_DO_ANEL_MS = 2000LL;
 //  O estado de trabalho e as séries
 // ---------------------------------------------------------------------------
 
-static EstadoAgregacaoEnergia aeTrabalho;
+static EstadoAgregacaoEnergia& aeTrabalho = reservarNaPsram<EstadoAgregacaoEnergia>();
 
 static MotorDeEnergia    aeMotores[NUMERO_DE_SERIES_DA_ENERGIA];
 static CasaDoAnel*       aeAneis[NUMERO_DE_SERIES_DA_ENERGIA];

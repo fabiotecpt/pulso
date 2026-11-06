@@ -45,6 +45,7 @@
 #define ESTADO          EstadoAgregacaoEletrica
 #define NOME_DA_TAREFA  "agregacao_eletrica"
 #define BLOCO_DA_TAREFA BLOCO_DA_AGREGACAO_ELETRICA
+#define ESTADO_NA_PSRAM true
 #include "gerar_tabela.h"
 
 static TaskHandle_t agregacaoEletricaHandle = nullptr;
@@ -74,7 +75,7 @@ static const int32_t AEL_ESCALA_DA_SERIE_NO_LOG = 1000000;
 //  O estado de trabalho e o motor
 // ---------------------------------------------------------------------------
 
-static EstadoAgregacaoEletrica aelTrabalho;
+static EstadoAgregacaoEletrica& aelTrabalho = reservarNaPsram<EstadoAgregacaoEletrica>();
 static MotorEletrico           aelMotor;
 static ResumoDoDia*            aelDias  = nullptr;   // ELETRICO_DIAS_DOS_RESUMOS, na PSRAM
 static uint8_t*                aelBloco = nullptr;   // a reconstrução, na PSRAM
