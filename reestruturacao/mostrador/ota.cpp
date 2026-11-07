@@ -802,10 +802,12 @@ static void otaConfirmar() {
   d.situacaoDaOta.definir(OTA_A_CONFIRMAR);
 
   //  O prazo esgotou: volta-se à anterior, pelo reinício do sistema, que deixa
-  //  as outras tarefas salvarem. No arranque seguinte conta-se a falha.
+  //  as outras tarefas salvarem. No arranque seguinte conta-se a falha. A
+  //  imagem em execução marca-se inválida, e a anterior arranca no estado que
+  //  tinha: escolhê-la com o esp_ota_set_boot_partition fazia dela uma imagem
+  //  nova, por confirmar, e podia saltar-se de partição em partição.
   if (!vaiReiniciar() && agoraEmMs() >= OTA_CONFIRMACAO_MAXIMA_MS) {
-    const esp_partition_t* anterior = esp_ota_get_next_update_partition(nullptr);
-    if (anterior != nullptr && esp_ota_set_boot_partition(anterior) == ESP_OK) {
+    if (esp_ota_mark_app_invalid_rollback() == ESP_OK) {
       d.situacaoDaOta.definir(OTA_A_REVERTER);
       otaReinicioDecidido = true;
       pedirReinicioComLog(REINICIO_POR_OTA, LOG_OTA_NAO_CONFIRMADA, falta);
