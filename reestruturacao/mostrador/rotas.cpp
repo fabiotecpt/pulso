@@ -17,6 +17,62 @@ const char* PedidoDaRota::parametro(const char* nome) const {
   return nullptr;
 }
 
+static int8_t rotasDigito(char c) {
+  if (c >= '0' && c <= '9') return (int8_t)(c - '0');
+  if (c >= 'a' && c <= 'f') return (int8_t)(c - 'a' + 10);
+  if (c >= 'A' && c <= 'F') return (int8_t)(c - 'A' + 10);
+  return -1;
+}
+
+//  %XX e "+" no próprio sítio. Um % sem dois algarismos fica como está.
+static void rotasDescodificar(char* texto) {
+  char* escrita = texto;
+  for (const char* p = texto; *p != '\0'; p++) {
+    if (*p == '+') {
+      *escrita++ = ' ';
+      continue;
+    }
+    if (*p == '%') {
+      const int8_t alto  = rotasDigito(p[1]);
+      const int8_t baixo = (alto >= 0) ? rotasDigito(p[2]) : -1;
+      if (baixo >= 0) {
+        *escrita++ = (char)(((uint8_t)alto << 4) | (uint8_t)baixo);
+        p += 2;
+        continue;
+      }
+    }
+    *escrita++ = *p;
+  }
+  *escrita = '\0';
+}
+
+//  Pares nome=valor separados por "&". Um nome sem "=" fica com o valor vazio.
+static void rotasPartirConsulta(char* consulta, PedidoDaRota& pedido) {
+  pedido.numeroDeParametros = 0;
+  if (consulta == nullptr) return;
+  char* guardado = nullptr;
+  for (char* peca = strtok_r(consulta, "&", &guardado); peca != nullptr; peca = strtok_r(nullptr, "&", &guardado)) {
+    if (pedido.numeroDeParametros >= NUMERO_MAXIMO_DE_PARAMETROS_DA_ROTA) break;
+    char* igual = strchr(peca, '=');
+    if (igual != nullptr) *igual = '\0';
+    rotasDescodificar(peca);
+    if (igual != nullptr) rotasDescodificar(igual + 1);
+    pedido.parametros[pedido.numeroDeParametros].nome  = peca;
+    pedido.parametros[pedido.numeroDeParametros].valor = (igual != nullptr) ? igual + 1 : "";
+    pedido.numeroDeParametros++;
+  }
+}
+
+const char* rotasPrepararEndereco(char* endereco, PedidoDaRota& pedido) {
+  char* consulta = strchr(endereco, '?');
+  if (consulta != nullptr) *consulta++ = '\0';
+  const bool segundoPonto = (consulta != nullptr && strchr(consulta, '?') != nullptr);
+  rotasDescodificar(endereco);
+  rotasPartirConsulta(segundoPonto ? nullptr : consulta, pedido);
+  return segundoPonto ? "um segundo «?» no endereço: depois do primeiro, os argumentos separam-se com «&»"
+                      : nullptr;
+}
+
 bool rotasLerCorpo(const PedidoDaRota& pedido, char* destino, size_t capacidade, size_t& lidos) {
   lidos = 0;
   if (destino == nullptr || capacidade == 0) return false;

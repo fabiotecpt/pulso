@@ -117,6 +117,7 @@ static const char* ligacaoLocalTextoDoCodigo(int codigo) {
     case 409: return "409 Conflict";
     case 413: return "413 Payload Too Large";
     case 422: return "422 Unprocessable Entity";
+    case 429: return "429 Too Many Requests";
     case 500: return "500 Internal Server Error";
     case 502: return "502 Bad Gateway";
     case 503: return "503 Service Unavailable";
@@ -249,53 +250,6 @@ class RespostaHttp final : public RespostaDaRota {
 //  O pedido
 // ---------------------------------------------------------------------------
 
-static int8_t ligacaoLocalDigito(char c) {
-  if (c >= '0' && c <= '9') return (int8_t)(c - '0');
-  if (c >= 'a' && c <= 'f') return (int8_t)(c - 'a' + 10);
-  if (c >= 'A' && c <= 'F') return (int8_t)(c - 'A' + 10);
-  return -1;
-}
-
-//  %XX e "+" no próprio sítio. Um % sem dois algarismos fica como está.
-static void ligacaoLocalDescodificar(char* texto) {
-  char* escrita = texto;
-  for (const char* p = texto; *p != '\0'; p++) {
-    if (*p == '+') {
-      *escrita++ = ' ';
-      continue;
-    }
-    if (*p == '%') {
-      const int8_t alto  = ligacaoLocalDigito(p[1]);
-      const int8_t baixo = (alto >= 0) ? ligacaoLocalDigito(p[2]) : -1;
-      if (baixo >= 0) {
-        *escrita++ = (char)(((uint8_t)alto << 4) | (uint8_t)baixo);
-        p += 2;
-        continue;
-      }
-    }
-    *escrita++ = *p;
-  }
-  *escrita = '\0';
-}
-
-//  Pares nome=valor separados por "&". Um nome sem "=" fica com o valor
-//  vazio. Os textos apontam para dentro do caminho, que vive até ao fim.
-static void ligacaoLocalPartirConsulta(char* consulta, PedidoDaRota& pedido) {
-  pedido.numeroDeParametros = 0;
-  if (consulta == nullptr) return;
-  char* guardado = nullptr;
-  for (char* peca = strtok_r(consulta, "&", &guardado); peca != nullptr; peca = strtok_r(nullptr, "&", &guardado)) {
-    if (pedido.numeroDeParametros >= NUMERO_MAXIMO_DE_PARAMETROS_DA_ROTA) break;
-    char* igual = strchr(peca, '=');
-    if (igual != nullptr) *igual = '\0';
-    ligacaoLocalDescodificar(peca);
-    if (igual != nullptr) ligacaoLocalDescodificar(igual + 1);
-    pedido.parametros[pedido.numeroDeParametros].nome  = peca;
-    pedido.parametros[pedido.numeroDeParametros].valor = (igual != nullptr) ? igual + 1 : "";
-    pedido.numeroDeParametros++;
-  }
-}
-
 //  O corpo, lido do socket aos pedaços. Um limite de receção volta a tentar:
 //  o cliente pode estar só lento, e o limite do servidor já é o fim.
 static int ligacaoLocalLerCorpo(void* contexto, uint8_t* destino, size_t capacidade) {
@@ -312,10 +266,6 @@ static esp_err_t ligacaoLocalAtender(httpd_req_t* pedidoHttp) {
   const int64_t comecou = agoraEmMs();
 
   snprintf(ligacaoLocalCaminho, sizeof(ligacaoLocalCaminho), "%s", pedidoHttp->uri);
-  char* consulta = strchr(ligacaoLocalCaminho, '?');
-  if (consulta != nullptr) *consulta++ = '\0';
-  const bool segundoPonto = (consulta != nullptr && strchr(consulta, '?') != nullptr);
-  ligacaoLocalDescodificar(ligacaoLocalCaminho);
 
   PedidoDaRota pedido;
   pedido.origem              = ORIGEM_LOCAL;
@@ -325,11 +275,11 @@ static esp_err_t ligacaoLocalAtender(httpd_req_t* pedidoHttp) {
   pedido.tamanhoDoCorpo      = pedidoHttp->content_len;
   pedido.lerCorpo            = ligacaoLocalLerCorpo;
   pedido.contextoDoCorpo     = pedidoHttp;
-  ligacaoLocalPartirConsulta(consulta, pedido);
+  const char* erroDoEndereco = rotasPrepararEndereco(ligacaoLocalCaminho, pedido);
 
   RespostaHttp resposta(pedidoHttp);
-  if (ligacaoLocalBuffer == nullptr) resposta.erro(503, "sem memória para a resposta");
-  else if (segundoPonto)             resposta.erro(400, "um segundo «?» no endereço: depois do primeiro, os argumentos separam-se com «&»");
+  if (ligacaoLocalBuffer == nullptr)  resposta.erro(503, "sem memória para a resposta");
+  else if (erroDoEndereco != nullptr) resposta.erro(400, erroDoEndereco);
   else                               rotasServir(ligacaoLocalCaminho, pedido, resposta);
   const bool inteira = (ligacaoLocalBuffer != nullptr) && resposta.concluir();
 

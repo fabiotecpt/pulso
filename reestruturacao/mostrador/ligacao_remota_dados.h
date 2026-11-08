@@ -1,0 +1,134 @@
+// ============================================================================
+//  ligacao_remota_dados.h — Os dados da tarefa ligacao_remota
+//
+//  O ÚNICO sítio onde um dado da ligacao_remota é declarado. Sem #pragma once:
+//  é incluído uma vez por geração (arquitetura.md, ponto 5.8).
+//
+//  Tudo muda na própria tarefa: é ela que abre o túnel, atende os pedidos que
+//  descem e publica. Não há contadores partilhados com outra tarefa.
+// ============================================================================
+
+OPCOES_LISTA(SituacaoDoTunel,
+             OPCAO(TUNEL_SEM_CHAVE,     "sem_chave",     "Sem chave: a ligação remota está desligada"),
+             OPCAO(TUNEL_SEM_ENDERECO,  "sem_endereco",  "Sem endereço do servidor"),
+             OPCAO(TUNEL_SEM_STA,       "sem_sta",       "Sem rede de casa"),
+             OPCAO(TUNEL_A_LIGAR,       "a_ligar",       "A ligar"),
+             OPCAO(TUNEL_POR_ASSOCIAR,  "por_associar",  "Aberto, por associar a uma conta"),
+             OPCAO(TUNEL_ABERTO,        "aberto",        "Aberto"),
+             OPCAO(TUNEL_A_AGUARDAR,    "a_aguardar",    "A aguardar nova tentativa"))
+
+// ============================================================================
+//  Os parâmetros
+// ============================================================================
+
+//  32 bytes do gerador de hardware (esp_fill_random), em hexadecimal. Gera-a o
+//  próprio Mostrador, no "remota ativar": ninguém a escreve à mão, e por isso a
+//  escrita é só pelo INTERNO. Nunca sai: lê-se ofuscada, para se ver se existe.
+//  No servidor fica só o hash dela. Vazia: a ligação remota está desligada.
+//  Sem REPOR_REDE: quem muda de operador está na mesma casa (a rever, 22.2).
+DADO(Texto, chaveDoTunel, BLOCO_DA_LIGACAO_REMOTA + 1, 64, "",
+     .rotulo = "Chave do túnel",
+     .restricao = comprimentoOuVazio(64, 64) + caracteres("0123456789abcdef"),
+     .leitura = SERIE | API_LOCAL | CFG_LOCAL, .escrita = INTERNO,
+     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ligacao",
+     .ajuda = "Gera-a o Mostrador ao ativar a ligação remota. Uma chave nova obriga a emparelhar de novo.",
+     .ofuscar = SERIE | API_LOCAL | CFG_LOCAL)
+
+//  De fábrica vazio: sem endereço não se tenta ligar a lado nenhum. Quando o
+//  site existir, o de fábrica passa a ser o dele (22.2).
+//
+//  SÓ SE ALTERA EM DESENVOLVIMENTO: num produto, quem estivesse na rede de casa
+//  podia apontá-lo para um servidor dele, e receber a chave e os dados para
+//  sempre. Um domínio novo chega pela ota: quem tem ligação remota tem internet.
+//  O ws://, sem TLS, também só em desenvolvimento (o servidor de ensaio no PC).
+DADO(Texto, enderecoDoServidorRemoto, BLOCO_DA_LIGACAO_REMOTA + 2, 127, "",
+     .rotulo = "Endereço do servidor remoto",
+     .restricao = comprimentoOuVazio(8, 127) + prefixo(FIRMWARE_EM_DESENVOLVIMENTO ? "ws" : "wss://"),
+     .leitura = CANAIS_DE_CONFIGURACAO | API_LOCAL,
+     .escrita = FIRMWARE_EM_DESENVOLVIMENTO ? CANAIS_DE_CONFIGURACAO : (uint8_t)0,
+     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ligacao",
+     .ajuda = "wss://servidor/caminho. Vazio: sem ligação remota.")
+
+// ============================================================================
+//  O túnel
+// ============================================================================
+
+DADO(SituacaoDoTunel, situacaoDoTunel, BLOCO_DA_LIGACAO_REMOTA + 3, 1, SEM_VALOR,
+     .rotulo = "Túnel", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "tunel")
+
+//  Zera quando o túnel abre. Conta a espera crescente (de 5 s a 5 min).
+DADO(uint32_t, tentativasFalhadasSeguidas, BLOCO_DA_LIGACAO_REMOTA + 4, 1, 0,
+     .rotulo = "Tentativas falhadas seguidas", .leitura = CANAIS_DE_CONSULTA, .grupo = "tunel")
+
+//  Positivo: o código HTTP com que o servidor recusou a passagem a WebSocket
+//  (401, uma chave que ele não aceita). Negativo: a falha da ligação, um
+//  esp_err_t ou o errno do socket.
+DADO(int32_t, codigoDaUltimaFalha, BLOCO_DA_LIGACAO_REMOTA + 5, 1, SEM_VALOR,
+     .rotulo = "Código da última falha", .leitura = CANAIS_DE_CONSULTA, .grupo = "tunel")
+
+DADO(int64_t, proximaTentativaEmMs, BLOCO_DA_LIGACAO_REMOTA + 6, 1, SEM_VALOR,
+     .rotulo = "Próxima tentativa", .leitura = CANAIS_DE_CONSULTA, .grupo = "tunel", .tempo = TEMPO_IDADE)
+
+DADO(int64_t, tunelAbertoDesdeEmMs, BLOCO_DA_LIGACAO_REMOTA + 7, 1, SEM_VALOR,
+     .rotulo = "Aberto desde", .leitura = CANAIS_DE_CONSULTA, .grupo = "tunel", .tempo = TEMPO_ISO)
+
+//  O túnel está vivo enquanto o servidor responde ao ping (de 30 em 30 s).
+DADO(int64_t, ultimaRespostaAoPingEmMs, BLOCO_DA_LIGACAO_REMOTA + 8, 1, SEM_VALOR,
+     .rotulo = "Última resposta ao ping", .leitura = CANAIS_DE_CONSULTA, .grupo = "tunel",
+     .tempo = TEMPO_IDADE)
+
+// ============================================================================
+//  O emparelhamento
+// ============================================================================
+//  O código nasce quando o servidor diz que a chave não está associada a
+//  nenhuma conta, e vale 10 min. Seis caracteres de um alfabeto de 30, sem os
+//  ambíguos; não deriva do MAC, do número de série nem da hora. Sem valor fora
+//  do emparelhamento.
+
+DADO(Texto, codigoDeEmparelhamento, BLOCO_DA_LIGACAO_REMOTA + 9, 6, SEM_VALOR,
+     .rotulo = "Código de emparelhamento", .leitura = SERIE | API_LOCAL | CFG_LOCAL | ECRA,
+     .grupo = "emparelhamento")
+
+DADO(int64_t, emparelhamentoValidoAteEmMs, BLOCO_DA_LIGACAO_REMOTA + 10, 1, SEM_VALOR,
+     .rotulo = "Código válido até", .leitura = SERIE | API_LOCAL | CFG_LOCAL | ECRA, .grupo = "emparelhamento",
+     .tempo = TEMPO_IDADE)
+
+// ============================================================================
+//  Os pedidos
+// ============================================================================
+
+DADO(uint32_t, pedidosAtendidos, BLOCO_DA_LIGACAO_REMOTA + 11, 1, 0,
+     .rotulo = "Pedidos atendidos", .leitura = CANAIS_DE_CONSULTA, .grupo = "pedidos")
+
+//  Respondidos com 429: chegaram com a fila cheia.
+DADO(uint32_t, pedidosRecusadosPorFilaCheia, BLOCO_DA_LIGACAO_REMOTA + 12, 1, 0,
+     .rotulo = "Pedidos recusados por fila cheia", .leitura = CANAIS_DE_CONSULTA, .grupo = "pedidos")
+
+DADO(int64_t, ultimoPedidoEmMs, BLOCO_DA_LIGACAO_REMOTA + 13, 1, SEM_VALOR,
+     .rotulo = "Último pedido", .leitura = CANAIS_DE_CONSULTA, .grupo = "pedidos", .tempo = TEMPO_IDADE)
+
+//  Sem a consulta: ela pode levar uma palavra-passe.
+DADO(Texto, caminhoDoUltimoPedido, BLOCO_DA_LIGACAO_REMOTA + 14, 48, SEM_VALOR,
+     .rotulo = "Caminho do último pedido", .leitura = CANAIS_DE_CONSULTA, .grupo = "pedidos")
+
+DADO(int16_t, codigoDaUltimaResposta, BLOCO_DA_LIGACAO_REMOTA + 15, 1, SEM_VALOR,
+     .rotulo = "Código da última resposta", .leitura = CANAIS_DE_CONSULTA, .grupo = "pedidos")
+
+// ============================================================================
+//  A tarefa
+// ============================================================================
+//  Os quatro dados que todas as tarefas têm (arquitetura.md, ponto 15).
+
+DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_LIGACAO_REMOTA + 16, 1, SEM_VALOR,
+     .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "tarefa")
+
+DADO(uint32_t, pilhaTotal, BLOCO_DA_LIGACAO_REMOTA + 17, 1, PILHA_DA_LIGACAO_REMOTA,
+     .rotulo = "Pilha", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
+
+DADO(int64_t, cadenciaMs, BLOCO_DA_LIGACAO_REMOTA + 18, 1, SEM_VALOR,
+     .rotulo = "Cadência", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa", .tempo = TEMPO_DURACAO)
+
+DADO(int64_t, estadoAtualizadoEmMs, BLOCO_DA_LIGACAO_REMOTA + 19, 1, SEM_VALOR,
+     .rotulo = "Estado atualizado", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa",
+     .tempo = TEMPO_IDADE)

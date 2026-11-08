@@ -127,6 +127,13 @@ static const uint32_t PILHA_DA_OTA                     = 12288;
 static const uint8_t  PRIORIDADE_DA_OTA                = 1;
 static const uint8_t  NUCLEO_DA_OTA                    = 0;
 
+//  A ligacao_remota: o túnel e as rotas que descem por ele correm na pilha
+//  dela, com o handshake do mbedTLS (os buffers do TLS e da resposta vão para
+//  a PSRAM). Prioridade baixa, como o servidor local.
+static const uint32_t PILHA_DA_LIGACAO_REMOTA          = 12288;
+static const uint8_t  PRIORIDADE_DA_LIGACAO_REMOTA     = 1;
+static const uint8_t  NUCLEO_DA_LIGACAO_REMOTA         = 0;
+
 // ============================================================================
 //  Blocos de números dos dados
 // ============================================================================
@@ -166,6 +173,8 @@ static const uint16_t BLOCO_DA_AGREGACAO_ELETRICA = 15000;
 static const uint16_t BLOCO_DA_LIGACAO_LOCAL = 16000;
 
 static const uint16_t BLOCO_DA_OTA           = 17000;
+
+static const uint16_t BLOCO_DA_LIGACAO_REMOTA = 18000;
 
 //  O arranque não é uma tarefa nem tem dados. Fica com o último bloco, para os
 //  logs dele ficarem no fim e não parecerem do codec_mundo. Nenhuma tarefa usa
@@ -428,6 +437,7 @@ enum : uint16_t {
 #define ROTA_BASE                 "/api/base"           // base: um pedido à Base, devolvido tal como vem
 #define ROTA_CARREGAR             "/api/carregar"       // ota, por agora: um ficheiro para o produto (o firmware)
 #define ROTA_OTA_INSTALAR         "/api/ota/instalar"   // ota: instalar a versão descarregada
+#define ROTA_REMOTA               "/api/remota"         // ligacao_remota: ativar ou desativar a ligação remota
 
 // ============================================================================
 //  Códigos de log
@@ -458,6 +468,7 @@ static const uint16_t LOGS_DOS_LOGS         = BLOCO_DOS_LOGS / 10;
 static const uint16_t LOGS_DA_AGREGACAO_ELETRICA = BLOCO_DA_AGREGACAO_ELETRICA / 10;
 static const uint16_t LOGS_DA_LIGACAO_LOCAL = BLOCO_DA_LIGACAO_LOCAL / 10;
 static const uint16_t LOGS_DA_OTA           = BLOCO_DA_OTA / 10;
+static const uint16_t LOGS_DA_LIGACAO_REMOTA = BLOCO_DA_LIGACAO_REMOTA / 10;
 static const uint16_t LOGS_DO_ARRANQUE      = BLOCO_DO_ARRANQUE / 10;
 
 enum : uint16_t {
@@ -657,6 +668,16 @@ enum : uint16_t {
   LOG_OTA_CARREGAMENTO_RECUSADO       = LOGS_DA_OTA + 9,    // valor = ResultadoDaOta
   LOG_OTA_REINICIO_ANTES_DA_CONFIRMACAO = LOGS_DA_OTA + 10, // valor = CriterioDaConfirmacao em falta
 
+  // --- a ligacao_remota -----------------------------------------------------
+  //  A falha sai só na primeira de uma série: as seguintes contam-se na
+  //  tentativasFalhadasSeguidas (18004), e o túnel aberto diz quantas foram.
+  LOG_TUNEL_ABERTO                    = LOGS_DA_LIGACAO_REMOTA + 1,  // valor = tentativas até abrir
+  LOG_TUNEL_FALHOU                    = LOGS_DA_LIGACAO_REMOTA + 2,  // valor = codigoDaUltimaFalha (18005)
+  LOG_TUNEL_FECHADO                   = LOGS_DA_LIGACAO_REMOTA + 3,  // valor = RazaoDoFechoDoTunel
+  LOG_CHAVE_DO_TUNEL_CRIADA           = LOGS_DA_LIGACAO_REMOTA + 4,
+  LOG_CHAVE_DO_TUNEL_APAGADA          = LOGS_DA_LIGACAO_REMOTA + 5,
+  LOG_TUNEL_ASSOCIADO                 = LOGS_DA_LIGACAO_REMOTA + 6,
+
   // --- os logs --------------------------------------------------------------
   //  Saem todos da logs, que é a dona do conteúdo dos ficheiros dela; o
   //  armazenamento só lhe empresta as funções de ficheiro. O tradutor recusado
@@ -793,6 +814,12 @@ static constexpr NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_OTA_CARREGADA,             "Firmware carregado"},
     {LOG_OTA_CARREGAMENTO_RECUSADO, "Firmware carregado recusado"},
     {LOG_OTA_REINICIO_ANTES_DA_CONFIRMACAO, "Confirmação interrompida"},
+    {LOG_TUNEL_ABERTO,              "Túnel aberto"},
+    {LOG_TUNEL_FALHOU,              "Túnel não abriu"},
+    {LOG_TUNEL_FECHADO,             "Túnel fechado"},
+    {LOG_CHAVE_DO_TUNEL_CRIADA,     "Chave do túnel criada"},
+    {LOG_CHAVE_DO_TUNEL_APAGADA,    "Chave do túnel apagada"},
+    {LOG_TUNEL_ASSOCIADO,           "Associado a uma conta"},
 
     {LOG_FICHEIRO_DE_LOGS_CRIADO,   "Ficheiro de logs criado"},
     {LOG_FICHEIRO_DE_LOGS_APAGADO,  "Ficheiro de logs apagado"},

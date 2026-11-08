@@ -66,6 +66,13 @@ struct PedidoDaRota {
   const char* parametro(const char* nome) const;
 };
 
+//  O que as portas fazem ao endereço que chega, igual nas duas: parte o
+//  caminho da consulta, descodifica os %XX e o "+", e põe os argumentos no
+//  pedido (que apontam para dentro do endereço, que tem de viver até ao fim).
+//  Devolve nullptr, ou a descrição do erro 400: um segundo "?", visto antes de
+//  descodificar, para um %3F (num caminho da Base) continuar a passar.
+const char* rotasPrepararEndereco(char* endereco, PedidoDaRota& pedido);
+
 //  O corpo inteiro para um buffer. Falso se não couber ou a leitura falhar;
 //  termina o texto com '\0' (a capacidade conta-o).
 bool rotasLerCorpo(const PedidoDaRota& pedido, char* destino, size_t capacidade, size_t& lidos);

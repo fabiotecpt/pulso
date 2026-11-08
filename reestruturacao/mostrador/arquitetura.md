@@ -16,7 +16,7 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 
 2.1. É o Mostrador do Contador Inteligente: ESP32-S3, Arduino IDE, pacote ESP32 da Espressif 3.3.11, compilado em C++20 (`-std=gnu++2a`). Usa a biblioteca ArduinoJson 7.
 
-2.2. É um projeto novo, começado de raiz. Tem treze tarefas completas, a rede, a base, a sondagem_mundo, o codec_mundo, a relogio, a erse, o sistema, a agregacao_energia, o armazenamento, a logs, a agregacao_eletrica, a ligacao_local e a ota. As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
+2.2. É um projeto novo, começado de raiz. Tem treze tarefas completas, a rede, a base, a sondagem_mundo, o codec_mundo, a relogio, a erse, o sistema, a agregacao_energia, o armazenamento, a logs, a agregacao_eletrica, a ligacao_local e a ota, e a ligacao_remota feita do lado do Mostrador, à espera do servidor (ponto 27). As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
 
 2.3. O projeto está em desenvolvimento. Nada está em campo: os números dos dados, os ficheiros e os formatos podem mudar à vontade. Passam a ser contrato quando houver produto em casa de clientes.
 
@@ -56,6 +56,7 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 | 3.12.4 | `CFG_LOCAL` | a página de configuração, localmente |
 | 3.12.5 | `CFG_REMOTA` | a página de configuração, pelo túnel |
 | 3.12.6 | `ECRA` | o ecrã; só leitura |
+| 3.12.7 | `INTERNO` | nenhuma porta: a própria dona a gravar um parâmetro que ela gera (a `chaveDoTunel`, 18001); só faz sentido na `.escrita` |
 
 3.13. **Parâmetro**: dado que se guarda em ficheiro, ou seja, com a propriedade `.ficheiro`. Não é um grupo nem um tipo à parte.
 
@@ -140,6 +141,7 @@ mostrador/
 ├── logs.h / logs.cpp / logs_dados.h            ← o registo de eventos: a fila, o anel e os ficheiros
 ├── ligacao_local.h / .cpp / _dados.h            ← o servidor HTTP local: a porta das rotas
 ├── ota.h / ota.cpp / ota_dados.h               ← as atualizações do firmware e as partições de aplicação
+├── ligacao_remota.h / .cpp / _dados.h           ← o túnel para o servidor: a porta remota das rotas
 ├── rotas.h / rotas.cpp    ← o registo das rotas, a resposta aos pedaços e o JSON em fluxo
 ├── publicador.h / .cpp    ← os dados em JSON pelas rotas: /api/estados e /api/configuracao
 ├── tabela_erse.h          ← a tabela da ERSE do código, em JSON
@@ -284,7 +286,7 @@ OPCOES_LISTA(CaminhoParaABase,
 7.2. Blocos:
 - 7.2.1. o codec_mundo tem os blocos 0 a 2 (0–2999): as grandezas primárias no 0, com o número igual ao endereço do registo Modbus; as derivadas no 1, a partir de 1001; os dados da tarefa no 2, a partir de 2001. Uma tarefa com mais de um bloco define `BLOCOS_DA_TAREFA` antes do `gerar_tabela.h`;
 - 7.2.2. a rede tem o 4000;
-- 7.2.3. as outras tarefas, pela ordem em que entrarem: as que já entraram têm o 3000 (a relogio), o 5000 a 9000, o 10000 (a erse), o 11000 a 13999 (a agregacao_energia, com três blocos), o 14000 (a logs), o 15000 (a agregacao_eletrica), o 16000 (a ligacao_local) e o 17000 (a ota); as seguintes ficam com o 18000 para cima. A lista é a das constantes no `vocabulario.h`, e não se repete em mais lado nenhum;
+- 7.2.3. as outras tarefas, pela ordem em que entrarem: as que já entraram têm o 3000 (a relogio), o 5000 a 9000, o 10000 (a erse), o 11000 a 13999 (a agregacao_energia, com três blocos), o 14000 (a logs), o 15000 (a agregacao_eletrica), o 16000 (a ligacao_local), o 17000 (a ota) e o 18000 (a ligacao_remota); as seguintes ficam com o 19000 para cima. A lista é a das constantes no `vocabulario.h`, e não se repete em mais lado nenhum;
 - 7.2.4. o arranque, que não é tarefa nem tem dados, tem o último bloco (`BLOCO_DO_ARRANQUE = 65000`), para os logs dele ficarem no fim e não parecerem do codec_mundo.
 
 7.3. **Onde se escreve o número**: na própria linha, como `BLOCO_DA_REDE + 5`. Só quando outro código precisa de pedir um dado pelo número (por exemplo, o ecrã) é que o número passa a uma constante no `vocabulario.h`, e a linha passa a usar essa constante. Hoje: `NUMERO_DA_REGIAO` (3006) e `NUMERO_DO_CICLO_HORARIO` (9006), que a erse pede para os textos e os rótulos das opções, e `NUMERO_DA_RAZAO_DO_RESET` (8003), que o `mostrador.ino` pede para o rótulo do log do arranque. As grandezas da agregacao_energia numeram-se pela `numeroDaEnergia` (ponto 20.2), e os indicadores da agregacao_eletrica pela `numeroDoIndicadorEletrico` (ponto 24.5).
@@ -421,7 +423,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 ## 14. A consola
 
-14.1. Comandos: `ajuda`, `estados` (com `tempo=`, 10.1.6, `ocultar=` e `grupo=`, 10.1.2), `configurar`, `repor`, `reiniciar autorizado=1` e `logs`. Uma tarefa pode registar um comando seu, para o que não é dado (`consolaRegistarComando`, no `consola.h`): hoje o `anel` da agregacao_energia, os `ficheiros` do armazenamento (com o espaço livre em %) o `base` da base, que faz um pedido à Base e mostra o que ela responde (25.8), e o `ota` da ota (`ota verificar`, `ota instalar`, 26.3.5). A versão do firmware vê-se em `estados sistema` (ponto 19.5).
+14.1. Comandos: `ajuda`, `estados` (com `tempo=`, 10.1.6, `ocultar=` e `grupo=`, 10.1.2), `configurar`, `repor`, `reiniciar autorizado=1` e `logs`. Uma tarefa pode registar um comando seu, para o que não é dado (`consolaRegistarComando`, no `consola.h`): hoje o `anel` da agregacao_energia, os `ficheiros` do armazenamento (com o espaço livre em %) o `base` da base, que faz um pedido à Base e mostra o que ela responde (25.8), o `ota` da ota (`ota verificar`, `ota instalar`, 26.3.5) e o `remota` da ligacao_remota (27.4). A versão do firmware vê-se em `estados sistema` (ponto 19.5).
 
 14.2. `logs` mostra do mais recente para trás. Sem argumentos, só a sessão atual. `sessao=N` escolhe uma sessão, a contar para trás (0 é a atual, 1 a anterior); `nivel=aviso` mostra esse nível e os mais graves; `quantos=N` limita, até `MAXIMO_DE_LOGS_POR_PEDIDO` (300); `saltar=N` salta as N mais recentes, e com o `quantos` vê-se às páginas (`saltar=300 quantos=300`). Com filtros e sem `sessao=`, percorrem-se todas as sessões. Os filtros são os da logs (`FiltroDeLogs`, ponto 23.6), iguais em todos os canais. O `anel` usa o mesmo `saltar`.
 
@@ -638,6 +640,15 @@ OPCOES_LISTA(CaminhoParaABase,
 - 22.2.27. a ota, o lote por percentagem: cada produto tirava do MAC um número de 0 a 99 e só instalava abaixo da percentagem publicada no manifesto. A averiguar se vale a pena; numa frota pequena o desvio é grande;
 - 22.2.28. a assinatura do firmware, antes de haver produto em campo: uma assinatura própria (ECDSA, a chave pública no firmware, a imagem assinada no PC) ou o secure boot, que queima eFuses e é irreversível (a averiguar o que implica). Hoje a imagem só tem o HTTPS e o SHA-256 do manifesto: quem controlar o servidor controla a frota. Até lá, o `/api/carregar` só existe em desenvolvimento (26.6), e a palavra-passe do AP dentro do `.bin` publicado (22.1.3) fica pendente com ela;
 - 22.2.29. na página: o envio de um `.bin` de firmware escolhido no computador, pelo `/api/carregar` (26.6), com o progresso pelo `bytesGravados` (17014) e o aviso de uma versão abaixo da publicada com a instalação automática ligada (26.3.4); a versão lê-se no browser, na marca (26.2). Enquanto o servidor recebe (perto de 7 s por 1,6 MB, 26.7), não atende mais nada (25.1.1);
+- 22.2.31. o servidor do site (27.8): o alojamento, as contas, os tokens, o emparelhamento do lado dele e o endereço de fábrica no `enderecoDoServidorRemoto` (18002), que hoje vem vazio;
+- 22.2.32. o identificador da página (o SHA-256 do `.gz`, calculado pelo script que a embute) na passagem a WebSocket, quando a página existir. Até lá, vai a `VERSAO_DO_FIRMWARE`;
+- 22.2.33. rever que reposições apagam a `chaveDoTunel` (18001): hoje só a `REPOR_CONFIGURACAO` e a `REPOR_TUDO`, porque quem muda de operador está na mesma casa;
+- 22.2.34. um serviço de cópias de segurança da flash, cifradas no próprio Mostrador antes de saírem;
+- 22.2.35. a cifra ponta-a-ponta: o bit 0x80 do tipo está reservado no envelope (27.3.4). Fica de fora da primeira versão: quem entrega a página podia alterá-la e roubar a chave;
+- 22.2.36. abrir mais rotas ao remoto quando o servidor existir, a começar pelo `/api/ler` e o `/api/ficheiros`, sem os quais não há gráficos à distância. Em cada uma, é acrescentar `ORIGEM_REMOTA` no registo. O `/api/configuracao` só com o papel de dono confirmado no servidor;
+- 22.2.37. a assinatura em vez da chave enviada (um par de chaves no Mostrador, e um desafio do servidor em cada ligação), de baixa prioridade: com o endereço fixo (27.2.2), só ajuda se o próprio site for atacado, e aí os dados já estariam expostos;
+- 22.2.38. **a queda da RAM interna por explicar**: num ensaio, a `ramInternaMinimaExata` (8021) chegou aos 1276 B, sem falha nenhuma, e não se voltou a ver (27.7.3). Suspeita, por provar: os buffers de envio do Wi-Fi e do lwIP, que são sempre da interna, a acumularem com o sinal fraco da bancada (−80 dBm) e respostas grandes pelas duas portas. Vigiar o 8021, e se voltar a cair, uma tranca para as duas portas não servirem respostas grandes ao mesmo tempo;
+- 22.2.39. por validar na ligacao_remota: o comando `remota` da consola, que só compilou (o `caminho=` foi ensaiado pela rota, que usa o mesmo código), o túnel com uma descarga da ota ao mesmo tempo, e, com o servidor verdadeiro, o `wss://` com pedidos reais (o TLS só foi visto contra um servidor de eco, e os pedidos só por `ws://`). A `PILHA_DA_LIGACAO_REMOTA` pode baixar: gastou 4,6 KB dos 12 KB.
 
 ## 23. Os logs
 
@@ -712,10 +723,10 @@ OPCOES_LISTA(CaminhoParaABase,
 - 25.1.2. Um envio que falha não pára a rota: o resto deita-se fora, e no fim a ligação corta-se, para quem recebe ver a resposta incompleta. Os envios e as receções esperam no máximo 10 s; há 4 sockets, e o mais antigo cede o lugar.
 - 25.1.3. Os dados: o servidor (`situacaoDoServidor`, 16001, a `tentativasDeArranqueDoServidor`, 16002, o `servicoAceiteNoMdns`, 16003, sem valor sem mDNS, e a pilha do servidor, 16004 e 16005) e os pedidos (16006 a 16012: atendidos, interrompidos, o último pela idade, o caminho dele sem a consulta, que pode levar uma palavra-passe, o código, a duração e a duração máxima). Os contadores mudam na tarefa do servidor, debaixo de um spinlock; a ligacao_local copia-os e publica-os a cada segundo, e só ela publica (4.2).
 
-25.2. **O registo das rotas** (`rotas.h`, módulo genérico): cada tarefa regista as suas no `Iniciar()` dela, com os métodos e as origens que aceita (`ORIGEM_LOCAL`, `ORIGEM_REMOTA`), como os comandos da consola. As portas (a ligacao_local, e a ligacao_remota quando migrar) só procuram o caminho e servem; a ligacao_local fica no fim da tabela do `mostrador.ino`, para todas as rotas estarem registadas antes de o servidor subir.
+25.2. **O registo das rotas** (`rotas.h`, módulo genérico): cada tarefa regista as suas no `Iniciar()` dela, com os métodos e as origens que aceita (`ORIGEM_LOCAL`, `ORIGEM_REMOTA`), como os comandos da consola. As portas (a ligacao_local e a ligacao_remota) só procuram o caminho e servem; a ligacao_local fica no fim da tabela do `mostrador.ino`, para todas as rotas estarem registadas antes de o servidor subir.
 - 25.2.1. **O acesso muda-se numa linha**: um dado, pela `.leitura` e pela `.escrita` da linha dele, pelos canais que o pedido traz (`API_LOCAL` e `CFG_LOCAL` na porta local; `API_EXTERNA` e `CFG_REMOTA` no túnel); uma rota que não é de dados, pelas origens com que a dona a regista. Por omissão nada é remoto.
 - 25.2.2. Uma rota "só em desenvolvimento" não existe sem `FIRMWARE_EM_DESENVOLVIMENTO`.
-- 25.2.3. Os erros saem todos da mesma forma, `{"erro": {"codigo": 404, "descricao": "…"}}`, com o código HTTP: 400 argumentos, 403 origem, 404 rota ou recurso, 405 método, 409 em conflito (uma atualização em curso), 413 corpo grande, 422 ficheiro ilegível, 502 e 504 a Base, 503 sem memória ou sem flash. O código só se escolhe antes do primeiro byte; um erro a meio corta a ligação. Um argumento recusado diz o que se aceita e o que veio (`erroDoArgumento`: `ocultar: 0|1 (veio «sim»)`, ou `(não veio)`); os da logs também na consola. Um segundo `?` no endereço recusa-se logo na porta, com a explicação de que os argumentos se separam com `&`; vê-se antes de descodificar, para um `%3F` (num caminho da Base, por exemplo) continuar a passar.
+- 25.2.3. Os erros saem todos da mesma forma, `{"erro": {"codigo": 404, "descricao": "…"}}`, com o código HTTP: 400 argumentos, 403 origem, 404 rota ou recurso, 405 método, 409 em conflito (uma atualização em curso), 413 corpo grande, 422 ficheiro ilegível, 429 a fila do túnel cheia (27.5), 502 e 504 a Base, 503 sem memória ou sem flash. O código só se escolhe antes do primeiro byte; um erro a meio corta a ligação. Um argumento recusado diz o que se aceita e o que veio (`erroDoArgumento`: `ocultar: 0|1 (veio «sim»)`, ou `(não veio)`); os da logs também na consola. Um segundo `?` no endereço recusa-se logo na porta, com a explicação de que os argumentos se separam com `&`; vê-se antes de descodificar, para um `%3F` (num caminho da Base, por exemplo) continuar a passar.
 - 25.2.4. O `/api` devolve a lista das rotas que a origem do pedido pode usar, cada uma com os métodos, as origens, o que faz (`descricao`) e os argumentos que aceita (`argumentos`: o nome, os valores e o que faz). A dona escreve-os ao registar a rota, numa lista ao lado da função que os lê (`ArgumentoDaRota`).
 - 25.2.5. **Só o `/api/descarregar` descarrega ficheiros do produto**: a resposta leva o `Content-Disposition`, que faz o browser gravá-la como ficheiro na pasta das transferências, e o `Content-Length`. As outras rotas mostram, em JSON ou em texto, e o browser abre-as numa página.
 - 25.2.6. **O texto**: as rotas que se leem de seguida aceitam `formato=texto`, e escrevem o mesmo texto que a consola, pelas mesmas funções, que escrevem para um `Print` (a `Serial`, ou a resposta, pela `TextoDaRota`): o `/api/estados` e o `/api/configuracao` (o `estados` da consola, `publicadorEscreverTarefaEmTexto`), o `/api/logs` e o `/api/ficheiros`.
@@ -736,6 +747,7 @@ OPCOES_LISTA(CaminhoParaABase,
 | 25.3.10 | `/api/base` | GET, POST | local | base | um pedido à Base, `caminho=/api/data`, devolvido com o código e os bytes dela; o POST leva o corpo |
 | 25.3.12 | `/api/carregar` | POST | local, só em desenvolvimento | ota, por agora | um ficheiro para o produto, `nome=firmware….bin`; o firmware instala-se logo (26.6) |
 | 25.3.13 | `/api/ota/instalar` | POST | local | ota | instala já a versão descarregada (26.5) |
+| 25.3.14 | `/api/remota` | GET, POST | local | ligacao_remota | `caminho=` serve uma rota como se viesse pelo túnel; por POST, `acao=ativar\|desativar` (27.4) |
 
 25.3.11. O `/api/reiniciar` e o `/api/repor` respondem primeiro e só depois pedem o reinício: a espera mínima do sistema (19.2.1) dá tempo à resposta de sair.
 
@@ -809,3 +821,47 @@ OPCOES_LISTA(CaminhoParaABase,
 26.7. **Medido** em 2026-11-06: o manifesto por HTTPS em menos de 1 s; um carregamento de 1,6 MB em 6,7 s; a confirmação com a Base (com o mínimo de 5 min que vinha antes do 26.4.1); e o regresso à anterior por um reinício antes de confirmar, com a falha contada e a origem mantida. Pela internet, com a 0.0.2 no GitHub: a descarga, com a outra partição logo à vista; a instalação forçada (`ota instalar`) e a da hora marcada (com a `horaDaInstalacao`, 17001, na hora em curso: instalou-se logo que houve hora); o primeiro quarto válido (26.4.1), com o arranque às 19:45, o quarto das 20:00 às 20:15 e a confirmação às 20:15:24; e os dois ramos do 26.4.8.1 (com os critérios cumpridos, confirmou 1 s antes do reinício; sem hora, o `AVISO` 1710 antes e o 1705 no arranque seguinte, e a versão abortada não voltou a instalar-se). Depois, a origem da outra partição (17023) à vista logo a seguir à descarga, e a 0.0.2, com duas falhas de ensaios anteriores, confirmada às 22:15:10 com as falhas apagadas (26.4.9). Com as primeiras gravações (26.4.1): o arranque às 22:39:58 e a confirmação às 22:45:18, 5:20 depois, à espera do poste das 22:45; antes, a confirmação pelo quarto inteiro levava 26 a 30 min. E a regra única do 26.4.8.1: com as gravações aos 1:41, a confirmação antes do reinício pedido; sem elas, aos 28 s, o `AVISO` 1710 com o critério pelo nome e o 1705 no arranque seguinte. E a origem corrigida depois do cabo (26.5.1): a 0.0.1 gravada por cabo na app0, que o `ota.json` dava como carregada à mão, aparece como "Gravada por cabo" na outra partição, com a 0.0.2 confirmada na app1 em 2 min. A terceira falha (26.4.9): três ciclos de instalar e reiniciar aos 25 s, o `AVISO` 1707 à terceira, e depois o manifesto com "Versão posta de parte" e o `ota instalar` recusado. O prazo esgotado (26.4.8), com a Base afastada pelo `enderecoDaBase` (4027) num endereço que não existe: o 1706 aos 45:01 e o regresso à 0.0.1, que no primeiro ensaio ficou por confirmar (o `esp_ota_set_boot_partition`) e, corrigido, voltou no estado que tinha, com a 0.0.2 inválida. A pilha: 7,3 KB livres de 12 KB depois de uma descarga por HTTPS; fica nos 12 KB, porque 8 KB deixavam 3 KB de folga ao TLS. A ota custa 196 KB de flash (o TLS e os certificados; os certificados, 69 KB) e a pilha dela, 12 KB, na RAM interna, que ficou nos 76 KB livres (24 %).
 
 26.8. **A cadência**: a tarefa dorme até ao próximo acontecimento (a próxima verificação, ou a instalação marcada), com um teto de 60 s; 1 s com bytes a passar (uma descarga ou um carregamento, para o `bytesGravados`, 17014, mostrar o progresso); 10 s com a imagem por confirmar. Uma ordem (`ota verificar`, `ota instalar`, o `/api/ota/instalar`, um carregamento, ou o `otaJaSalvou` do sistema) acorda-a logo, por uma notificação do FreeRTOS. A `cadenciaMs` (17029) é a espera da passagem (15.1.3).
+
+## 27. A ligação remota
+
+27.1. **O que faz** (`ligacao_remota.h`): é a porta de entrada remota. O Mostrador abre ele próprio um WebSocket para o servidor, para fora, o que atravessa o NAT sem abrir portas no router, e mantém-no aberto. Os pedidos que descem servem-se pelo registo das rotas, com a `ORIGEM_REMOTA` e os canais `API_EXTERNA` e `CFG_REMOTA`; as rotas não mudam (25.2). O servidor é carteiro: só reencaminha, e não guarda dados. Sem chave, sem endereço ou sem STA não há túnel: a tarefa nasce na mesma e dorme, e a `situacaoDoTunel` (18003) diz porquê.
+- 27.1.1. **O transporte** é o `esp_transport_ws` do core, sobre o `esp_transport_ssl`, com o mesmo pacote de certificados da ota. O core não traz o `esp_websocket_client`, e assim não entra nenhuma biblioteca externa. O ping e as religações são nossos.
+- 27.1.2. **Mantém-se aberto**: um ping de 30 em 30 s, e sem resposta durante 75 s dá-se por morto. Uma falha espera 5 s e dobra até 5 min (`tentativasFalhadasSeguidas`, 18004, e `proximaTentativaEmMs`, 18006). Uma queda volta a tentar ao fim de 5 s.
+
+27.2. **A chave e o endereço**:
+- 27.2.1. **A `chaveDoTunel` (18001)** são 32 bytes do gerador de hardware (`esp_fill_random`), em hexadecimal. O utilizador decide ativar, e é o Mostrador que a gera: uma chave escrita por pessoas é quase sempre fraca. Vive no `configuracao.json`, como os outros parâmetros, e sai sempre ofuscada: vê-se se existe, nunca qual é. Vazia, a ligação remota está desligada. Escreve-se só pelo canal `INTERNO` (3.12.7), pelo percurso de sempre: o lote, a gravação e o reinício (11.4). Não tem `REPOR_REDE`: quem muda de operador está na mesma casa (22.2.33).
+- 27.2.2. **A chave vai ao servidor em cada ligação**, dentro do TLS, no `Authorization: Bearer` da passagem a WebSocket; o servidor guarda só o hash. Por isso o Mostrador entrega-a a quem estiver no `enderecoDoServidorRemoto` (18002), e **o endereço só se altera em desenvolvimento**: num produto, quem estivesse na rede de casa podia apontá-lo para um servidor dele, e receber a chave e os dados para sempre. Um domínio novo chega pela ota, porque quem tem ligação remota tem internet. Sem acesso ao código, ninguém pode usar um servidor próprio; se um dia se quiser essa opção, entra por uma versão de firmware com o endereço dele.
+- 27.2.3. **Chave nova, emparelhamento novo**: o servidor só conhece o hash da antiga. Por isso `ativar` com chave não faz nada, e `desativar` pede o `autorizado=1` e avisa. Trocar de chave é desativar e ativar.
+- 27.2.4. O `ws://`, sem TLS, só é aceite em desenvolvimento, para o servidor de ensaio no PC (`ferramentas/servidor_de_ensaio`). O `wss://` verifica sempre o certificado.
+
+27.3. **O envelope**: cada mensagem do WebSocket é binária, com uma etiqueta de 5 bytes, o tipo e o id do pedido (em big endian), e o conteúdo tal como é. O JSON não se converte: já é uma sequência de bytes, e vai igual. Por cada pedaço de 4096 bytes, custa 5 B (0,1 %), contra perto de 34 % de um envelope em JSON com o binário em base64.
+
+| N.º | Tipo | Sentido | Depois da etiqueta |
+|---|---|---|---|
+| 27.3.1 | `01` pedido | desce | o método (`G` ou `P`), o endereço com a consulta, `\0`, e o corpo |
+| 27.3.2 | `02` início, `03` pedaço, `04` fim, `05` interrompida | sobe | no início: o código (2 B), o tamanho (8 B, −1 aos pedaços), o tipo e o nome do ficheiro, cada um com `\0`; no pedaço, os bytes |
+| 27.3.3 | `10` não associado, `11` associado, `12` código | desce, desce, sobe | no código: a validade em segundos (4 B) e os seis caracteres |
+
+- 27.3.4. O bit 0x80 do tipo fica reservado para a cifra ponta-a-ponta (22.2.35). Um tipo que não se conhece ignora-se. O servidor não parte as mensagens em fragmentos.
+- 27.3.5. A versão do firmware vai no cabeçalho `X-Mostrador-Versao` da passagem a WebSocket, para o servidor saber logo que página entregar (22.2.32).
+
+27.4. **A rota e o comando**: o `/api/remota` (25.3.14, só local) e o comando `remota` da consola fazem o mesmo.
+- 27.4.1. `acao=ativar` e `acao=desativar&autorizado=1`, por POST; na consola, `remota ativar` e `remota desativar autorizado=1`. As duas reiniciam o produto.
+- 27.4.2. `caminho=/api/estados&tarefa=rede` serve a rota como se viesse pelo túnel, com os outros argumentos a seguirem para ela. Só tira direitos, e mostra o que um utilizador remoto veria.
+
+27.5. **Um pedido de cada vez, na tarefa**: as rotas correm na tarefa ligacao_remota, e entre dois pedidos lê-se o que entretanto chegou. Há uma fila de 4 na PSRAM, com até 4 KB de corpo por pedido. O que chega com ela cheia recebe logo o 429 (`pedidosRecusadosPorFilaCheia`, 18012). Um envio que falha fecha o túnel.
+
+27.6. **O emparelhamento**, do lado do Mostrador: o servidor diz `10` a uma chave sem conta, e o Mostrador gera o `codigoDeEmparelhamento` (18009): seis caracteres de um alfabeto de 30 sem os ambíguos, do gerador de hardware, que não derivam do MAC nem da hora. Vale 10 min (18010) e renova-se enquanto não houver associação; envia-se ao servidor e lê-se no ecrã. Com o `11`, sai de cena, e a `situacaoDoTunel` passa de `por_associar` a `aberto`. Enquanto o servidor não disser nada, fica `por_associar`.
+
+27.7. **Medido** em 2026-11-08, pelo Wi-Fi:
+- 27.7.1. O TLS real, contra o `wss://echo.websocket.org`: abriu à 1.ª tentativa com o certificado verificado, e o ping respondeu de 30 em 30 s. A RAM interna livre: 74 KB antes da tarefa, 61 KB com ela, 52 KB com o túnel aberto; a mínima exata, 52 KB, 46 KB e 36 KB. O mbedTLS já reservava na PSRAM (19.6.1). Um ensaio destes apresenta a chave ao servidor de eco: usa-se uma chave descartável, e apaga-se a seguir.
+- 27.7.2. O protocolo, pelo servidor de ensaio: as rotas certas e os 403 (também no POST), o 404, o 400 do segundo `?`, o `%XX`, os logs em texto, o `/api/estados` da agregacao_energia com 162 KB em 0,66 s (0,52 s pela local) e o JSON válido, uma rajada de 8 com seis 200 e dois 429, um pedido pelo túnel e outro local ao mesmo tempo, o código igual nos dois lados, o código errado recusado, a associação com o `1806`, a desassociação com um código novo, o servidor parado (o `1803` e as esperas a crescer) e a religação. A pilha gastou 4,6 KB dos 12 KB.
+- 27.7.3. A RAM interna, repetido passo a passo depois de um reinício: 48 KB de mínima com o túnel parado, 43 KB com todas as tarefas pelo túnel (265 KB), 38 KB com a rajada, 28 KB com o túnel e a local ao mesmo tempo, e 22 KB juntando ainda os logs, sem fuga (volta aos 57 KB livres). **Antes disso, numa primeira volta, a mínima chegou aos 1276 B, sem falha nenhuma, e não se voltou a ver** (22.2.38).
+- 27.7.4. Por ensaiar: 22.2.39.
+
+27.8. **O servidor**, por fazer (22.2.31). As linhas gerais decididas:
+- 27.8.1. `mostrador.fabiotec.pt`: `/conta` e `/d/<id>/`, com os cookies `HttpOnly`, `Secure` e `__Host-`, nunca com `Domain=fabiotec.pt`, e com proteção CSRF.
+- 27.8.2. Só reencaminha. Guarda os utilizadores, os dispositivos, as associações, os hashes das chaves e os tokens, e a página de cada versão de firmware. Sem túnel aberto, responde logo 503 ou 504.
+- 27.8.3. **A página vem do servidor, e pelo túnel passam só dados**: é o mesmo ficheiro que o Mostrador serve localmente, identificado pelo SHA-256 (22.2.32), e nunca por um número escrito à mão, que alguém se esqueceria de subir. Usa caminhos relativos, trata os dados do dispositivo como texto, e vai com Content-Security-Policy.
+- 27.8.4. Um pedido em curso por dispositivo, uma fila curta, e um limite por utilizador e por token. Os papéis (dono, só leitura) decidem-se no servidor.
+- 27.8.5. Por decidir aí: o alojamento (um VPS ou Cloudflare Workers, preferencialmente grátis).

@@ -328,6 +328,9 @@ static constexpr uint8_t API_EXTERNA = 1u << 2;   // a ligacao_remota (o túnel)
 static constexpr uint8_t CFG_LOCAL   = 1u << 3;   // a página de configuração, localmente
 static constexpr uint8_t CFG_REMOTA  = 1u << 4;   // a página de configuração, pelo túnel
 static constexpr uint8_t ECRA        = 1u << 5;   // o ecrã; só leitura
+//  Nenhuma porta o usa: é a própria dona a gravar um parâmetro que ela gera
+//  (a chave do túnel, que ninguém escreve à mão). Só faz sentido na .escrita.
+static constexpr uint8_t INTERNO     = 1u << 6;
 
 //  As duas combinações que quase todos os dados usam.
 static constexpr uint8_t CANAIS_DE_CONSULTA     = SERIE | API_LOCAL | API_EXTERNA;

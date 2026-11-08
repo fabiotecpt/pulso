@@ -16,7 +16,8 @@ Projeto ESP32 em Arduino: migração do Mostrador antigo, tarefa a tarefa, para 
 |---|---|---|
 | 1.4.1 | Completas | `rede`, `base`, `sondagem_mundo`, `codec_mundo`, `relogio`, `erse`, `sistema`, `agregacao_energia`, `armazenamento`, `logs`, `agregacao_eletrica`, `ligacao_local`, `ota` |
 | 1.4.2 | Infraestrutura migrada, sem dados próprios | `configuracao`, `consola` |
-| 1.4.3 | Por migrar | `ecra`, `ligacao_remota` |
+| 1.4.3 | Por migrar | `ecra` |
+| 1.4.4 | Feita só do lado do Mostrador, à espera do servidor | `ligacao_remota` (`arquitetura.md`, ponto 27) |
 
 A `rotas.ino` antiga não é tarefa: reparte-se pelas tarefas que a usam. Esta tabela atualiza-se no fim de cada tarefa.
 
@@ -24,7 +25,7 @@ A `rotas.ino` antiga não é tarefa: reparte-se pelas tarefas que a usam. Esta t
 
 1.6. **`ensaios`**: ensaios no PC do código puro do projeto novo, compilado tal como está em `reestruturacao\mostrador` (não é uma cópia). `ensaios\motor_de_energia\correr.cmd` compila o `motor_de_energia.cpp` para WebAssembly (LLVM, em `C:\Program Files\LLVM`) e corre-o no Node; o `ensaios\motor_eletrico\correr.cmd` faz o mesmo ao `motor_eletrico.cpp`. Uma mudança num motor corre o ensaio dele; se mudar o comportamento, o ensaio atualiza-se na mesma passagem.
 
-1.7. **`ferramentas`**: ferramentas no PC sobre o projeto novo, lido tal como está em `reestruturacao\mostrador`. `ferramentas\existencia_por_mundo` extrai o `.existeSe` de todas as linhas DADO e monta uma página para os rever (`arquitetura.md`, 6.2.19); o `LEIAME.md` diz como se corre. Uma tarefa nova, ou uma opção nova num eixo do mundo, revê-se com ela.
+1.7. **`ferramentas`**: ferramentas no PC sobre o projeto novo, lido tal como está em `reestruturacao\mostrador`. `ferramentas\existencia_por_mundo` extrai o `.existeSe` de todas as linhas DADO e monta uma página para os rever (`arquitetura.md`, 6.2.19); o `LEIAME.md` diz como se corre. Uma tarefa nova, ou uma opção nova num eixo do mundo, revê-se com ela. `ferramentas\servidor_de_ensaio` é o carteiro do túnel em ponto pequeno, para ensaiar a `ligacao_remota` sem o servidor verdadeiro; corre como administrador, porque abre e fecha sozinho a porta na firewall.
 
 ## 2. Dados técnicos
 
