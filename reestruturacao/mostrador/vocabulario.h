@@ -582,6 +582,7 @@ enum : uint16_t {
   LOG_REINICIO_NAO_ANUNCIADO          = LOGS_DO_SISTEMA + 3,        // valor = razão do reset
   LOG_VIDA_DO_ARRANQUE_ANTERIOR       = LOGS_DO_SISTEMA + 4,        // valor = segundos
   LOG_REINICIO_ANTERIOR_PEDIDO        = LOGS_DO_SISTEMA + 5,        // valor = motivo
+  LOG_RAM_INTERNA_EM_BAIXO            = LOGS_DO_SISTEMA + 6,        // valor = mínima exata, em bytes
 
   // --- a sondagem_mundo -----------------------------------------------------
   //  O "mundo mudou" é sempre seguido de reinício: o mundo não muda em
@@ -766,6 +767,7 @@ static constexpr NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_REINICIO_NAO_ANUNCIADO,    "Reinício não anunciado"},
     {LOG_VIDA_DO_ARRANQUE_ANTERIOR, "Vida do arranque anterior"},
     {LOG_REINICIO_ANTERIOR_PEDIDO,  "Reinício anterior pedido"},
+    {LOG_RAM_INTERNA_EM_BAIXO,      "RAM interna em baixo"},
 
     {LOG_MUNDO_APURADO,             "Mundo apurado"},
     {LOG_MUNDO_NAO_APURADO,         "Mundo não apurado"},

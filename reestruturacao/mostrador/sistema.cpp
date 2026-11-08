@@ -59,6 +59,10 @@ static TaskHandle_t sistemaHandle = nullptr;
 //  mantém sempre: não percorre nada.
 static const int64_t SISTEMA_CADENCIA_MS = 1000LL;
 
+//  Abaixo disto, a mínima exata da RAM interna fica no log (arquitetura.md,
+//  ponto 19.6.2). O pior que se provocou de propósito foram 22 KB.
+static const uint32_t SISTEMA_LIMIAR_DA_RAM_INTERNA = 20480;
+
 //  De quanto em quanto tempo, durante a espera do reinício, se volta a ver se
 //  já se pode sair.
 static const int64_t SISTEMA_PASSO_DA_ESPERA_DO_REINICIO_MS = 50LL;
@@ -271,6 +275,16 @@ static void sistemaAmostrarMemoria(EstadoSistema& d, int64_t agora) {
   d.ramInternaLivre.definir(livre);
   d.ramInternaMaiorBloco.definir((uint32_t)heap_caps_get_largest_free_block(interna));
   d.ramInternaMinimaExata.definir(minima);
+
+  //  A mínima exata não diz quando: o log diz, com a amostra de cada segundo. É
+  //  EVENTO, para se gravar logo. O limiar passa a metade a cada aviso, e por
+  //  isso são poucos, e mostram até onde desceu.
+  static uint32_t limiar = SISTEMA_LIMIAR_DA_RAM_INTERNA;
+  if (minima < limiar) {
+    registarLog(LOG_EVENTO, LOG_RAM_INTERNA_EM_BAIXO, (int32_t)minima);
+    limiar = minima / 2;
+  }
+
   sistemaDefinirPercentagem(d.ramInternaLivrePercentagem, livre, d.ramInternaTotal);
   sistemaDefinirPercentagem(d.ramInternaMinimaPercentagem, minima, d.ramInternaTotal);
   sistemaAmostrarMinima(d.ramInternaMinimaVista, d.ramInternaMinimaVistaEmMs, livre, agora);
@@ -450,6 +464,10 @@ static void sistemaTraduzirRazao(int32_t valor, char* destino, size_t tamanho) {
   else                  snprintf(destino, tamanho, "razão desconhecida (%ld)", (long)valor);
 }
 
+static void sistemaTraduzirRamEmBaixo(int32_t valor, char* destino, size_t tamanho) {
+  snprintf(destino, tamanho, "mínima exata de %ld B", (long)valor);
+}
+
 static void sistemaTraduzirVida(int32_t valor, char* destino, size_t tamanho) {
   formatarDuracao((int64_t)valor * 1000LL, destino, tamanho);
 }
@@ -483,6 +501,7 @@ void sistemaIniciar() {
   LOGS_REGISTAR_TRADUTOR(LOG_REINICIO_NAO_ANUNCIADO,    sistemaTraduzirRazao);
   LOGS_REGISTAR_TRADUTOR(LOG_VIDA_DO_ARRANQUE_ANTERIOR, sistemaTraduzirVida);
   LOGS_REGISTAR_TRADUTOR(LOG_REINICIO_ANTERIOR_PEDIDO,  sistemaTraduzirMotivo);
+  LOGS_REGISTAR_TRADUTOR(LOG_RAM_INTERNA_EM_BAIXO,      sistemaTraduzirRamEmBaixo);
 
   rotasRegistar(ROTA_REINICIAR, METODO_DA_ROTA_POST, ORIGEM_LOCAL, false, sistemaRotaReiniciar,
                 "reinicia o produto", SISTEMA_ARGUMENTOS_DE_REINICIAR);
