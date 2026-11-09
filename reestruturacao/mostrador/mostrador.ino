@@ -3,9 +3,9 @@
 //  Contador Inteligente · Mostrador ESP32-S3-WROOM-1-N16R8
 //
 //  Tem duas coisas e mais nenhuma: a tabela de iniciação das tarefas e o
-//  setup que a percorre. O loop() fica vazio por desenho — não há rotina
-//  central. As tarefas nascem todas aqui e cada uma dorme até a sua condição
-//  se verificar.
+//  setup que a percorre. O loop() apaga a própria tarefa por desenho — não há
+//  rotina central. As tarefas nascem todas aqui e cada uma dorme até a sua
+//  condição se verificar.
 //
 //  Cada Iniciar() faz, por esta ordem: inicia o estado e as caixas da tarefa,
 //  regista a tabela e os tradutores dos logs, e só depois cria a tarefa. A
@@ -36,6 +36,9 @@
 #include "ota.h"
 #include "ligacao_remota.h"
 #include "registo.h"
+#include <esp_heap_caps.h>
+
+extern TaskHandle_t loopTaskHandle;   // do core: a tarefa que corre o setup e o loop
 
 struct DescritorDeTarefa {
   const char* nome;
@@ -93,6 +96,11 @@ static void arranqueTraduzirTarefa(int32_t valor, char* destino, size_t tamanho)
 }
 
 void setup() {
+  //  Antes de qualquer reserva: o que passar de LIMIAR_DA_PSRAM vai à PSRAM
+  //  primeiro. Os buffers do Wi-Fi e do TCP cabem na regra do core, e
+  //  esgotavam a RAM interna sob carga (arquitetura.md, 27.7.3).
+  heap_caps_malloc_extmem_enable(LIMIAR_DA_PSRAM);
+
   Serial.begin(115200);
 
   for (uint8_t i = 0; i < NUMERO_DE_TAREFAS; i++) TAREFAS[i].iniciar();
@@ -104,7 +112,9 @@ void setup() {
 }
 
 void loop() {
-  //  Vazio por desenho. Cada tarefa tem execução própria e dorme na sua
-  //  condição. Manter assim.
-  vTaskDelay(portMAX_DELAY);
+  //  Cada tarefa tem execução própria e dorme na sua condição. Esta já acabou o
+  //  trabalho no setup: apaga-se, e devolve os 8 KB da pilha à RAM interna. O
+  //  core só usa o loopTaskHandle se não for nulo.
+  loopTaskHandle = nullptr;
+  vTaskDelete(nullptr);
 }

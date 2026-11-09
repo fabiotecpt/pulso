@@ -176,13 +176,17 @@ static void ligacaoRemotaEtiqueta(uint8_t* m, uint8_t tipo, uint32_t id) {
 
 //  Uma mensagem binária inteira. O WebSocket mascara o buffer no próprio
 //  sítio e desfaz depois: tem de estar em RAM, nunca em flash.
+//  Ao fim do limite, sem o socket aceitar dados, devolve 0 e não negativo. Por
+//  isso a falha é não ter ido tudo: de outra maneira, a resposta perdia esse
+//  pedaço e esperava outro limite por cada um dos seguintes, com a tarefa
+//  parada e sem verificar o ping (arquitetura.md, 27.7.3.15).
 static bool ligacaoRemotaEnviar(uint8_t* dados, size_t quantidade) {
   if (ligacaoRemotaTunel == nullptr || ligacaoRemotaFalhouEnvio) return false;
   const int n = esp_transport_ws_send_raw(
       ligacaoRemotaTunel, (ws_transport_opcodes_t)(WS_TRANSPORT_OPCODES_BINARY | WS_TRANSPORT_OPCODES_FIN),
       (const char*)dados, (int)quantidade, LIGACAO_REMOTA_LIMITE_MS);
-  if (n < 0) ligacaoRemotaFalhouEnvio = true;
-  return n >= 0;
+  if (n != (int)quantidade) ligacaoRemotaFalhouEnvio = true;
+  return n == (int)quantidade;
 }
 
 static bool ligacaoRemotaEnviarControlo(ws_transport_opcodes_t opcode, uint8_t* dados, size_t quantidade) {

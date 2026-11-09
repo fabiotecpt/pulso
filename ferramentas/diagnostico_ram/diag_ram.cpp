@@ -461,6 +461,22 @@ static void IRAM_ATTR aoFalhar(size_t tamanho, uint32_t caps, const char*) {
   ultimaFalhaDoCallbackCaps = caps;
 }
 
+// --- os envios do túnel (o montar.sh liga-os com a variável ENVIOS) ---
+struct AnomaliaDeEnvio { uint32_t ms; int32_t n; uint32_t pedido; uint32_t esperaMs; int32_t numero; };
+static const uint32_t NUMERO_DE_ANOMALIAS = 64;
+static AnomaliaDeEnvio anomalias[NUMERO_DE_ANOMALIAS];
+static uint32_t enviosInteiros = 0, enviosCurtos = 0, enviosZero = 0, enviosNegativos = 0, numeroDeAnomalias = 0, esperaMaximaMs = 0;
+void diagRegistarEnvio(int n, size_t pedido, uint32_t esperaMs, int numero) {
+  if (esperaMs > esperaMaximaMs) esperaMaximaMs = esperaMs;
+  if (n == (int)pedido) { enviosInteiros++; return; }
+  if (n < 0) enviosNegativos++;
+  else if (n == 0) enviosZero++;
+  else enviosCurtos++;
+  AnomaliaDeEnvio& a = anomalias[numeroDeAnomalias++ % NUMERO_DE_ANOMALIAS];
+  a.ms = (uint32_t)(esp_timer_get_time() / 1000);
+  a.n = n; a.pedido = pedido; a.esperaMs = esperaMs; a.numero = numero;
+}
+
 // --- a rota ------------------------------------------------------------------
 
 //  Declarada pelo montar.sh dentro da ota.cpp da cópia.
@@ -585,6 +601,12 @@ static void diagRota(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
 #else
     t.print("LWIP_STATS desligado\n");
 #endif
+  } else if (strcmp(acao, "envios") == 0) {
+    t.printf("inteiros %lu curtos %lu zero %lu negativos %lu esperaMaximaMs %lu\n", (unsigned long)enviosInteiros, (unsigned long)enviosCurtos,
+             (unsigned long)enviosZero, (unsigned long)enviosNegativos, (unsigned long)esperaMaximaMs);
+    const uint32_t q = numeroDeAnomalias < NUMERO_DE_ANOMALIAS ? numeroDeAnomalias : NUMERO_DE_ANOMALIAS;
+    for (uint32_t i = 0; i < q; i++) t.printf("%lu ms: n=%ld de %lu, espera %lu ms, errno %ld\n", (unsigned long)anomalias[i].ms, (long)anomalias[i].n,
+             (unsigned long)anomalias[i].pedido, (unsigned long)anomalias[i].esperaMs, (long)anomalias[i].numero);
   } else if (strcmp(acao, "pilhas") == 0) {
     //  Onde está cada tarefa parada. Num Xtensa, o topo da pilha de uma tarefa
     //  fora de execução é a moldura: {exit, pc, ps, next, a0, a1} se ela cedeu

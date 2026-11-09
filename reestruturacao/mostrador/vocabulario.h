@@ -27,6 +27,15 @@
 static const bool FIRMWARE_EM_DESENVOLVIMENTO = true;
 
 // ============================================================================
+//  A memória
+// ============================================================================
+//  Um malloc até este tamanho vai primeiro à RAM interna, e acima dele à PSRAM.
+//  O core traz 4096 B, mas assim a RAM interna esgota-se com a rede sob carga
+//  (arquitetura.md, 27.7.3). Quem precisa mesmo da interna, como a memória para
+//  DMA, pede-a pelas capacidades, com o heap_caps_malloc.
+static const size_t LIMIAR_DA_PSRAM = 512;
+
+// ============================================================================
 //  As tarefas: pilha, prioridade e núcleo
 // ============================================================================
 //  A pilha conta-se em bytes. Prioridade: 5 é a mais alta. Núcleo: 0 tem o
@@ -41,11 +50,11 @@ static const uint32_t PILHA_DOS_LOGS             = 6144;
 static const uint8_t  PRIORIDADE_DOS_LOGS        = 3;
 static const uint8_t  NUCLEO_DOS_LOGS            = 0;
 
-static const uint32_t PILHA_DA_CONFIGURACAO      = 8192;
+static const uint32_t PILHA_DA_CONFIGURACAO      = 6144;
 static const uint8_t  PRIORIDADE_DA_CONFIGURACAO = 4;
 static const uint8_t  NUCLEO_DA_CONFIGURACAO     = 0;
 
-static const uint32_t PILHA_DA_REDE              = 8192;   // mDNS e sockets
+static const uint32_t PILHA_DA_REDE              = 6144;   // mDNS e sockets
 static const uint8_t  PRIORIDADE_DA_REDE         = 3;
 static const uint8_t  NUCLEO_DA_REDE             = 0;
 
@@ -61,7 +70,7 @@ static const uint8_t  NUCLEO_DA_BASE             = 0;
 
 //  O LittleFS pede dentro de cada operação mais do que os 3 KB do costume, e
 //  a escrita de um registo tem o cabeçalho e os nomes na pilha.
-static const uint32_t PILHA_DO_ARMAZENAMENTO       = 8192;
+static const uint32_t PILHA_DO_ARMAZENAMENTO       = 6144;
 static const uint8_t  PRIORIDADE_DO_ARMAZENAMENTO  = 2;
 static const uint8_t  NUCLEO_DO_ARMAZENAMENTO      = 1;
 
@@ -84,13 +93,13 @@ static const uint8_t  PRIORIDADE_DO_RELOGIO        = 2;
 static const uint8_t  NUCLEO_DO_RELOGIO            = 1;
 
 //  Só a amostra da memória e uma fila de pedidos.
-static const uint32_t PILHA_DO_SISTEMA             = 4096;
+static const uint32_t PILHA_DO_SISTEMA             = 3072;
 static const uint8_t  PRIORIDADE_DO_SISTEMA        = 2;
 static const uint8_t  NUCLEO_DO_SISTEMA            = 1;
 
 //  A validação e a extração analisam o JSON da tabela; os documentos vão para
 //  o monte, e a tabela da flash para a PSRAM.
-static const uint32_t PILHA_DA_ERSE                = 6144;
+static const uint32_t PILHA_DA_ERSE                = 5120;
 static const uint8_t  PRIORIDADE_DA_ERSE           = 1;
 static const uint8_t  NUCLEO_DA_ERSE               = 1;
 
