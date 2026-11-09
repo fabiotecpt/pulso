@@ -143,6 +143,37 @@ static const uint32_t PILHA_DA_LIGACAO_REMOTA          = 12288;
 static const uint8_t  PRIORIDADE_DA_LIGACAO_REMOTA     = 1;
 static const uint8_t  NUCLEO_DA_LIGACAO_REMOTA         = 0;
 
+//  O ecra: o sprite vive na PSRAM, e a pilha só desenha. A prioridade mais
+//  baixa, no núcleo 1: o trabalho sobre os dados passa à frente, e as
+//  partículas aos soluços dizem que o núcleo está ocupado.
+static const uint32_t PILHA_DO_ECRA                    = 6144;
+static const uint8_t  PRIORIDADE_DO_ECRA               = 1;
+static const uint8_t  NUCLEO_DO_ECRA                   = 1;
+
+// ============================================================================
+//  O ecrã
+// ============================================================================
+//  Redondo, por SPI de 4 fios (SCL, SDA, DC, CS), sem MISO e sem toque. Na
+//  bancada, o GC9A01 de 240×240; no produto, o GC9B72 de 360×360. Mudar de
+//  ecrã é mudar o MODELO_DO_ECRA: o desenho escala pelo raio.
+enum ModeloDoEcra : uint8_t {
+  ECRA_GC9A01_240 = 0,
+  ECRA_GC9B72_360 = 1
+};
+static const ModeloDoEcra MODELO_DO_ECRA = ECRA_GC9A01_240;
+static const uint16_t     LARGURA_DO_ECRA = (MODELO_DO_ECRA == ECRA_GC9B72_360) ? 360 : 240;
+
+//  A do power_gauge, que funciona com o GC9A01. A do GC9B72 confirma-se
+//  quando ele chegar.
+static const uint32_t FREQUENCIA_DO_SPI_DO_ECRA = 80000000;
+
+static const int8_t PINO_DO_ECRA_SCLK = 9;
+static const int8_t PINO_DO_ECRA_MOSI = 10;    // o SDA do módulo
+static const int8_t PINO_DO_ECRA_RST  = 11;
+static const int8_t PINO_DO_ECRA_DC   = 12;
+static const int8_t PINO_DO_ECRA_CS   = 13;
+static const int8_t PINO_DO_ECRA_LUZ  = 14;    // o BL do módulo, por PWM
+
 // ============================================================================
 //  Blocos de números dos dados
 // ============================================================================
@@ -184,6 +215,8 @@ static const uint16_t BLOCO_DA_LIGACAO_LOCAL = 16000;
 static const uint16_t BLOCO_DA_OTA           = 17000;
 
 static const uint16_t BLOCO_DA_LIGACAO_REMOTA = 18000;
+
+static const uint16_t BLOCO_DO_ECRA          = 19000;
 
 //  O arranque não é uma tarefa nem tem dados. Fica com o último bloco, para os
 //  logs dele ficarem no fim e não parecerem do codec_mundo. Nenhuma tarefa usa
@@ -478,6 +511,7 @@ static const uint16_t LOGS_DA_AGREGACAO_ELETRICA = BLOCO_DA_AGREGACAO_ELETRICA /
 static const uint16_t LOGS_DA_LIGACAO_LOCAL = BLOCO_DA_LIGACAO_LOCAL / 10;
 static const uint16_t LOGS_DA_OTA           = BLOCO_DA_OTA / 10;
 static const uint16_t LOGS_DA_LIGACAO_REMOTA = BLOCO_DA_LIGACAO_REMOTA / 10;
+static const uint16_t LOGS_DO_ECRA          = BLOCO_DO_ECRA / 10;
 static const uint16_t LOGS_DO_ARRANQUE      = BLOCO_DO_ARRANQUE / 10;
 
 enum : uint16_t {
@@ -688,6 +722,9 @@ enum : uint16_t {
   LOG_CHAVE_DO_TUNEL_APAGADA          = LOGS_DA_LIGACAO_REMOTA + 5,
   LOG_TUNEL_ASSOCIADO                 = LOGS_DA_LIGACAO_REMOTA + 6,
 
+  // --- o ecra ---------------------------------------------------------------
+  LOG_ECRA_INICIADO                   = LOGS_DO_ECRA + 1,   // valor = largura do painel
+
   // --- os logs --------------------------------------------------------------
   //  Saem todos da logs, que é a dona do conteúdo dos ficheiros dela; o
   //  armazenamento só lhe empresta as funções de ficheiro. O tradutor recusado
@@ -831,6 +868,7 @@ static constexpr NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_CHAVE_DO_TUNEL_CRIADA,     "Chave do túnel criada"},
     {LOG_CHAVE_DO_TUNEL_APAGADA,    "Chave do túnel apagada"},
     {LOG_TUNEL_ASSOCIADO,           "Associado a uma conta"},
+    {LOG_ECRA_INICIADO,             "Ecrã iniciado"},
 
     {LOG_FICHEIRO_DE_LOGS_CRIADO,   "Ficheiro de logs criado"},
     {LOG_FICHEIRO_DE_LOGS_APAGADO,  "Ficheiro de logs apagado"},

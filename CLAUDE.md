@@ -16,7 +16,7 @@ Projeto ESP32 em Arduino: migração do Mostrador antigo, tarefa a tarefa, para 
 |---|---|---|
 | 1.4.1 | Completas | `rede`, `base`, `sondagem_mundo`, `codec_mundo`, `relogio`, `erse`, `sistema`, `agregacao_energia`, `armazenamento`, `logs`, `agregacao_eletrica`, `ligacao_local`, `ota` |
 | 1.4.2 | Infraestrutura migrada, sem dados próprios | `configuracao`, `consola` |
-| 1.4.3 | Por migrar | `ecra` |
+| 1.4.3 | Primeira fase migrada (o painel, a hora e o brilho); por fazer os ecrãs de dados e de situação (`arquitetura.md`, ponto 28) | `ecra` |
 | 1.4.4 | Feita só do lado do Mostrador, à espera do servidor | `ligacao_remota` (`arquitetura.md`, ponto 27) |
 
 A `rotas.ino` antiga não é tarefa: reparte-se pelas tarefas que a usam. Esta tabela atualiza-se no fim de cada tarefa.

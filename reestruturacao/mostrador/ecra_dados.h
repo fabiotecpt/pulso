@@ -1,0 +1,108 @@
+// ============================================================================
+//  ecra_dados.h — Os dados da tarefa ecra
+//
+//  O ÚNICO sítio onde um dado do ecra é declarado. Sem #pragma once: é
+//  incluído uma vez por geração (arquitetura.md, ponto 5.8). O que o ecra faz
+//  e porquê: arquitetura.md, ponto 28.
+//
+//  OS NÚMEROS
+//    19001 a 19049   os parâmetros; de 19006 para cima ficam para os que vêm
+//                    (a lista dos ecrãs escolhidos, o tempo por ecrã…)
+//    19050 a 19195   o estado; de 19056 para cima ficam para os que vêm (o
+//                    ecrã em vigor, a situação em vigor…)
+//    19196 a 19199   os quatro dados comuns
+// ============================================================================
+
+// ============================================================================
+//  Os parâmetros
+// ============================================================================
+
+//  O mínimo de 5 % é para o ecrã não ficar apagado por engano: apagá-lo de
+//  noite é o brilho reduzido a zero.
+DADO(uint8_t, brilhoDoEcra, BLOCO_DO_ECRA + 1, 1, 80,
+     .rotulo = "Brilho do ecrã", .unidade = "%", .restricao = intervalo(5, 100),
+     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ecra",
+     .ajuda = "O brilho normal do ecrã.")
+
+DADO(uint8_t, brilhoReduzido, BLOCO_DO_ECRA + 2, 1, 40,
+     .rotulo = "Brilho reduzido", .unidade = "%", .restricao = intervalo(0, 100),
+     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ecra",
+     .ajuda = "O brilho entre as horas de início e de fim, com o brilho reduzido de noite "
+              "ligado. Com 0, o ecrã apaga-se.")
+
+DADO(bool, brilhoReduzidoDeNoite, BLOCO_DO_ECRA + 3, 1, true,
+     .rotulo = "Brilho reduzido de noite",
+     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ecra",
+     .ajuda = "Liga o brilho reduzido entre as horas de início e de fim.")
+
+//  As horas são inclusive: de 21 a 7 é das 21:00:00 às 07:59:59, e de 21 a 21
+//  é a hora das 21 completa. Um início maior do que o fim atravessa a
+//  meia-noite.
+DADO(uint8_t, horaDeInicioDoBrilhoReduzido, BLOCO_DO_ECRA + 4, 1, 21,
+     .rotulo = "Início do brilho reduzido", .restricao = intervalo(0, 23),
+     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ecra",
+     .ajuda = "Hora legal em que o brilho reduzido começa, às :00.")
+
+DADO(uint8_t, horaDeFimDoBrilhoReduzido, BLOCO_DO_ECRA + 5, 1, 7,
+     .rotulo = "Fim do brilho reduzido", .restricao = intervalo(0, 23),
+     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ecra",
+     .ajuda = "Hora legal em que o brilho reduzido acaba, inclusive: com 7, acaba às 07:59.")
+
+// ============================================================================
+//  O painel
+// ============================================================================
+
+//  A iniciação correu e o primeiro quadro foi enviado. Sem o pino MISO o
+//  painel não se lê, e por isso não quer dizer que o painel respondeu: a
+//  leitura pelo SDA é pendência (arquitetura.md, 22.2.42).
+DADO(bool, painelIniciado, BLOCO_DO_ECRA + 50, 1, false,
+     .rotulo = "Painel iniciado", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel")
+
+//  Se a janela do brilho reduzido está a decorrer agora. Com a redução
+//  desligada é Não; sem hora, fica sem valor, e o ecrã fica no brilho normal.
+//  O brilho aplicado deduz-se daqui.
+DADO(bool, brilhoReduzidoEmVigor, BLOCO_DO_ECRA + 51, 1, SEM_VALOR,
+     .rotulo = "Brilho reduzido em vigor", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel")
+
+//  O sinal de vida: sobe em cada quadro enviado ao painel.
+DADO(uint32_t, quadrosDesenhados, BLOCO_DO_ECRA + 52, 1, 0,
+     .rotulo = "Quadros desenhados", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel")
+
+//  Os quadros do último segundo completo: o ritmo real.
+DADO(uint16_t, quadrosNoUltimoSegundo, BLOCO_DO_ECRA + 53, 1, SEM_VALOR,
+     .rotulo = "Quadros no último segundo", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel")
+
+//  O desenho no sprite e o envio ao painel, juntos.
+DADO(int64_t, duracaoDoUltimoQuadroMs, BLOCO_DO_ECRA + 54, 1, SEM_VALOR,
+     .rotulo = "Duração do último quadro", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel",
+     .tempo = TEMPO_DURACAO)
+
+//  Apanha as pausas da escrita na flash, que param os dois núcleos.
+DADO(int64_t, duracaoMaximaDoQuadroMs, BLOCO_DO_ECRA + 55, 1, SEM_VALOR,
+     .rotulo = "Duração máxima do quadro", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel",
+     .tempo = TEMPO_DURACAO)
+
+// ============================================================================
+//  A tarefa
+// ============================================================================
+//  Os quatro dados que todas as tarefas têm (arquitetura.md, ponto 15).
+
+DADO(uint32_t, pilhaMinimaLivre, BLOCO_DO_ECRA + 196, 1, SEM_VALOR,
+     .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "tarefa")
+
+DADO(uint32_t, pilhaTotal, BLOCO_DO_ECRA + 197, 1, PILHA_DO_ECRA,
+     .rotulo = "Pilha", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
+
+//  O intervalo entre quadros.
+DADO(int64_t, cadenciaMs, BLOCO_DO_ECRA + 198, 1, SEM_VALOR,
+     .rotulo = "Cadência", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa", .tempo = TEMPO_DURACAO)
+
+DADO(int64_t, estadoAtualizadoEmMs, BLOCO_DO_ECRA + 199, 1, SEM_VALOR,
+     .rotulo = "Estado atualizado", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa",
+     .tempo = TEMPO_IDADE)

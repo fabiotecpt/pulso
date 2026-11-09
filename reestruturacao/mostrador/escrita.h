@@ -19,10 +19,10 @@
 #include "comum.h"
 
 //  Uma gravação inteira cabe num lote, porque cada lote aplicado reinicia o
-//  produto: partir uma gravação em dois perdia o segundo. Hoje há 24
-//  parâmetros; cada item custa 136 B, e o lote vive na PSRAM
-//  (escritaNovoLote). Revê-se quando entrarem os do ecrã e do dinheiro.
-static const uint8_t NUMERO_MAXIMO_DE_ITENS_POR_LOTE = 32;
+//  produto: partir uma gravação em dois perdia o segundo. Com os do ecrã há
+//  perto de 35 parâmetros; cada item custa 136 B (6,5 KB o lote), e o lote
+//  vive na PSRAM (escritaNovoLote). Revê-se quando entrarem os do dinheiro.
+static const uint8_t NUMERO_MAXIMO_DE_ITENS_POR_LOTE = 48;
 
 struct ItemDeEscrita {
   const RegistoDeTarefa* tarefa;
@@ -37,7 +37,7 @@ struct LoteDeEscrita {
 
 void escritaComecar(LoteDeEscrita& lote);
 
-//  Um lote vazio na PSRAM (na interna, sem PSRAM), já começado. São 4,4 KB:
+//  Um lote vazio na PSRAM (na interna, sem PSRAM), já começado. São 6,5 KB:
 //  não vai para a pilha de ninguém. nullptr sem memória.
 LoteDeEscrita* escritaNovoLote();
 void           escritaLibertarLote(LoteDeEscrita* lote);

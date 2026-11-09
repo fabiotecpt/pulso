@@ -29,9 +29,9 @@
 
 static const uint8_t PUBLICADOR_MAXIMO_DE_NUMEROS = 64;
 
-//  O corpo de um POST da configuração: os 32 itens de um lote, com folga para
-//  os textos de 64 B.
-static const size_t PUBLICADOR_TAMANHO_MAXIMO_DO_CORPO = 4096;
+//  O corpo de um POST da configuração: os itens de um lote, a 128 B cada, que
+//  dá folga para os textos de 64 B. Na PSRAM.
+static const size_t PUBLICADOR_TAMANHO_MAXIMO_DO_CORPO = NUMERO_MAXIMO_DE_ITENS_POR_LOTE * 128;
 
 enum FormaDaPublicacao : uint8_t { FORMA_COMPACTA = 0, FORMA_DESCRITIVA = 1 };
 

@@ -24,3 +24,4 @@
 #include "logs_dados.h"
 #include "ota_dados.h"
 #include "ligacao_remota_dados.h"
+#include "ecra_dados.h"

@@ -35,6 +35,7 @@
 #include "ligacao_local.h"
 #include "ota.h"
 #include "ligacao_remota.h"
+#include "ecra.h"
 #include "registo.h"
 #include <esp_heap_caps.h>
 
@@ -66,6 +67,7 @@ static const DescritorDeTarefa TAREFAS[] = {
     {"consola",        consolaIniciar},
     {"ota",            otaIniciar},
     {"ligacao_remota", ligacaoRemotaIniciar},
+    {"ecra",           ecraIniciar},
     {"ligacao_local",  ligacaoLocalIniciar}};   // a última: as rotas das outras já estão registadas
 
 static const uint8_t NUMERO_DE_TAREFAS = sizeof(TAREFAS) / sizeof(TAREFAS[0]);
