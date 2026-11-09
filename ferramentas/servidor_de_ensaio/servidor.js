@@ -5,10 +5,9 @@
 // http://localhost:8080/d/teste/api/estados, que desce pelo túnel. Só usa o que
 // vem com o Node. O protocolo: arquitetura.md, ponto 27.3.
 //
-// ABRE E FECHA A PORTA SOZINHO: ao arrancar, junta à firewall do Windows uma
-// regra só para este programa, só para o porto do túnel e só para o IP do
-// Mostrador; ao sair, tira-a. Por isso corre num terminal de administrador. Sai
-// sozinho ao fim de 60 min, para a porta não ficar aberta por esquecimento.
+// NÃO MEXE NA FIREWALL: conta com a rede de casa marcada como privada, e com o
+// Node aceite nas redes privadas. Recusa quem não venha do IP do Mostrador, a
+// parte do browser só ouve dentro do PC, e sai sozinho ao fim de 60 min.
 //
 // Não é o servidor verdadeiro: sem TLS, sem contas, e a associação vive em
 // memória.
@@ -20,7 +19,6 @@ const fs = require("fs");
 const http = require("http");
 const os = require("os");
 const path = require("path");
-const { execFileSync } = require("child_process");
 
 // O envelope: a etiqueta é o tipo (1 byte) e o id (4 bytes, big endian).
 const PEDIDO = 0x01, INICIO = 0x02, PEDACO = 0x03, FIM = 0x04, INTERROMPIDA = 0x05;
@@ -29,8 +27,6 @@ const NAO_ASSOCIADO = 0x10, ASSOCIADO = 0x11, CODIGO = 0x12;
 const GUID_DO_WEBSOCKET = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const LIMITE_DA_RESPOSTA_MS = 20000;
 const DURACAO_MAXIMA_MS = 60 * 60 * 1000;
-const NOME_DA_REGRA = "Ensaio do tunel do Mostrador";
-const REGRA_DE_BLOQUEIO_DO_NODE = "Node.js JavaScript Runtime";
 
 //  Depois do arranque, os registos vão para um ficheiro. Na janela, um clique
 //  (a seleção do terminal) pára a escrita, e com ela o programa inteiro.
@@ -48,70 +44,16 @@ function argumento(nome, omissao) {
 const PORTO_DO_TUNEL = Number(argumento("porto-do-tunel", "8765"));
 const PORTO_DO_BROWSER = Number(argumento("porto-do-browser", "8080"));
 const IP_DO_MOSTRADOR = argumento("mostrador", "192.168.1.200");
-const SEM_FIREWALL = process.argv.includes("--sem-firewall");   // só para ensaiar no próprio PC
-
-// ---------------------------------------------------------------------------
-//  A firewall
-// ---------------------------------------------------------------------------
-
-function netsh(...args) {
-  execFileSync("netsh", ["advfirewall", "firewall", ...args], { stdio: "ignore" });
-}
-
-let portaAberta = false;
-let bloqueioDesligado = false;
-
-//  O bloqueio que o aviso do Windows cria quando se aceita o Node só nas redes
-//  privadas. Numa rede pública, ganha a qualquer permissão, e por isso desliga-se
-//  enquanto o ensaio corre. Sem ele o Node não fica aberto: a política das redes
-//  públicas continua a barrar tudo o que não tenha regra, e a única é a de baixo.
-function bloqueioDoNode(ligado) {
-  netsh("set", "rule", `name=${REGRA_DE_BLOQUEIO_DO_NODE}`, "dir=in", "profile=public",
-        "new", `enable=${ligado ? "yes" : "no"}`);
-}
-
-function abrirPorta() {
-  try { netsh("delete", "rule", `name=${NOME_DA_REGRA}`); } catch (e) { /* não havia */ }
-  netsh("add", "rule", `name=${NOME_DA_REGRA}`, "dir=in", "action=allow", "protocol=TCP",
-        `localport=${PORTO_DO_TUNEL}`, `remoteip=${IP_DO_MOSTRADOR}`, `program=${process.execPath}`);
-  portaAberta = true;
-  try {
-    bloqueioDoNode(false);
-    bloqueioDesligado = true;
-  } catch (e) { /* não há bloqueio */ }
-}
-
-function fecharPorta() {
-  if (bloqueioDesligado) {
-    bloqueioDesligado = false;
-    try {
-      bloqueioDoNode(true);
-    } catch (e) {
-      console.log(`ATENÇÃO: o bloqueio não voltou. À mão: netsh advfirewall firewall set rule name="${REGRA_DE_BLOQUEIO_DO_NODE}" dir=in profile=public new enable=yes`);
-    }
-  }
-  if (!portaAberta) return;
-  portaAberta = false;
-  try {
-    netsh("delete", "rule", `name=${NOME_DA_REGRA}`);
-    console.log("porta fechada: a firewall ficou como estava");
-  } catch (e) {
-    console.log(`ATENÇÃO: a regra não saiu. À mão: netsh advfirewall firewall delete rule name="${NOME_DA_REGRA}"`);
-  }
-}
 
 function sair(motivo) {
-  registar(motivo);
-  fecharPorta();   // antes de escrever na janela, que pode estar parada
-  console.log(motivo);
+  fs.appendFileSync(FICHEIRO_DE_REGISTOS, `${new Date().toISOString()} ${motivo}\n`);
   process.exit(0);
 }
 
 process.on("SIGINT", () => sair("interrompido"));
 process.on("SIGTERM", () => sair("terminado"));
 process.on("SIGHUP", () => sair("janela fechada"));   // o Windows avisa quando se fecha o terminal
-process.on("exit", fecharPorta);
-process.on("uncaughtException", (e) => { console.log(e); sair("erro"); });
+process.on("uncaughtException", (e) => sair(`erro: ${e.stack}`));
 
 // ---------------------------------------------------------------------------
 //  O túnel
@@ -200,6 +142,14 @@ function lerTramas(acumulado, socket) {
 const servidorDoTunel = http.createServer((pedido, resposta) => {
   resposta.writeHead(426);
   resposta.end();
+});
+
+//  Só o Mostrador: quem vier de outro lado da rede de casa nem chega a falar.
+servidorDoTunel.on("connection", (socket) => {
+  if (socket.remoteAddress !== IP_DO_MOSTRADOR) {
+    registar(`recusado: ligação de ${socket.remoteAddress}`);
+    socket.destroy();
+  }
 });
 
 servidorDoTunel.on("upgrade", (pedido, socket, inicio) => {
@@ -339,19 +289,8 @@ const servidorDoBrowser = http.createServer((pedido, resposta) => {
 //  O arranque
 // ---------------------------------------------------------------------------
 
-if (!SEM_FIREWALL) {
-  try {
-    abrirPorta();
-  } catch (e) {
-    console.log("Não consegui abrir a porta: este terminal tem de ser de administrador. Nada foi alterado.");
-    process.exit(1);
-  }
-  console.log(`porta ${PORTO_DO_TUNEL} aberta, só para o ${IP_DO_MOSTRADOR}; fecha-se ao sair (Ctrl+C), e sai sozinho ao fim de 60 min`);
-}
-
 setTimeout(() => sair("passaram 60 min"), DURACAO_MAXIMA_MS);
-//  Sem a firewall, só no próprio PC: à escuta na rede, o Windows mostraria o aviso.
-servidorDoTunel.listen(PORTO_DO_TUNEL, SEM_FIREWALL ? "127.0.0.1" : "0.0.0.0");
+servidorDoTunel.listen(PORTO_DO_TUNEL, "0.0.0.0");
 servidorDoBrowser.listen(PORTO_DO_BROWSER, "127.0.0.1", () => {
   console.log(`à espera: túnel em ws://<este PC>:${PORTO_DO_TUNEL}/tunel; browser em http://localhost:${PORTO_DO_BROWSER}/d/teste/api`);
   console.log(`os registos vão para ${FICHEIRO_DE_REGISTOS}`);

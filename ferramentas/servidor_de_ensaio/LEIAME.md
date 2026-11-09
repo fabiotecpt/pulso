@@ -2,20 +2,15 @@
 
 1. **O que é**: o carteiro do túnel em ponto pequeno, no PC, para ensaiar a `ligacao_remota` sem o servidor verdadeiro (`arquitetura.md`, ponto 27). Um só ficheiro, em Node, sem bibliotecas. Não tem TLS nem contas, e a associação vive em memória.
 
-2. **Como se corre**, num terminal de **administrador**, na pasta `Projeto`:
+2. **Como se corre**, na pasta `Projeto`, sem ser administrador:
    ```
    node ferramentas\servidor_de_ensaio\servidor.js
    ```
+   Os registos vão para `%TEMP%\servidor_de_ensaio.log`.
 
-3. **A porta abre e fecha sozinha**:
-   - 3.1. Ao arrancar, junta à firewall uma regra só para o `node.exe`, só para o porto 8765 e só para o IP do Mostrador (`--mostrador`, de origem `192.168.1.200`).
-   - 3.2. Numa rede pública, desliga também o bloqueio do Node nesse perfil (a regra "Node.js JavaScript Runtime"), que ganharia à permissão. O Node não fica aberto: a política das redes públicas continua a barrar tudo o que não tenha regra.
-   - 3.3. Ao sair (Ctrl+C, a janela fechada, o endereço `/parar`, ou ao fim de 60 min), repõe as duas coisas.
-   - 3.4. Só uma falha de energia, ou matar o processo à força, as deixa como estão. Nesse caso, à mão:
-     ```
-     netsh advfirewall firewall delete rule name="Ensaio do tunel do Mostrador"
-     netsh advfirewall firewall set rule name="Node.js JavaScript Runtime" dir=in profile=public new enable=yes
-     ```
+3. **Não mexe na firewall**: conta com a rede de casa marcada como privada no Windows, e com o Node aceite nas redes privadas.
+   - 3.1. Recusa quem não venha do IP do Mostrador (`--mostrador`, de origem `192.168.1.200`), e a parte do browser só ouve dentro do PC.
+   - 3.2. Sai com o endereço `/parar`, ou sozinho ao fim de 60 min. Sem ele a correr, não há nada à escuta.
 
 4. **No Mostrador** (em desenvolvimento, porque usa `ws://`), a apontar para o IP do PC:
    ```
@@ -34,7 +29,7 @@
 | 5.4 | `http://localhost:8080/associar?codigo=XXXXXX` | associa, como o site faria |
 | 5.5 | `http://localhost:8080/desassociar` | desfaz a associação |
 | 5.6 | `http://localhost:8080/rajada?n=8` | `n` pedidos de uma vez: mostra a fila de 4 e o 429 |
-| 5.7 | `http://localhost:8080/parar` | sai, e fecha a porta |
+| 5.7 | `http://localhost:8080/parar` | sai |
 
 6. **No fim**, apaga-se a chave e o endereço do Mostrador:
    ```

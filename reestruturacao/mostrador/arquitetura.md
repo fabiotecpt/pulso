@@ -648,7 +648,7 @@ OPCOES_LISTA(CaminhoParaABase,
 - 22.2.35. a cifra ponta-a-ponta: o bit 0x80 do tipo está reservado no envelope (27.3.4). Fica de fora da primeira versão: quem entrega a página podia alterá-la e roubar a chave;
 - 22.2.36. abrir mais rotas ao remoto quando o servidor existir, a começar pelo `/api/ler` e o `/api/ficheiros`, sem os quais não há gráficos à distância. Em cada uma, é acrescentar `ORIGEM_REMOTA` no registo. O `/api/configuracao` só com o papel de dono confirmado no servidor;
 - 22.2.37. a assinatura em vez da chave enviada (um par de chaves no Mostrador, e um desafio do servidor em cada ligação), de baixa prioridade: com o endereço fixo (27.2.2), só ajuda se o próprio site for atacado, e aí os dados já estariam expostos;
-- 22.2.38. **a queda da RAM interna por explicar**: num ensaio, a `ramInternaMinimaExata` (8021) chegou aos 1276 B, sem falha nenhuma, e não se voltou a ver (27.7.3). Suspeita, por provar: os buffers de envio do Wi-Fi e do lwIP, que são sempre da interna, a acumularem com o sinal fraco da bancada (−80 dBm) e respostas grandes pelas duas portas. O `EVENTO` 806 (19.6.2) diz quando volta a acontecer, para se cruzar com os outros logs; se voltar a cair, uma tranca para as duas portas não servirem respostas grandes ao mesmo tempo;
+- 22.2.38. **a RAM interna sob carga simultânea** (27.7.3): com quatro clientes seguidos, a mínima exata (8021) chega aos centenas de bytes, sem falha, mas sem folga. O limite de um pedido em curso por dispositivo no servidor (27.8.4) é obrigatório, e não só uma conveniência. Por apurar: que buffers são (a suspeita são os do Wi-Fi e do lwIP, sempre da interna, e os documentos do ArduinoJson, 22.2.13), e o que acontece a quem pedir memória nesse momento. Rever com o ecrã, que gasta mais; o `EVENTO` 806 (19.6.2) diz quando volta a acontecer;
 - 22.2.39. por validar na ligacao_remota: o comando `remota` da consola, que só compilou (o `caminho=` foi ensaiado pela rota, que usa o mesmo código), o túnel com uma descarga da ota ao mesmo tempo, e, com o servidor verdadeiro, o `wss://` com pedidos reais (o TLS só foi visto contra um servidor de eco, e os pedidos só por `ws://`). A `PILHA_DA_LIGACAO_REMOTA` pode baixar: gastou 4,6 KB dos 12 KB.
 
 ## 23. Os logs
@@ -857,7 +857,20 @@ OPCOES_LISTA(CaminhoParaABase,
 27.7. **Medido** em 2026-11-08, pelo Wi-Fi:
 - 27.7.1. O TLS real, contra o `wss://echo.websocket.org`: abriu à 1.ª tentativa com o certificado verificado, e o ping respondeu de 30 em 30 s. A RAM interna livre: 74 KB antes da tarefa, 61 KB com ela, 52 KB com o túnel aberto; a mínima exata, 52 KB, 46 KB e 36 KB. O mbedTLS já reservava na PSRAM (19.6.1). Um ensaio destes apresenta a chave ao servidor de eco: usa-se uma chave descartável, e apaga-se a seguir.
 - 27.7.2. O protocolo, pelo servidor de ensaio: as rotas certas e os 403 (também no POST), o 404, o 400 do segundo `?`, o `%XX`, os logs em texto, o `/api/estados` da agregacao_energia com 162 KB em 0,66 s (0,52 s pela local) e o JSON válido, uma rajada de 8 com seis 200 e dois 429, um pedido pelo túnel e outro local ao mesmo tempo, o código igual nos dois lados, o código errado recusado, a associação com o `1806`, a desassociação com um código novo, o servidor parado (o `1803` e as esperas a crescer) e a religação. A pilha gastou 4,6 KB dos 12 KB.
-- 27.7.3. A RAM interna, repetido passo a passo depois de um reinício: 48 KB de mínima com o túnel parado, 43 KB com todas as tarefas pelo túnel (265 KB), 38 KB com a rajada, 28 KB com o túnel e a local ao mesmo tempo, e 22 KB juntando ainda os logs, sem fuga (volta aos 57 KB livres). **Antes disso, numa primeira volta, a mínima chegou aos 1276 B, sem falha nenhuma, e não se voltou a ver** (22.2.38).
+- 27.7.3. **A RAM interna sob carga**, em 2026-11-09, na mínima exata (8021), depois de um reinício por combinação, com 45 s de pedidos seguidos e todas as tarefas em cada um (265 KB). Parado, fica nos 44 a 49 KB.
+
+  | N.º | Carga | Mínima exata |
+  |---|---|---|
+  | 27.7.3.1 | só os logs, pela local | 41 KB |
+  | 27.7.3.2 | só o túnel | 40 KB |
+  | 27.7.3.3 | só a local | 35 KB |
+  | 27.7.3.4 | o túnel e os logs | 43 KB |
+  | 27.7.3.5 | a rajada de 8, pelo túnel | 33 KB |
+  | 27.7.3.6 | o túnel e a local | 27 KB |
+  | 27.7.3.7 | as quatro ao mesmo tempo | 5,6 KB |
+
+  - 27.7.3.8. Com as quatro ao mesmo tempo durante 30 min (302 voltas, das 23:40 às 00:10, com a passagem dos quartos e do dia), a mínima desceu aos 304 B (os `EVENTO` 806: 10 KB aos 25 s, 3 KB aos 3 min, 304 B aos 29 min). Não houve reinícios nem respostas cortadas: as grandes vieram todas a 200, e os 429 esperados nas rajadas. Volta sempre aos 58 KB livres: não é uma fuga. A mínima vista (8023) ficou nos 12 KB, por isso os apertos fundos são curtos.
+  - 27.7.3.9. **O que se conclui**: o custo vem de muitos pedidos ao mesmo tempo, e não do túnel nem da hora. Os momentos dos eventos não coincidem com os quartos de hora. Duas portas com um pedido cada deixam 27 KB; o que esgota a RAM é somar-lhes as rajadas. Por isso o limite do servidor (27.8.4) é obrigatório (22.2.38).
 - 27.7.4. Por ensaiar: 22.2.39.
 
 27.8. **O servidor**, por fazer (22.2.31). As linhas gerais decididas:
