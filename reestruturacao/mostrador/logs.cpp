@@ -130,8 +130,7 @@ static const uint8_t  LOGS_TAMANHO_DO_REGISTO    = 32;
 static const uint8_t  LOGS_TAMANHO_DO_CABECALHO  = 16;
 static const uint16_t LOGS_ASSINATURA            = 0x4C47;   // "LG"
 
-//  A 2: o formato do projeto antigo era a 1, com uma marca de atualização que
-//  este já não tem. Um ficheiro desses não se lê, e a rotação leva-o.
+//  A versão do formato: um ficheiro com outra não se lê, e a rotação leva-o.
 static const uint8_t  LOGS_VERSAO_DO_FORMATO     = 2;
 
 //  "/logs-000001.bin" são dezasseis caracteres.
