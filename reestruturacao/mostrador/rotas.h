@@ -161,7 +161,8 @@ inline bool rotasRegistar(const char* caminho, uint8_t metodos, uint8_t origens,
 }
 
 //  O que a porta chama: procura, confere o método e a origem, e entrega. O
-//  "/api" devolve a lista das rotas que esta origem pode usar.
+//  "/api" devolve a lista das rotas que esta origem pode usar; com
+//  formato=texto, a mesma lista para ler no browser.
 void rotasServir(const char* caminho, const PedidoDaRota& pedido, RespostaDaRota& resposta);
 
 // --- o JSON aos pedaços ------------------------------------------------------

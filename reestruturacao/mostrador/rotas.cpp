@@ -286,9 +286,59 @@ static void rotasListar(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
   json.fecharObjeto();
 }
 
+//  A mesma lista em texto, para ler no browser: por rota, o caminho, os
+//  métodos e as origens; a descrição por baixo; e cada argumento com os
+//  valores ao lado do nome e o que faz na linha seguinte, na mesma coluna.
+static void rotasListarEmTexto(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
+  resposta.comecar(200, "text/plain; charset=utf-8", -1, nullptr);
+  TextoDaRota saida(resposta);
+  saida.print("rotas para a origem ");
+  saida.println(rotasNomeDasOrigens(pedido.origem));
+  saida.println();
+  for (uint8_t i = 0; i < rotasNumero && !resposta.interrompida(); i++) {
+    const EntradaDeRota& rota = rotasTabela[i];
+    if ((rota.origens & pedido.origem) == 0) continue;
+    saida.print(rota.caminho);
+    saida.print("   ");
+    saida.print(rotasNomeDosMetodos(rota.metodos));
+    saida.print("   ");
+    saida.println(rotasNomeDasOrigens(rota.origens));
+    if (rota.descricao != nullptr && rota.descricao[0] != '\0') {
+      saida.print("  ");
+      saida.println(rota.descricao);
+    }
+    size_t largura = 0;
+    for (uint8_t a = 0; a < rota.numeroDeArgumentos; a++) {
+      const size_t n = strlen(rota.argumentos[a].nome);
+      if (n > largura) largura = n;
+    }
+    for (uint8_t a = 0; a < rota.numeroDeArgumentos; a++) {
+      const ArgumentoDaRota& argumento = rota.argumentos[a];
+      saida.print("    ");
+      saida.print(argumento.nome);
+      for (size_t n = strlen(argumento.nome); n < largura + 2; n++) saida.print(' ');
+      saida.println(argumento.valores != nullptr ? argumento.valores : "");
+      if (argumento.descricao != nullptr && argumento.descricao[0] != '\0') {
+        for (size_t n = 0; n < largura + 6; n++) saida.print(' ');
+        saida.println(argumento.descricao);
+      }
+    }
+    saida.println();
+  }
+}
+
 void rotasServir(const char* caminho, const PedidoDaRota& pedido, RespostaDaRota& resposta) {
   if (strcmp(caminho, "/api") == 0 || strcmp(caminho, "/api/") == 0) {
-    rotasListar(pedido, resposta);
+    //  O /api não é uma rota registada: o formato confere-se aqui, como nas
+    //  outras (25.2.6).
+    const char* formato = pedido.parametro("formato");
+    if (formato != nullptr && strcmp(formato, "texto") == 0) {
+      rotasListarEmTexto(pedido, resposta);
+    } else if (formato != nullptr && strcmp(formato, "json") != 0) {
+      resposta.erroDoArgumento("formato", formato, "json|texto");
+    } else {
+      rotasListar(pedido, resposta);
+    }
     return;
   }
   for (uint8_t i = 0; i < rotasNumero; i++) {
