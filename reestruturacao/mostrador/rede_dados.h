@@ -99,7 +99,7 @@ OPCOES_LISTA(OrigemDoEnderecoDaBase,
 //  rede no arranque.
 DADO(Texto, nomeDoAp, BLOCO_DA_REDE + 1, 32, "",
      .rotulo = "Nome da rede do Mostrador", .restricao = comprimento(1, 32),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ap", .derivado = true, .ambito = REPOR_REDE,
      .ajuda = "Nome com que a rede própria do Mostrador aparece.")
 
@@ -109,22 +109,22 @@ DADO(Texto, nomeDoAp, BLOCO_DA_REDE + 1, 32, "",
 //      aleatória, gerada no fabrico e impressa na etiqueta. <<<
 DADO(Texto, passwordDoAp, BLOCO_DA_REDE + 2, 64, "Mostrador2026.",
      .rotulo = "Palavra-passe da rede do Mostrador", .restricao = comprimento(8, 64),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ap", .ambito = REPOR_REDE,
-     .ofuscar = CANAIS_DE_CONFIGURACAO)
+     .ofuscar = CANAIS_DE_PARAMETRO)
 
 //  NÃO pode ser 192.168.4.x: com a Base pelo AP, ela mantém o AP dela nessa
 //  sub-rede, e duas sub-redes iguais nas duas pontas partem o encaminhamento.
 DADO(Texto, enderecoDoAp, BLOCO_DA_REDE + 3, 15, "192.168.5.1",
      .rotulo = "Endereço do Mostrador na rede própria", .restricao = ip(),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ap", .ambito = REPOR_REDE,
      .ajuda = "Não pode estar em 192.168.4.x, que é a sub-rede da Base.")
 
 //  Vazio = sem mDNS.
 DADO(Texto, nomeMdnsDoMostrador, BLOCO_DA_REDE + 4, 32, "",
      .rotulo = "Nome na rede de casa", .restricao = comprimento(0, 32),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ap", .ambito = REPOR_REDE,
      .ajuda = "Nome pelo qual o Mostrador se encontra na rede de casa. Vazio desliga.")
 
@@ -153,14 +153,14 @@ DADO(bool, mdnsNoAr, BLOCO_DA_REDE + 8, 1, SEM_VALOR,
 //  Vazio = sem credenciais: o AP fica no ar e a STA não tenta.
 DADO(Texto, nomeDaRede, BLOCO_DA_REDE + 9, 32, "",
      .rotulo = "Rede Wi-Fi de casa", .restricao = comprimento(0, 32),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "sta", .ambito = REPOR_REDE)
 
 DADO(Texto, passwordDaRede, BLOCO_DA_REDE + 10, 64, "",
      .rotulo = "Palavra-passe da rede Wi-Fi de casa", .restricao = comprimento(0, 64),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "sta", .ambito = REPOR_REDE,
-     .ofuscar = CANAIS_DE_CONFIGURACAO)
+     .ofuscar = CANAIS_DE_PARAMETRO)
 
 //  É por aqui que se sabe se a STA está ligada.
 DADO(SituacaoDaSta, situacaoDaSta, BLOCO_DA_REDE + 11, 1, SEM_VALOR,
@@ -242,7 +242,7 @@ DADO(uint8_t, sondagensSemPontoBom, BLOCO_DA_REDE + 25, 1, SEM_VALOR,
 //  Só ordena a procura, e escolhe a escada do recuo da STA.
 DADO(CaminhoParaABase, caminhoParaABaseConfigurado, BLOCO_DA_REDE + 26, 1, BASE_PELA_STA,
      .rotulo = "Ligação à Base",
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "base", .ambito = REPOR_REDE,
      .ajuda = "Pela rede do Mostrador serve as casas sem internet.")
 
@@ -250,7 +250,7 @@ DADO(CaminhoParaABase, caminhoParaABaseConfigurado, BLOCO_DA_REDE + 26, 1, BASE_
 //  dizer "descobre tu", que é o caso do cliente normal.
 DADO(Texto, enderecoDaBase, BLOCO_DA_REDE + 27, 15, "",
      .rotulo = "Endereço da Base", .restricao = ipOuVazio(),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "base", .ambito = REPOR_REDE,
      .ajuda = "Vazio: o Mostrador descobre-a sozinho.")
 
@@ -259,10 +259,10 @@ DADO(Texto, enderecoDaBase, BLOCO_DA_REDE + 27, 15, "",
 DADO(Texto, chaveBaseMostrador, BLOCO_DA_REDE + 28, 12, "",
      .rotulo = "Chave da Base",
      .restricao = comprimentoOuVazio(12, 12) + caracteres("0123456789"),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "base", .ambito = REPOR_REDE,
      .ajuda = "A mesma na Base e no Mostrador. Vazia: sem chave; senão, doze algarismos.",
-     .ofuscar = CANAIS_DE_CONFIGURACAO)
+     .ofuscar = CANAIS_DE_PARAMETRO)
 
 //  Onde mora a Base, já resolvida — dada na configuração ou descoberta. Quem
 //  fala com ela lê este, e nunca sabe de onde veio. Os três seguintes ficam

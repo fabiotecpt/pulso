@@ -223,9 +223,9 @@ mostrador/
 ```cpp
 DADO(Texto, passwordDaRede, BLOCO_DA_REDE + 10, 64, "",
      .rotulo = "Palavra-passe da rede Wi-Fi de casa", .restricao = comprimento(0, 64),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "sta", .ambito = REPOR_REDE,
-     .ofuscar = CANAIS_DE_CONFIGURACAO)
+     .ofuscar = CANAIS_DE_PARAMETRO)
 ```
 
 6.4. **Restrições**: escrevem-se pelas funções do `comum.h` e somam-se com `+`:
@@ -331,6 +331,7 @@ OPCOES_LISTA(CaminhoParaABase,
 | 16 | `.nascimentoComo` numa linha sem `.nascimento`, ou noutra forma que não `TEMPO_IDADE` ou `TEMPO_ISO` |
 | 17 | `.existeSe` com um eixo sem nenhuma opção, ou `INDEPENDENTE` junto com opções |
 | 18 | `.existeSe` num dado guardado em ficheiro |
+| 19 | `.ofuscar` só em parte da `.leitura`: um dado que se ofusca, ofusca-se em todos os canais onde se lê (10.3.1) |
 
 8.5. **O catálogo de tramas do codec_mundo** confere-se também em compilação: o nome `MX_nn`, o hexadecimal, o CRC, os limites do contrato e os campos de cada trama, e as listas dos mundos. O erro é `CatalogoDoCodec<N>` ou `ListaDoCodec<N>`, com os motivos escritos no `codec_mundo.cpp`. O `.existeSe` das grandezas confere-se contra as listas, nos oito mundos: uma primária existe no mundo de uma lista se e só se uma trama da lista a traz, e nenhuma grandeza é `INDEPENDENTE`. O erro é `ExistenciaDoCodec<N>`, com N = lista × 1000 + número da grandeza (a lista conta-se a partir de 1; com a lista 0, a grandeza é `INDEPENDENTE`). As listas continuam a dizer só o que se pede à Base e de que trama vem cada grandeza.
 
@@ -366,6 +367,8 @@ OPCOES_LISTA(CaminhoParaABase,
 10.2. **Formatação** (`valorFormatar`): booleano em `Sim`/`Não`; inteiro com as casas e a unidade, ou, num dado de tempo, pelo `.tempo` (`formatarTempo`); lista separada por `, `, ou em hexadecimal; opção como `Rótulo (valor)`; texto tal como está.
 
 10.3. **Ofuscação** (`valorFormatarNoCanal`): num canal que está no `.ofuscar`, um dado com valor sai como `********`, sempre com oito asteriscos, para não se saber o tamanho. Um texto vazio sai vazio, para se ver que não está definido. Um dado pode estar na `.leitura` de um canal sem estar no `.ofuscar` desse canal: aí sai explícito.
+- 10.3.1. **Mas hoje não se faz**: um dado com `.ofuscar` ofusca-se em todos os canais da `.leitura` (8.4, motivo 19), para um canal acrescentado à leitura de uma palavra-passe não a deixar à vista por esquecimento. Se um dia um dado precisar de sair explícito num canal e ofuscado noutro, revê-se a verificação.
+- 10.3.2. **Os parâmetros leem-se pelos `CANAIS_DE_PARAMETRO`** (`comum.h`): os de configuração (a consola e a página) e o `API_LOCAL`, para o `/api/estados` de uma tarefa trazer os parâmetros que a governam. A escrita fica nos `CANAIS_DE_CONFIGURACAO`; o túnel fica de fora (22.2.36). Os ofuscados ofuscam-se nos mesmos canais.
 
 10.4. **API** (`API_LOCAL`, `API_EXTERNA`): o `/api/estados`, pela ligacao_local (ponto 25.4). Tem uma forma compacta, com o número e o valor, e uma descritiva, com o número, o rótulo, o valor, a unidade e as restantes propriedades de cada dado. Sai o que tiver o canal na `.leitura`, com a mesma ofuscação (`valorParaJsonNoCanal`). O valor em JSON é o do `valorParaJson` (a opção pelo texto).
 
@@ -424,7 +427,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 ## 14. A consola
 
-14.1. Comandos: `ajuda`, `estados` (com `tempo=`, 10.1.6, `ocultar=` e `grupo=`, 10.1.2), `configurar`, `repor`, `reiniciar autorizado=1` e `logs`. Uma tarefa pode registar um comando seu, para o que não é dado (`consolaRegistarComando`, no `consola.h`): hoje o `anel` da agregacao_energia, os `ficheiros` do armazenamento (com o espaço livre em %) o `base` da base, que faz um pedido à Base e mostra o que ela responde (25.8), o `ota` da ota (`ota verificar`, `ota instalar`, 26.3.5) e o `remota` da ligacao_remota (27.4). A versão do firmware vê-se em `estados sistema` (ponto 19.5).
+14.1. Comandos: `ajuda`, `estados` (com `tempo=`, 10.1.6, `ocultar=` e `grupo=`, 10.1.2), `configurar`, `repor`, `reiniciar autorizado=1` e `logs`. Uma tarefa pode registar um comando seu, para o que não é dado (`consolaRegistarComando`, no `consola.h`): hoje o `anel` da agregacao_energia, os `ficheiros` do armazenamento (com o espaço livre em %) o `base` da base, que faz um pedido à Base e mostra o que ela responde (25.8), o `ota` da ota (`ota verificar`, `ota instalar`, 26.3.5), o `remota` da ligacao_remota (27.4) e o `ecra` do ecra (`ecra adormecer autorizado=1`, só em desenvolvimento, 28.2.4). A versão do firmware vê-se em `estados sistema` (ponto 19.5).
 
 14.2. `logs` mostra do mais recente para trás. Sem argumentos, só a sessão atual. `sessao=N` escolhe uma sessão, a contar para trás (0 é a atual, 1 a anterior); `nivel=aviso` mostra esse nível e os mais graves; `quantos=N` limita, até `MAXIMO_DE_LOGS_POR_PEDIDO` (300); `saltar=N` salta as N mais recentes, e com o `quantos` vê-se às páginas (`saltar=300 quantos=300`). Com filtros e sem `sessao=`, percorrem-se todas as sessões. Os filtros são os da logs (`FiltroDeLogs`, ponto 23.6), iguais em todos os canais. O `anel` usa o mesmo `saltar`.
 
@@ -657,7 +660,7 @@ OPCOES_LISTA(CaminhoParaABase,
 - 22.2.39. por validar na ligacao_remota: o comando `remota` da consola, que só compilou (o `caminho=` foi ensaiado pela rota, que usa o mesmo código), e, com o servidor verdadeiro, o `wss://` com pedidos reais (o TLS só foi visto contra um servidor de eco, e os pedidos só por `ws://`). A `PILHA_DA_LIGACAO_REMOTA` pode baixar: gastou 4,6 KB dos 12 KB;
 - 22.2.40. **o limiar da PSRAM na bancada longa** (19.6.3, 27.7.3.14.6): falta confirmar que nenhum `malloc` de 512 a 4096 B do core é usado com a cache desligada. Vê-se como um reinício inesperado (a razão do reset e o `AVISO` do arranque anterior): fecha-se ao fim de semanas de bancada sem nenhum, com as gravações e uma ota pelo meio. Se acontecer, procura-se o `malloc` em causa, porque subir o limiar acima dos 2312 B volta a deixar a receção do Wi-Fi na interna (27.7.3.13.2);
 - 22.2.41. a `PILHA_DA_CONSOLA` (7,3 KB livres de 8 KB): medi-la com o cabo, com os comandos que mostram todas as tarefas, e reduzi-la se der (19.6.4).
-- 22.2.42. a leitura do painel pelo SDA (28.2.3): o identificador (0x04) e o estado (0x0A), com `spi_3wire` e uma frequência de leitura baixa, primeiro no GC9A01 e depois no GC9B72. Se der, o `painelIniciado` (19050) passa a dizer que o painel respondeu, e um painel reiniciado sozinho (uma descarga eletrostática) volta a iniciar-se sem reiniciar o produto, com um log;
+- 22.2.42. o painel desligado de verdade (28.2.4): tirar os seis fios do painel uns segundos e voltar a ligá-los, e ver o 1903, o 1904 e o 1902, com o painel a voltar sozinho. Só o VCC não chega: o controlador alimenta-se pelos outros fios e não perde nada;
 - 22.2.43. o GC9B72 de 360×360, quando chegar (28.2.2): a frequência máxima do SPI, o `invert`, o tempo de um quadro inteiro (estimativa: 26 ms de envio a 80 MHz, mais a PSRAM) e, se não chegar, o envio só da zona que mudou; e a `PILHA_DO_ECRA`, que no 240 gasta 1,8 KB dos 6 KB e pode baixar.
 
 ## 23. Os logs
@@ -758,6 +761,7 @@ OPCOES_LISTA(CaminhoParaABase,
 | 25.3.12 | `/api/carregar` | POST | local, só em desenvolvimento | ota, por agora | um ficheiro para o produto, `nome=firmware….bin`; o firmware instala-se logo (26.6) |
 | 25.3.13 | `/api/ota/instalar` | POST | local | ota | instala já a versão descarregada (26.5) |
 | 25.3.14 | `/api/remota` | GET, POST | local | ligacao_remota | `caminho=` serve uma rota como se viesse pelo túnel; por POST, `acao=ativar\|desativar` (27.4) |
+| 25.3.15 | `/api/ecra/adormecer` | POST | local, só em desenvolvimento | ecra | `autorizado=1`: adormece o painel, para ensaiar a deteção de um painel reiniciado (28.2.4) |
 
 25.3.11. O `/api/reiniciar` e o `/api/repor` respondem primeiro e só depois pedem o reinício: a espera mínima do sistema (19.2.1) dá tempo à resposta de sair.
 
@@ -943,11 +947,15 @@ OPCOES_LISTA(CaminhoParaABase,
 28.2. **O painel**, pela LovyanGFX e sem LVGL: os ecrãs são desenhos próprios (arcos, anéis, raios), e não botões nem listas, onde a LVGL ajudaria.
 - 28.2.1. Redondo, por SPI de 4 fios (SCL, SDA, DC, CS, e ainda o RST e o BL por PWM), sem MISO e sem toque. Os pinos e o modelo estão no `vocabulario.h`.
 - 28.2.2. Na bancada, o GC9A01 de 240×240; no produto, o GC9B72 de 360×360 (`Panel_GC9B72` da LovyanGFX). Mudar de ecrã é mudar o `MODELO_DO_ECRA`: o desenho escreve-se pelo raio, medido num de 240, e escala sozinho. O que falta confirmar no GC9B72 é o 22.2.43.
-- 28.2.3. O painel não se lê, por falta de MISO: o `painelIniciado` (19050) diz só que a iniciação correu e o primeiro quadro foi enviado. A leitura pelo SDA é o 22.2.42.
+- 28.2.3. **O painel lê-se pelo SDA**, porque o módulo não tem MISO (`spi_3wire`, a 6 MHz), de 5 em 5 s e fora da duração do quadro: o identificador (comando 0x04, `identificadorDoPainel`, 19056) e o estado (comando 0x0A, `estadoDoPainel`, 19057). O GC9A01 responde 0x009A01 e, a funcionar, 0x9C (booster ligado, fora do sono, modo normal, ecrã ligado). O 0x0A não tem bit de espera, e a LovyanGFX salta um em todas as leituras: lê-se com os bits de espera de cada comando (`lerComando`), senão o estado sai deslocado (0x38).
+- 28.2.4. **A situação do painel** (`situacaoDoPainel`, 19050): a iniciar, a funcionar (o identificador do modelo, `IDENTIFICADOR_DO_PAINEL`, e o estado 0x9C), ou sem resposta (outro identificador: um fio solto, ou sem painel). Com o identificador certo e outro estado, o painel reiniciou-se sozinho (uma descarga eletrostática): o ecrã inicia-o de novo, sem reiniciar o produto, e conta-o no `reiniciosDoPainel` (19058). O `situacaoDoPainelMudouEmMs` (19059) diz há quanto tempo. Os logs, só nas transições: 1902 "Painel reiniciado sozinho" (com o estado lido), 1903 "Painel sem resposta" (com o identificador) e 1904 "Painel voltou a responder".
+  - 28.2.4.1. Ensaiado com o `/api/ecra/adormecer` (o ecrã desligado, 0x28, e o sono, 0x10): o estado lido 0x08, o 1902, um reinício contado, e o painel a funcionar logo a seguir. Por ensaiar: o painel desligado de verdade (22.2.42).
+  - 28.2.4.2. Desligar só o VCC do painel não o reinicia: os outros fios ficam a 1, e o controlador alimenta-se por eles, pelos díodos de proteção, sem perder os registos.
+  - 28.2.4.3. O `estadoDoPainel` (19057) é o último lido: depois de um reinício fica com o valor que o causou até à leitura seguinte, 5 s depois.
 
 28.3. **O quadro inteiro desenha-se num sprite na PSRAM e envia-se de uma vez**, perto de 30 vezes por segundo (`ECRA_CADENCIA_MS`).
 - 28.3.1. O sprite tem o tamanho do ecrã a 16 bits (112,5 KB no 240, 253 KB no 360). Pede-se à PSRAM pelo `setPsram(true)`: sem ele, a LovyanGFX pedia-o à RAM interna com DMA, e não cabe.
-- 28.3.2. **As partículas que andam à volta da hora são o sinal de vida**: paradas, a tarefa encravou; aos soluços, o núcleo está ocupado ou a flash está a gravar (a escrita na flash para os dois núcleos, e com eles o código e o sprite). No estado: o `quadrosDesenhados` (19052), o `quadrosNoUltimoSegundo` (19053), e a duração do último quadro e a máxima (19054 e 19055), que apanha as pausas.
+- 28.3.2. **As partículas que andam à volta da hora são o sinal de vida**, cada uma com uma cor ao acaso, sorteada outra vez sempre que se apaga no seu ciclo (para ver como o painel mostra as cores): paradas, a tarefa encravou; aos soluços, o núcleo está ocupado ou a flash está a gravar (a escrita na flash para os dois núcleos, e com eles o código e o sprite). No estado: o `quadrosDesenhados` (19052), o `quadrosNoUltimoSegundo` (19053), e a duração do último quadro e a máxima (19054 e 19055), que apanha as pausas.
 - 28.3.3. Núcleo 1, prioridade 1 (a mais baixa): o trabalho sobre os dados passa à frente (22.2.23).
 
 28.4. **Medido** em 2026-11-09, no GC9A01 a 80 MHz: 31 quadros por segundo, com 20 a 21 ms por quadro (o desenho e o envio). A pilha com 4,3 KB livres de 6 KB. A RAM interna livre em repouso desceu de 89,9 KB para 76,6 KB (22.2.13). A reconstrução do arranque para as partículas cerca de 2,5 s (22.2.23).

@@ -332,9 +332,14 @@ static constexpr uint8_t ECRA        = 1u << 5;   // o ecrã; só leitura
 //  (a chave do túnel, que ninguém escreve à mão). Só faz sentido na .escrita.
 static constexpr uint8_t INTERNO     = 1u << 6;
 
-//  As duas combinações que quase todos os dados usam.
+//  As combinações que quase todos os dados usam.
 static constexpr uint8_t CANAIS_DE_CONSULTA     = SERIE | API_LOCAL | API_EXTERNA;
 static constexpr uint8_t CANAIS_DE_CONFIGURACAO = SERIE | CFG_LOCAL;
+//  Onde um parâmetro se lê: onde se configura, e também no /api/estados, para
+//  o estado de uma tarefa trazer os parâmetros que a governam. A escrita fica
+//  nos CANAIS_DE_CONFIGURACAO. O túnel fica de fora: a configuração por lá só
+//  com o papel de dono (arquitetura.md, 22.2.36).
+static constexpr uint8_t CANAIS_DE_PARAMETRO    = CANAIS_DE_CONFIGURACAO | API_LOCAL;
 
 // ============================================================================
 //  OS DADOS — a coluna tipo
@@ -952,6 +957,9 @@ inline void marcarExistenciaNoMundo(const LinhaDado* tabela, uint16_t numeroDeDa
 //        INDEPENDENTE junto com opções
 //    18  .existeSe num dado guardado em ficheiro: um parâmetro vê-se e
 //        configura-se em qualquer mundo
+//    19  ofuscar só em parte da leitura: um dado que se ofusca, ofusca-se em
+//        todos os canais onde se lê, para um canal acrescentado à leitura não
+//        o deixar à vista por esquecimento
 static constexpr int32_t TABELA_COERENTE = -1;
 
 constexpr bool instanteSimples(const LinhaDado& l) {
@@ -1016,6 +1024,7 @@ constexpr int32_t primeiraLinhaDoente(const LinhaDado* tabela, uint16_t numero,
     }
     if (!existeSeValido(l.p.existeSe)) return e + 17;
     if (l.p.ficheiro != FICHEIRO_NENHUM && l.p.existeSe != INDEPENDENTE) return e + 18;
+    if (l.p.ofuscar != 0 && l.p.ofuscar != l.p.leitura) return e + 19;
   }
   return TABELA_COERENTE;
 }

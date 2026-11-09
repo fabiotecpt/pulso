@@ -8,10 +8,21 @@
 //  OS NÚMEROS
 //    19001 a 19049   os parâmetros; de 19006 para cima ficam para os que vêm
 //                    (a lista dos ecrãs escolhidos, o tempo por ecrã…)
-//    19050 a 19195   o estado; de 19056 para cima ficam para os que vêm (o
+//    19050 a 19195   o estado; de 19060 para cima ficam para os que vêm (o
 //                    ecrã em vigor, a situação em vigor…)
 //    19196 a 19199   os quatro dados comuns
 // ============================================================================
+
+// ============================================================================
+//  As opções
+// ============================================================================
+
+//  Um painel reiniciado sozinho não é uma situação em que fique: o ecrã
+//  inicia-o logo de novo, e conta-o no reiniciosDoPainel (19058).
+OPCOES_LISTA(SituacaoDoPainel,
+             OPCAO(PAINEL_A_INICIAR,    "a_iniciar",    "A iniciar"),
+             OPCAO(PAINEL_A_FUNCIONAR,  "a_funcionar",  "A funcionar"),
+             OPCAO(PAINEL_SEM_RESPOSTA, "sem_resposta", "Sem resposta"))
 
 // ============================================================================
 //  Os parâmetros
@@ -21,20 +32,20 @@
 //  noite é o brilho reduzido a zero.
 DADO(uint8_t, brilhoDoEcra, BLOCO_DO_ECRA + 1, 1, 80,
      .rotulo = "Brilho do ecrã", .unidade = "%", .restricao = intervalo(5, 100),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ecra",
      .ajuda = "O brilho normal do ecrã.")
 
 DADO(uint8_t, brilhoReduzido, BLOCO_DO_ECRA + 2, 1, 40,
      .rotulo = "Brilho reduzido", .unidade = "%", .restricao = intervalo(0, 100),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ecra",
      .ajuda = "O brilho entre as horas de início e de fim, com o brilho reduzido de noite "
               "ligado. Com 0, o ecrã apaga-se.")
 
 DADO(bool, brilhoReduzidoDeNoite, BLOCO_DO_ECRA + 3, 1, true,
      .rotulo = "Brilho reduzido de noite",
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ecra",
      .ajuda = "Liga o brilho reduzido entre as horas de início e de fim.")
 
@@ -43,13 +54,13 @@ DADO(bool, brilhoReduzidoDeNoite, BLOCO_DO_ECRA + 3, 1, true,
 //  meia-noite.
 DADO(uint8_t, horaDeInicioDoBrilhoReduzido, BLOCO_DO_ECRA + 4, 1, 21,
      .rotulo = "Início do brilho reduzido", .restricao = intervalo(0, 23),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ecra",
      .ajuda = "Hora legal em que o brilho reduzido começa, às :00.")
 
 DADO(uint8_t, horaDeFimDoBrilhoReduzido, BLOCO_DO_ECRA + 5, 1, 7,
      .rotulo = "Fim do brilho reduzido", .restricao = intervalo(0, 23),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ecra",
      .ajuda = "Hora legal em que o brilho reduzido acaba, inclusive: com 7, acaba às 07:59.")
 
@@ -57,11 +68,12 @@ DADO(uint8_t, horaDeFimDoBrilhoReduzido, BLOCO_DO_ECRA + 5, 1, 7,
 //  O painel
 // ============================================================================
 
-//  A iniciação correu e o primeiro quadro foi enviado. Sem o pino MISO o
-//  painel não se lê, e por isso não quer dizer que o painel respondeu: a
-//  leitura pelo SDA é pendência (arquitetura.md, 22.2.42).
-DADO(bool, painelIniciado, BLOCO_DO_ECRA + 50, 1, false,
-     .rotulo = "Painel iniciado", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel")
+//  A iniciar até à primeira leitura do painel, e durante uma nova iniciação.
+//  A funcionar: respondeu com o identificador do modelo e no estado de
+//  funcionamento. Sem resposta: o identificador não é o do modelo (um fio
+//  solto, ou sem painel). Lê-se pelo SDA (arquitetura.md, 28.2.3).
+DADO(SituacaoDoPainel, situacaoDoPainel, BLOCO_DO_ECRA + 50, 1, PAINEL_A_INICIAR,
+     .rotulo = "Situação do painel", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel")
 
 //  Se a janela do brilho reduzido está a decorrer agora. Com a redução
 //  desligada é Não; sem hora, fica sem valor, e o ecrã fica no brilho normal.
@@ -86,6 +98,34 @@ DADO(int64_t, duracaoDoUltimoQuadroMs, BLOCO_DO_ECRA + 54, 1, SEM_VALOR,
 DADO(int64_t, duracaoMaximaDoQuadroMs, BLOCO_DO_ECRA + 55, 1, SEM_VALOR,
      .rotulo = "Duração máxima do quadro", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel",
      .tempo = TEMPO_DURACAO)
+
+//  O que o painel responde pelo SDA, lido de ECRA_LEITURA_DO_PAINEL_MS em
+//  ECRA_LEITURA_DO_PAINEL_MS (arquitetura.md, 28.2.3). Sem resposta, os bytes
+//  vêm a 0x00 ou a 0xFF.
+//
+//  O identificador (comando 0x04): os três bytes pela ordem em que chegam. O
+//  GC9A01 deve dar 0x009A01.
+DADO(uint32_t, identificadorDoPainel, BLOCO_DO_ECRA + 56, 1, SEM_VALOR,
+     .rotulo = "Identificador do painel", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel",
+     .hexadecimal = HEXADECIMAL_JUNTO)
+
+//  O estado do ecrã (comando 0x0A): 0x9C é o booster ligado, fora do sono,
+//  no modo normal e com o ecrã ligado. Um painel reiniciado sozinho volta ao
+//  sono, com o ecrã desligado (0x08).
+DADO(uint8_t, estadoDoPainel, BLOCO_DO_ECRA + 57, 1, SEM_VALOR,
+     .rotulo = "Estado do painel", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel",
+     .hexadecimal = HEXADECIMAL_JUNTO)
+
+//  As vezes em que o ecrã voltou a iniciar o painel desde o arranque, por o
+//  encontrar fora do estado de funcionamento (um painel reiniciado sozinho).
+DADO(uint32_t, reiniciosDoPainel, BLOCO_DO_ECRA + 58, 1, 0,
+     .rotulo = "Reinícios do painel", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel")
+
+//  Quando a situacaoDoPainel (19050) mudou pela última vez, ou o painel foi
+//  iniciado de novo.
+DADO(int64_t, situacaoDoPainelMudouEmMs, BLOCO_DO_ECRA + 59, 1, SEM_VALOR,
+     .rotulo = "Situação do painel mudou", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel",
+     .tempo = TEMPO_IDADE)
 
 // ============================================================================
 //  A tarefa

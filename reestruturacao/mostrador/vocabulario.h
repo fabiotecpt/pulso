@@ -174,6 +174,15 @@ static const int8_t PINO_DO_ECRA_DC   = 12;
 static const int8_t PINO_DO_ECRA_CS   = 13;
 static const int8_t PINO_DO_ECRA_LUZ  = 14;    // o BL do módulo, por PWM
 
+//  O que o painel responde pelo SDA (arquitetura.md, 28.2.3): o identificador
+//  (comando 0x04), pela ordem dos bytes, e o estado de funcionamento (comando
+//  0x0A: booster ligado, fora do sono, modo normal, ecrã ligado). O do GC9B72
+//  confirma-se quando ele chegar (22.2.43): até lá, 0 aceita qualquer
+//  identificador que não seja 0x000000 nem 0xFFFFFF.
+static const uint32_t IDENTIFICADOR_DO_PAINEL =
+    (MODELO_DO_ECRA == ECRA_GC9A01_240) ? 0x009A01u : 0u;
+static const uint8_t  ESTADO_DO_PAINEL_A_FUNCIONAR = 0x9C;
+
 // ============================================================================
 //  Blocos de números dos dados
 // ============================================================================
@@ -480,6 +489,7 @@ enum : uint16_t {
 #define ROTA_CARREGAR             "/api/carregar"       // ota, por agora: um ficheiro para o produto (o firmware)
 #define ROTA_OTA_INSTALAR         "/api/ota/instalar"   // ota: instalar a versão descarregada
 #define ROTA_REMOTA               "/api/remota"         // ligacao_remota: ativar ou desativar a ligação remota
+#define ROTA_ECRA_ADORMECER       "/api/ecra/adormecer" // ecra: simula um painel reiniciado; só em desenvolvimento
 
 // ============================================================================
 //  Códigos de log
@@ -724,6 +734,9 @@ enum : uint16_t {
 
   // --- o ecra ---------------------------------------------------------------
   LOG_ECRA_INICIADO                   = LOGS_DO_ECRA + 1,   // valor = largura do painel
+  LOG_PAINEL_REINICIADO               = LOGS_DO_ECRA + 2,   // valor = estado lido (0x0A)
+  LOG_PAINEL_SEM_RESPOSTA             = LOGS_DO_ECRA + 3,   // valor = identificador lido (0x04)
+  LOG_PAINEL_VOLTOU                   = LOGS_DO_ECRA + 4,
 
   // --- os logs --------------------------------------------------------------
   //  Saem todos da logs, que é a dona do conteúdo dos ficheiros dela; o
@@ -869,6 +882,9 @@ static constexpr NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_CHAVE_DO_TUNEL_APAGADA,    "Chave do túnel apagada"},
     {LOG_TUNEL_ASSOCIADO,           "Associado a uma conta"},
     {LOG_ECRA_INICIADO,             "Ecrã iniciado"},
+    {LOG_PAINEL_REINICIADO,         "Painel reiniciado sozinho"},
+    {LOG_PAINEL_SEM_RESPOSTA,       "Painel sem resposta"},
+    {LOG_PAINEL_VOLTOU,             "Painel voltou a responder"},
 
     {LOG_FICHEIRO_DE_LOGS_CRIADO,   "Ficheiro de logs criado"},
     {LOG_FICHEIRO_DE_LOGS_APAGADO,  "Ficheiro de logs apagado"},

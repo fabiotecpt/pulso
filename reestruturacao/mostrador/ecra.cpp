@@ -22,8 +22,10 @@
 //  A PRIORIDADE É A MAIS BAIXA, no núcleo 1: o trabalho sobre os dados passa
 //  à frente, e as partículas aos soluços dizem que o núcleo está ocupado.
 //
-//  O PAINEL NÃO SE LÊ: o módulo não tem MISO. A leitura pelo SDA é pendência
-//  (arquitetura.md, 22.2.42).
+//  O PAINEL LÊ-SE PELO SDA, de 5 em 5 s, porque o módulo não tem MISO: o
+//  identificador e o estado. Um painel reiniciado sozinho (fora do estado de
+//  funcionamento) inicia-se de novo, sem reiniciar o produto (arquitetura.md,
+//  28.2.3).
 // ============================================================================
 
 #include "ecra.h"
@@ -31,11 +33,14 @@
 #include "registo.h"
 #include "logs.h"
 #include "configuracao.h"
+#include "rotas.h"
+#include "consola.h"
 
 #include <LovyanGFX.hpp>
 #include <esp_random.h>
 #include <math.h>
 #include <type_traits>
+#include <atomic>
 
 #define LISTA_DADOS     "ecra_dados.h"
 #define ESTADO          EstadoEcra
@@ -54,6 +59,11 @@ static const int64_t ECRA_CADENCIA_MS = 33LL;
 
 //  A hora e o brilho não mudam a cada quadro: leem-se a esta cadência.
 static const int64_t ECRA_LEITURA_DA_HORA_MS = 250LL;
+
+//  O identificador e o estado do painel, pelo SDA (22.2.42).
+static const int64_t ECRA_LEITURA_DO_PAINEL_MS = 5000LL;
+static const uint8_t COMANDO_DO_IDENTIFICADOR  = 0x04;
+static const uint8_t COMANDO_DO_ESTADO         = 0x0A;
 
 //  Sem painel ou sem sprite, tenta-se de novo a esta cadência.
 static const int64_t ECRA_NOVA_TENTATIVA_MS = 10000LL;
@@ -86,7 +96,7 @@ class PainelLgfx : public lgfx::LGFX_Device {
       cfg.spi_mode    = 0;
       cfg.freq_write  = FREQUENCIA_DO_SPI_DO_ECRA;
       cfg.freq_read   = 6000000;
-      cfg.spi_3wire   = false;
+      cfg.spi_3wire   = true;    // a leitura volta pelo SDA: não há MISO
       cfg.use_lock    = true;
       cfg.dma_channel = SPI_DMA_CH_AUTO;
       cfg.pin_sclk    = PINO_DO_ECRA_SCLK;
@@ -103,7 +113,7 @@ class PainelLgfx : public lgfx::LGFX_Device {
       cfg.pin_busy     = -1;
       cfg.panel_width  = LARGURA_DO_ECRA;
       cfg.panel_height = LARGURA_DO_ECRA;
-      cfg.readable     = false;
+      cfg.readable     = true;
       cfg.invert       = true;
       cfg.rgb_order    = false;
       cfg.dlen_16bit   = false;
@@ -120,6 +130,20 @@ class PainelLgfx : public lgfx::LGFX_Device {
       painel.setLight(&luz);
     }
     setPanel(&painel);
+  }
+
+  //  Um comando de leitura, com os bits de espera da ficha dele: a LovyanGFX
+  //  usa um só valor para todos (1, o do identificador), mas o estado (0x0A)
+  //  não tem nenhum, e com 1 perdia o bit de cima.
+  uint32_t lerComando(uint8_t comando, uint8_t bytes, uint8_t bitsDeEspera) {
+    auto          cfg   = painel.config();
+    const uint8_t antes = cfg.dummy_read_bits;
+    cfg.dummy_read_bits = bitsDeEspera;
+    painel.config(cfg);
+    const uint32_t lido = painel.readCommand(comando, 0, bytes);
+    cfg.dummy_read_bits = antes;
+    painel.config(cfg);
+    return lido;
   }
 };
 
@@ -149,6 +173,8 @@ struct Particula {
   float velocidade;    // rad por quadro, com sinal
   float fase;          // rad
   float opacidade;     // 0..1
+  uint8_t vermelho, verde, azul;   // a cor, sorteada ao nascer
+  bool    apagada;                 // no fundo do ciclo: volta a nascer com outra cor
 };
 
 static Particula ecraParticulas[ECRA_NUMERO_DE_PARTICULAS];
@@ -163,6 +189,30 @@ static float ecraAleatorio(float minimo, float maximo) {
   return minimo + (maximo - minimo) * ((float)(esp_random() & 0xFFFF) / 65535.0f);
 }
 
+//  Uma cor viva ao acaso: a matiz em toda a volta, saturada de 50 a 100 %, e
+//  sempre com o brilho todo. É para ver como o painel mostra as cores.
+static void ecraCorAleatoria(Particula& p) {
+  const float matiz     = ecraAleatorio(0.0f, 6.0f);
+  const float saturacao = ecraAleatorio(0.5f, 1.0f);
+  const int   setor     = (int)matiz % 6;
+  const float f         = matiz - (float)(int)matiz;
+  const float a         = 1.0f - saturacao;
+  const float b         = 1.0f - saturacao * f;
+  const float c         = 1.0f - saturacao * (1.0f - f);
+  float r = 1.0f, g = 1.0f, z = 1.0f;
+  switch (setor) {
+    case 0:  r = 1.0f; g = c;    z = a;    break;
+    case 1:  r = b;    g = 1.0f; z = a;    break;
+    case 2:  r = a;    g = 1.0f; z = c;    break;
+    case 3:  r = a;    g = b;    z = 1.0f; break;
+    case 4:  r = c;    g = a;    z = 1.0f; break;
+    default: r = 1.0f; g = a;    z = b;    break;
+  }
+  p.vermelho = (uint8_t)(r * 255.0f);
+  p.verde    = (uint8_t)(g * 255.0f);
+  p.azul     = (uint8_t)(z * 255.0f);
+}
+
 static void ecraIniciarParticulas() {
   for (uint8_t i = 0; i < ECRA_NUMERO_DE_PARTICULAS; i++) {
     Particula& p = ecraParticulas[i];
@@ -173,6 +223,7 @@ static void ecraIniciarParticulas() {
     p.velocidade = (esp_random() & 1) ? v : -v;
     p.fase       = ecraAleatorio(0.0f, 2.0f * (float)M_PI);
     p.opacidade  = ecraAleatorio(0.5f, 1.0f);
+    ecraCorAleatoria(p);
   }
 }
 
@@ -190,12 +241,6 @@ static void ecraDesenharQuadro() {
 
   ecraSprite.fillSprite(TFT_BLACK);
 
-  //  O anel exterior, discreto: é onde vão viver os arcos dos ecrãs de dados.
-  const int32_t raioDoAnel = (int32_t)(112.0f * escala);
-  const int32_t meiaEspessura = (int32_t)(2.0f * escala);
-  ecraSprite.fillArc(centro, centro, raioDoAnel + meiaEspessura, raioDoAnel - meiaEspessura, 0,
-                     360, lgfx::color565(40, 40, 40));
-
   //  As partículas: andam sempre, e é isso que diz que a tarefa está viva.
   for (uint8_t i = 0; i < ECRA_NUMERO_DE_PARTICULAS; i++) {
     Particula& p = ecraParticulas[i];
@@ -204,12 +249,19 @@ static void ecraDesenharQuadro() {
     const float raio      = (p.raioBase + oscilacao) * escala;
     const float brilho    = 0.45f + 0.55f * sinf(ecraTempoDaAnimacao * 1.5f + p.fase);
     const float opacidade = p.opacidade * brilho;
-    if (opacidade < 0.06f) continue;
+    if (opacidade < 0.06f) {
+      p.apagada = true;
+      continue;
+    }
+    if (p.apagada) {
+      ecraCorAleatoria(p);
+      p.apagada = false;
+    }
     const int32_t x = (int32_t)(centro + cosf(p.angulo) * raio);
     const int32_t y = (int32_t)(centro + sinf(p.angulo) * raio);
     int32_t tamanho = (int32_t)(p.tamanho * escala + 0.5f);
     if (tamanho < 1) tamanho = 1;
-    ecraSprite.fillCircle(x, y, tamanho, ecraCorEsbatida(0, 200, 180, opacidade));
+    ecraSprite.fillCircle(x, y, tamanho, ecraCorEsbatida(p.vermelho, p.verde, p.azul, opacidade));
   }
 
   //  A hora legal, ao centro.
@@ -269,10 +321,23 @@ static void ecraLerHoraEBrilho(EstadoEcra& d) {
 }
 
 // ---------------------------------------------------------------------------
+//  A publicação
+// ---------------------------------------------------------------------------
+
+static void ecraPublicar(EstadoEcra& d, int64_t agora) {
+  d.pilhaMinimaLivre.definir(pilhaMinimaLivreDestaTarefa());
+  d.pilhaTotal.definir(PILHA_DO_ECRA);
+  d.estadoAtualizadoEmMs.definir(agora);
+  estadoDaTarefa.publicar(d);
+}
+
+// ---------------------------------------------------------------------------
 //  O arranque do painel
 // ---------------------------------------------------------------------------
 
-//  Falso sem painel ou sem sprite; a tarefa tenta de novo mais tarde.
+//  Falso sem painel ou sem sprite; a tarefa tenta de novo mais tarde. Serve
+//  também para iniciar de novo um painel reiniciado sozinho: o RST e a
+//  sequência de iniciação, e o brilho volta na leitura seguinte da hora.
 static bool ecraIniciarPainel() {
   if (!ecraPainel.init()) return false;
   ecraPainel.setRotation(0);
@@ -289,15 +354,119 @@ static bool ecraIniciarPainel() {
 }
 
 // ---------------------------------------------------------------------------
-//  Corpo
+//  A leitura do painel
 // ---------------------------------------------------------------------------
 
-static void ecraPublicar(EstadoEcra& d, int64_t agora) {
-  d.pilhaMinimaLivre.definir(pilhaMinimaLivreDestaTarefa());
-  d.pilhaTotal.definir(PILHA_DO_ECRA);
-  d.estadoAtualizadoEmMs.definir(agora);
-  estadoDaTarefa.publicar(d);
+static void ecraMudarSituacao(EstadoEcra& d, SituacaoDoPainel situacao, int64_t agora) {
+  if (d.situacaoDoPainel.valor == situacao) return;
+  d.situacaoDoPainel.definir(situacao);
+  d.situacaoDoPainelMudouEmMs.definir(agora);
 }
+
+//  O identificador do modelo, ou, sem ele (o GC9B72 por confirmar), qualquer
+//  um que não seja só zeros ou só uns: o SDA sem ninguém do outro lado.
+static bool ecraIdentificadorCerto(uint32_t identificador) {
+  if (IDENTIFICADOR_DO_PAINEL != 0u) return identificador == IDENTIFICADOR_DO_PAINEL;
+  return identificador != 0x000000u && identificador != 0xFFFFFFu;
+}
+
+//  Entre dois quadros, com o DMA do anterior acabado. A readCommand junta os
+//  bytes com o primeiro em baixo; o identificador escreve-se pela ordem em que
+//  chegam, para se ler como na ficha. Os logs saem só nas transições.
+static void ecraLerPainel(EstadoEcra& d, int64_t agora) {
+  ecraPainel.waitDMA();
+  const uint32_t cru           = ecraPainel.lerComando(COMANDO_DO_IDENTIFICADOR, 3, 1);
+  const uint32_t identificador = ((cru & 0xFFu) << 16) | (cru & 0xFF00u) | ((cru >> 16) & 0xFFu);
+  const uint8_t  estado = (uint8_t)(ecraPainel.lerComando(COMANDO_DO_ESTADO, 1, 0) & 0xFFu);
+  d.identificadorDoPainel.definir(identificador);
+  d.estadoDoPainel.definir(estado);
+
+  if (!ecraIdentificadorCerto(identificador)) {
+    if (d.situacaoDoPainel.valor != PAINEL_SEM_RESPOSTA) {
+      registarLog(LOG_AVISO, LOG_PAINEL_SEM_RESPOSTA, (int32_t)identificador);
+    }
+    ecraMudarSituacao(d, PAINEL_SEM_RESPOSTA, agora);
+    return;
+  }
+
+  if (d.situacaoDoPainel.valor == PAINEL_SEM_RESPOSTA) {
+    registarLog(LOG_NOTA, LOG_PAINEL_VOLTOU, 0);
+  }
+
+  if (estado == ESTADO_DO_PAINEL_A_FUNCIONAR) {
+    ecraMudarSituacao(d, PAINEL_A_FUNCIONAR, agora);
+    return;
+  }
+
+  //  Responde, mas fora do estado de funcionamento: reiniciou-se sozinho, e
+  //  voltou ao sono com o ecrã desligado. Inicia-se de novo.
+  registarLog(LOG_AVISO, LOG_PAINEL_REINICIADO, (int32_t)estado);
+  ecraMudarSituacao(d, PAINEL_A_INICIAR, agora);
+  ecraPublicar(d, agora);
+  d.reiniciosDoPainel.definir(d.reiniciosDoPainel.valor + 1);
+  const bool iniciado = ecraIniciarPainel();
+  const int64_t depois = agoraEmMs();
+  ecraMudarSituacao(d, iniciado ? PAINEL_A_FUNCIONAR : PAINEL_SEM_RESPOSTA, depois);
+  d.situacaoDoPainelMudouEmMs.definir(depois);
+}
+
+// ---------------------------------------------------------------------------
+//  O ensaio: adormecer o painel
+// ---------------------------------------------------------------------------
+//  Só em desenvolvimento. Manda ao painel o ecrã desligado (0x28) e o sono
+//  (0x10), que é onde fica um painel reiniciado sozinho: a leitura seguinte
+//  tem de dar com isso e iniciá-lo de novo, com o log 1902. Quem pede só
+//  marca; é a tarefa do ecrã quem fala com o painel, que não é reentrante.
+static std::atomic<bool> ecraPedidoDeAdormecer{false};
+
+static const uint8_t COMANDO_DO_ECRA_DESLIGADO = 0x28;
+static const uint8_t COMANDO_DO_SONO           = 0x10;
+
+//  O sono pede 5 ms antes do comando seguinte; a leitura vem depois disto.
+static const int64_t ECRA_LEITURA_DEPOIS_DE_ADORMECER_MS = 150LL;
+
+static void ecraAdormecerPainel() {
+  ecraPainel.waitDMA();
+  ecraPainel.startWrite();
+  ecraPainel.writeCommand(COMANDO_DO_ECRA_DESLIGADO);
+  ecraPainel.writeCommand(COMANDO_DO_SONO);
+  ecraPainel.endWrite();
+}
+
+static const ArgumentoDaRota ECRA_ARGUMENTOS_DE_ADORMECER[] = {
+    {"autorizado", "1", "obrigatório"}};
+
+static void ecraRotaAdormecer(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
+  const char* autorizado = pedido.parametro("autorizado");
+  if (autorizado == nullptr || strcmp(autorizado, "1") != 0) {
+    resposta.erroDoArgumento("autorizado", autorizado, "1, obrigatório");
+    return;
+  }
+  ecraPedidoDeAdormecer.store(true);
+  EscritorJson json(resposta);
+  json.abrirObjeto();
+  json.texto("nota", "a adormecer o painel: o ecrã tem de o iniciar de novo");
+  json.fecharObjeto();
+}
+
+static void ecraComando(char** argumentos, uint8_t quantos) {
+  const char* acao       = (quantos > 0) ? argumentos[0] : "";
+  const char* autorizado = consolaParametro(argumentos, quantos, "autorizado");
+  if (strcmp(acao, "adormecer") != 0) {
+    Serial.println(F("erro: ecra adormecer autorizado=1"));
+    return;
+  }
+  if (autorizado == nullptr || strcmp(autorizado, "1") != 0) {
+    Serial.println(F("erro: falta o autorizado=1"));
+    return;
+  }
+  ecraPedidoDeAdormecer.store(true);
+  Serial.println(F("a adormecer o painel: o resultado sai no estados ecra e nos logs"));
+}
+
+// ---------------------------------------------------------------------------
+//  Corpo
+// ---------------------------------------------------------------------------
 
 static void ecraTarefa(void* /*parametro*/) {
   //  Os parâmetros gravados, por cima dos de fábrica. Não mudam até ao
@@ -306,6 +475,7 @@ static void ecraTarefa(void* /*parametro*/) {
   EstadoEcra& d = ecraTrabalho;
 
   ecraIniciarParticulas();
+  d.situacaoDoPainelMudouEmMs.definir(agoraEmMs());
 
   while (!ecraIniciarPainel()) {
     d.cadenciaMs.definir(ECRA_NOVA_TENTATIVA_MS);
@@ -315,10 +485,12 @@ static void ecraTarefa(void* /*parametro*/) {
 
   d.cadenciaMs.definir(ECRA_CADENCIA_MS);
 
-  int64_t    ultimaLeituraDaHora = -ECRA_LEITURA_DA_HORA_MS;
-  int64_t    inicioDoSegundo     = agoraEmMs();
-  uint16_t   quadrosNoSegundo    = 0;
-  TickType_t ultimoAcordar       = xTaskGetTickCount();
+  bool       jaDisseIniciado       = false;
+  int64_t    ultimaLeituraDaHora   = -ECRA_LEITURA_DA_HORA_MS;
+  int64_t    ultimaLeituraDoPainel = -ECRA_LEITURA_DO_PAINEL_MS;
+  int64_t    inicioDoSegundo       = agoraEmMs();
+  uint16_t   quadrosNoSegundo      = 0;
+  TickType_t ultimoAcordar         = xTaskGetTickCount();
 
   for (;;) {
     const int64_t inicio = agoraEmMs();
@@ -345,13 +517,24 @@ static void ecraTarefa(void* /*parametro*/) {
       inicioDoSegundo  = fim;
     }
 
-    if (!d.painelIniciado.valor) {
+    if (!jaDisseIniciado) {
       //  Só depois do primeiro quadro: até lá, o painel tem o lixo do arranque.
-      d.painelIniciado.definir(true);
       registarLog(LOG_NOTA, LOG_ECRA_INICIADO, (int32_t)LARGURA_DO_ECRA);
+      jaDisseIniciado = true;
     }
 
-    ecraPublicar(d, fim);
+    if (ecraPedidoDeAdormecer.exchange(false)) {
+      ecraAdormecerPainel();
+      ultimaLeituraDoPainel = fim - ECRA_LEITURA_DO_PAINEL_MS + ECRA_LEITURA_DEPOIS_DE_ADORMECER_MS;
+    }
+
+    //  Fora da duração do quadro: é vigilância, e não desenho.
+    if (fim - ultimaLeituraDoPainel >= ECRA_LEITURA_DO_PAINEL_MS) {
+      ecraLerPainel(d, fim);
+      ultimaLeituraDoPainel = agoraEmMs();
+    }
+
+    ecraPublicar(d, agoraEmMs());
 
     //  Uma pausa de um tick, pelo menos, mesmo com um quadro atrasado: as
     //  tarefas da mesma prioridade no núcleo 1 também correm.
@@ -370,6 +553,14 @@ static void ecraTraduzirIniciado(int32_t valor, char* destino, size_t tamanho) {
   snprintf(destino, tamanho, "%ld×%ld", (long)valor, (long)valor);
 }
 
+static void ecraTraduzirEstado(int32_t valor, char* destino, size_t tamanho) {
+  snprintf(destino, tamanho, "estado 0x%02lX", (unsigned long)(valor & 0xFF));
+}
+
+static void ecraTraduzirIdentificador(int32_t valor, char* destino, size_t tamanho) {
+  snprintf(destino, tamanho, "identificador 0x%06lX", (unsigned long)(valor & 0xFFFFFF));
+}
+
 // ---------------------------------------------------------------------------
 //  Criação
 // ---------------------------------------------------------------------------
@@ -382,7 +573,19 @@ void ecraIniciar() {
     registarLog(LOG_FALHA, LOG_TAREFA_NAO_REGISTADA, (int32_t)BLOCO_DO_ECRA);
   }
 
-  LOGS_REGISTAR_TRADUTOR(LOG_ECRA_INICIADO, ecraTraduzirIniciado);
+  LOGS_REGISTAR_TRADUTOR(LOG_ECRA_INICIADO,       ecraTraduzirIniciado);
+  LOGS_REGISTAR_TRADUTOR(LOG_PAINEL_REINICIADO,   ecraTraduzirEstado);
+  LOGS_REGISTAR_TRADUTOR(LOG_PAINEL_SEM_RESPOSTA, ecraTraduzirIdentificador);
+
+  rotasRegistar(ROTA_ECRA_ADORMECER, METODO_DA_ROTA_POST, ORIGEM_LOCAL, true, ecraRotaAdormecer,
+                "adormece o painel, para ensaiar a deteção de um painel reiniciado "
+                "(só em desenvolvimento)",
+                ECRA_ARGUMENTOS_DE_ADORMECER);
+  if (FIRMWARE_EM_DESENVOLVIMENTO) {
+    consolaRegistarComando("ecra", ecraComando,
+                           "o ecrã (só em desenvolvimento)\n"
+                           "ecra adormecer autorizado=1       adormece o painel: o ecrã tem de o iniciar de novo");
+  }
 
   if (xTaskCreatePinnedToCore(ecraTarefa, "ecra", PILHA_DO_ECRA, nullptr, PRIORIDADE_DO_ECRA,
                               &ecraHandle, NUCLEO_DO_ECRA) != pdPASS) {

@@ -73,13 +73,13 @@ OPCOES_LISTA(ResultadoDaReconstrucao,
 
 DADO(uint8_t, diaDeFaturacao, BLOCO_DA_AGREGACAO_ENERGIA + 1, 1, 1,
      .rotulo = "Dia de faturação", .restricao = intervalo(1, 28),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "parametros",
      .ajuda = "O dia do mês em que começa cada fatura, à meia-noite legal; de 1 a 28, "
               "para existir em todos os meses.")
 
 DADO(MetodoDasLacunas, metodoDasLacunas, BLOCO_DA_AGREGACAO_ENERGIA + 2, 1, LACUNAS_PELO_PERFIL,
-     .rotulo = "Repartição das lacunas", .leitura = CANAIS_DE_CONFIGURACAO,
+     .rotulo = "Repartição das lacunas", .leitura = CANAIS_DE_PARAMETRO,
      .escrita = CANAIS_DE_CONFIGURACAO, .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "parametros",
      .ajuda = "Como se reparte pelos quartos a energia de quando a Base faltou: pela forma "
               "do consumo dos últimos sete dias, ou por igual no tempo.")
@@ -87,14 +87,14 @@ DADO(MetodoDasLacunas, metodoDasLacunas, BLOCO_DA_AGREGACAO_ENERGIA + 2, 1, LACU
 //  Em décimas: 20 é 2,0 vezes a potência contratada.
 DADO(uint8_t, fatorDeImportacao, BLOCO_DA_AGREGACAO_ENERGIA + 3, 1, 20,
      .rotulo = "Salto máximo do A+", .unidade = "×", .decimais = 1, .restricao = intervalo(10, 100),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "parametros",
      .ajuda = "Um A+ que sobe mais do que isto vezes a potência contratada, no tempo entre "
               "dois registos, é um corte, e não energia.")
 
 DADO(uint8_t, fatorDeExportacao, BLOCO_DA_AGREGACAO_ENERGIA + 4, 1, 20,
      .rotulo = "Salto máximo do A−", .unidade = "×", .decimais = 1, .restricao = intervalo(10, 100),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "parametros",
      .ajuda = "Um A− que sobe mais do que isto vezes a potência contratada, no tempo entre "
               "dois registos, é um corte, e não energia.")

@@ -152,7 +152,7 @@ DADO(Texto, mudancasEntreMundos, BLOCO_DA_SONDAGEM_MUNDO + 15, 96, SEM_VALOR,
 
 DADO(uint8_t, horaDaRevisao, BLOCO_DA_SONDAGEM_MUNDO + 16, 1, 20,
      .rotulo = "Hora da revisão do mundo", .restricao = intervalo(0, 23),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "revisao",
      .ajuda = "Hora legal da revisão diária do retrato do contador; o minuto é sempre o 7.")
 

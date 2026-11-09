@@ -100,7 +100,7 @@ DADO(int64_t, horaDaPublicacaoEmUtc, BLOCO_DO_RELOGIO + 21, 1, SEM_VALOR,
 //  e reinicia, como qualquer parâmetro.
 
 DADO(Regiao, regiao, NUMERO_DA_REGIAO, 1, REGIAO_CONTINENTE,
-     .rotulo = "Região", .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .rotulo = "Região", .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "regiao",
      .ajuda = "Dá o fuso: continente e Madeira em UTC+0 no inverno, Açores em UTC−1. "
               "No verão, mais uma hora.")

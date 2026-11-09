@@ -105,7 +105,7 @@ DADO(int64_t, inicioDoQuartoEmUtc, BLOCO_DA_ERSE + 6, 1, SEM_VALOR,
 //  reinicia, como qualquer parâmetro.
 
 DADO(OpcaoTarifaria, opcaoTarifaria, BLOCO_DA_ERSE + 7, 1, OPCAO_SIMPLES,
-     .rotulo = "Opção tarifária", .leitura = CANAIS_DE_CONFIGURACAO,
+     .rotulo = "Opção tarifária", .leitura = CANAIS_DE_PARAMETRO,
      .escrita = CANAIS_DE_CONFIGURACAO, .ficheiro = FICHEIRO_CONFIGURACAO,
      .grupo = "opcao_tarifaria",
      .ajuda = "A opção contratada com o comercializador. O contador conta sempre em "

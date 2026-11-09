@@ -64,7 +64,7 @@ OPCOES_LISTA(OrigemDoValor,
 
 DADO(uint8_t, minimoDeAmostrasPorMedia, BLOCO_DA_AGREGACAO_ELETRICA + 1, 1, 0,
      .rotulo = "Mínimo de amostras por média", .restricao = intervalo(0, 255),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "parametros",
      .ajuda = "Uma média de 1 min com menos leituras do que isto fica sem valor; 0 aceita "
               "as que houver.")
@@ -73,13 +73,13 @@ DADO(uint8_t, minimoDeAmostrasPorMedia, BLOCO_DA_AGREGACAO_ELETRICA + 1, 1, 0,
 //  Um início depois do fim atravessa a meia-noite, e iguais são uma hora só.
 DADO(uint8_t, inicioDaMedicaoDaPotenciaAtivaMinima, BLOCO_DA_AGREGACAO_ELETRICA + 2, 1, 3,
      .rotulo = "Início da medição da potência mínima (inclusive)", .unidade = "h", .restricao = intervalo(0, 23),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "parametros",
      .ajuda = "Hora legal. A medição inclui as duas horas e pode atravessar a meia-noite.")
 
 DADO(uint8_t, fimDaMedicaoDaPotenciaAtivaMinima, BLOCO_DA_AGREGACAO_ELETRICA + 3, 1, 4,
      .rotulo = "Fim da medição da potência mínima (inclusive)", .unidade = "h", .restricao = intervalo(0, 23),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "parametros",
      .ajuda = "Hora legal. A medição inclui as duas horas e pode atravessar a meia-noite.")
 
@@ -88,13 +88,13 @@ DADO(uint8_t, fimDaMedicaoDaPotenciaAtivaMinima, BLOCO_DA_AGREGACAO_ELETRICA + 3
 //  contador, e não há como os ler: ficam aqui para se acertarem à mão.
 DADO(uint16_t, constanteQDoIcp, BLOCO_DA_AGREGACAO_ELETRICA + 4, 1, 50,
      .rotulo = "Constante Q do ICP", .restricao = intervalo(1, 1000),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "parametros_icp",
      .ajuda = "O Q da curva de disparo, Tdisp = Q / (S / Slimite - k). De fábrica, 50.")
 
 DADO(uint8_t, toleranciaDoIcpMonofasico, BLOCO_DA_AGREGACAO_ELETRICA + 5, 1, 12,
      .rotulo = "Tolerância do ICP, monofásico", .unidade = "×", .decimais = 1,
-     .restricao = intervalo(10, 50), .leitura = CANAIS_DE_CONFIGURACAO,
+     .restricao = intervalo(10, 50), .leitura = CANAIS_DE_PARAMETRO,
      .escrita = CANAIS_DE_CONFIGURACAO, .ficheiro = FICHEIRO_CONFIGURACAO,
      .grupo = "parametros_icp",
      .ajuda = "O k da curva de disparo num contador monofásico: abaixo de k vezes a potência "
@@ -102,7 +102,7 @@ DADO(uint8_t, toleranciaDoIcpMonofasico, BLOCO_DA_AGREGACAO_ELETRICA + 5, 1, 12,
 
 DADO(uint8_t, toleranciaDoIcpTrifasico, BLOCO_DA_AGREGACAO_ELETRICA + 6, 1, 13,
      .rotulo = "Tolerância do ICP, trifásico", .unidade = "×", .decimais = 1,
-     .restricao = intervalo(10, 50), .leitura = CANAIS_DE_CONFIGURACAO,
+     .restricao = intervalo(10, 50), .leitura = CANAIS_DE_PARAMETRO,
      .escrita = CANAIS_DE_CONFIGURACAO, .ficheiro = FICHEIRO_CONFIGURACAO,
      .grupo = "parametros_icp",
      .ajuda = "O k da curva de disparo num contador trifásico, no total e em cada fase. De "
@@ -110,13 +110,13 @@ DADO(uint8_t, toleranciaDoIcpTrifasico, BLOCO_DA_AGREGACAO_ELETRICA + 6, 1, 13,
 
 DADO(uint32_t, potenciaMaximaPorFaseDoIcp, BLOCO_DA_AGREGACAO_ELETRICA + 7, 1, 0,
      .rotulo = "Potência máxima por fase do ICP", .unidade = "VA", .restricao = intervalo(0, 100000),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "parametros_icp",
      .ajuda = "O SPMF do trifásico: o limite de cada fase é o maior da contratada a dividir "
               "por 3 e disto a dividir por k. De fábrica, 0.")
 
 DADO(bool, controloDaExportacaoNoIcp, BLOCO_DA_AGREGACAO_ELETRICA + 8, 1, false,
-     .rotulo = "Controlo da exportação no ICP", .leitura = CANAIS_DE_CONFIGURACAO,
+     .rotulo = "Controlo da exportação no ICP", .leitura = CANAIS_DE_PARAMETRO,
      .escrita = CANAIS_DE_CONFIGURACAO, .ficheiro = FICHEIRO_CONFIGURACAO,
      .grupo = "parametros_icp",
      .ajuda = "Desligado (de fábrica), o ICP não conta a potência que a instalação injeta; "

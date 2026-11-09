@@ -29,10 +29,10 @@ OPCOES_LISTA(SituacaoDoTunel,
 DADO(Texto, chaveDoTunel, BLOCO_DA_LIGACAO_REMOTA + 1, 64, "",
      .rotulo = "Chave do túnel",
      .restricao = comprimentoOuVazio(64, 64) + caracteres("0123456789abcdef"),
-     .leitura = SERIE | API_LOCAL | CFG_LOCAL, .escrita = INTERNO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = INTERNO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ligacao",
      .ajuda = "Gera-a o Mostrador ao ativar a ligação remota. Uma chave nova obriga a emparelhar de novo.",
-     .ofuscar = SERIE | API_LOCAL | CFG_LOCAL)
+     .ofuscar = CANAIS_DE_PARAMETRO)
 
 //  De fábrica vazio: sem endereço não se tenta ligar a lado nenhum. Quando o
 //  site existir, o de fábrica passa a ser o dele (22.2).
@@ -44,7 +44,7 @@ DADO(Texto, chaveDoTunel, BLOCO_DA_LIGACAO_REMOTA + 1, 64, "",
 DADO(Texto, enderecoDoServidorRemoto, BLOCO_DA_LIGACAO_REMOTA + 2, 127, "",
      .rotulo = "Endereço do servidor remoto",
      .restricao = comprimentoOuVazio(8, 127) + prefixo(FIRMWARE_EM_DESENVOLVIMENTO ? "ws" : "wss://"),
-     .leitura = CANAIS_DE_CONFIGURACAO | API_LOCAL,
+     .leitura = CANAIS_DE_PARAMETRO,
      .escrita = FIRMWARE_EM_DESENVOLVIMENTO ? CANAIS_DE_CONFIGURACAO : (uint8_t)0,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ligacao",
      .ajuda = "wss://servidor/caminho. Vazio: sem ligação remota.")

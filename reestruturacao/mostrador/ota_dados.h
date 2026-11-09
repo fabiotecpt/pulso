@@ -68,7 +68,7 @@ OPCOES_LISTA(CriterioDaConfirmacao,
 
 DADO(uint8_t, horaDaInstalacao, BLOCO_DA_OTA + 1, 1, 20,
      .rotulo = "Hora da instalação", .restricao = intervalo(0, 23),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "atualizacoes",
      .ajuda = "Hora legal em que uma versão já descarregada se instala, se a instalação automática estiver ligada.")
 
@@ -77,19 +77,19 @@ DADO(uint8_t, horaDaInstalacao, BLOCO_DA_OTA + 1, 1, 20,
 DADO(Texto, enderecoDasAtualizacoes, BLOCO_DA_OTA + 2, 127,
      "https://raw.githubusercontent.com/fabiojdsoliveira/OTA_tests/main/emi_e_redes/mostrador/version.json",
      .rotulo = "Endereço das atualizações", .restricao = comprimento(9, 127) + prefixo("https://"),
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "atualizacoes",
      .ajuda = "O manifesto em JSON, com a versão, o endereço da imagem e o SHA-256 dela.")
 
 DADO(bool, verificacaoAutomatica, BLOCO_DA_OTA + 3, 1, true,
      .rotulo = "Verificação automática",
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "atualizacoes",
      .ajuda = "Uma vez por dia, procura e descarrega a versão nova.")
 
 DADO(bool, instalacaoAutomatica, BLOCO_DA_OTA + 4, 1, true,
      .rotulo = "Instalação automática",
-     .leitura = CANAIS_DE_CONFIGURACAO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "atualizacoes",
      .ajuda = "Instala a versão descarregada na hora da instalação. Só tem efeito com a verificação automática ligada.")
 
