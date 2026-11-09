@@ -16,7 +16,7 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 
 2.1. É o Mostrador do Contador Inteligente: ESP32-S3, Arduino IDE, pacote ESP32 da Espressif 3.3.11, compilado em C++20 (`-std=gnu++2a`). Usa a biblioteca ArduinoJson 7.
 
-2.2. É um projeto novo, começado de raiz. Tem treze tarefas completas, a rede, a base, a sondagem_mundo, o codec_mundo, a relogio, a erse, o sistema, a agregacao_energia, o armazenamento, a logs, a agregacao_eletrica, a ligacao_local e a ota, a ligacao_remota feita do lado do Mostrador, à espera do servidor (ponto 27), e o ecra na primeira fase: o painel, a hora e o brilho (ponto 28). As outras entram uma a uma, a partir dos `.ino` do projeto antigo, que servem só de fonte para portar.
+2.2. Tem treze tarefas completas, a rede, a base, a sondagem_mundo, o codec_mundo, a relogio, a erse, o sistema, a agregacao_energia, o armazenamento, a logs, a agregacao_eletrica, a ligacao_local e a ota, a ligacao_remota feita do lado do Mostrador, à espera do servidor (ponto 27), e o ecra na primeira fase: o painel, a hora e o brilho (ponto 28). As tarefas novas entram uma a uma (pontos 16 e 17).
 
 2.3. O projeto está em desenvolvimento. Nada está em campo: os números dos dados, os ficheiros e os formatos podem mudar à vontade. Passam a ser contrato quando houver produto em casa de clientes.
 
@@ -81,7 +81,7 @@ Descreve o projeto tal como está e diz como se integra nele uma tarefa nova. É
 
 3.21. **Contrato**: o `<tarefa>.h` de uma tarefa. Diz o que as outras podem usar dela: os tipos, as funções e, se a tarefa tiver dados, o estado.
 
-3.22. **Implementação mínima**: um `<tarefa>.cpp` que cumpre o contrato de uma tarefa que ainda não entrou no projeto, só com o necessário para as outras funcionarem. Quando a tarefa entra, substitui-se o `.cpp` e o `.h` fica. Hoje não há nenhuma: a última foi a logs.
+3.22. **Implementação mínima**: um `<tarefa>.cpp` que cumpre o contrato de uma tarefa que ainda não entrou no projeto, só com o necessário para as outras funcionarem. Quando a tarefa entra, substitui-se o `.cpp` e o `.h` fica. Hoje não há nenhuma.
 
 3.23. **Módulos genéricos**: código escrito uma só vez, que trabalha só sobre as tabelas descritivas e não conhece tarefa nenhuma: `registo`, `valores`, `escrita`, `modbus`, a consola e a persistência na configuracao.
 
@@ -421,7 +421,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 ## 13. Contratos com implementação mínima
 
-13.1. Hoje não há nenhuma. A logs e o armazenamento tiveram-na até migrarem; hoje são tarefas completas (pontos 23 e 21).
+13.1. Hoje não há nenhuma.
 
 13.2. A consola e a configuracao ainda não têm dados próprios (por exemplo, a flash montada, ou os comandos atendidos). Ganham-nos quando se trabalhar nelas como tarefas.
 
@@ -454,7 +454,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 ## 16. Revisão dos dados de uma tarefa nova
 
-16.1. Os dados de uma tarefa do projeto antigo **não passam tal como estão**. Antes de escrever a lista, cada campo do estado antigo e cada campo que a função de mostrar antiga escrevia passa por estas perguntas:
+16.1. Os dados de uma tarefa **não entram sem revisão**. Antes de escrever a lista, cada campo que se pensa pôr no estado, e cada valor que se pensa mostrar, passa por estas perguntas:
 
 | N.º | Pergunta | Se a resposta for sim |
 |---|---|---|
@@ -465,7 +465,7 @@ OPCOES_LISTA(CaminhoParaABase,
 | 16.1.5 | É um "segundos até" calculado ao publicar? | passa a instante, com `.tempo` (6.2.18) |
 | 16.1.6 | É um instante mostrado como número cru? | mostra-se pelo `.tempo` (6.2.18) |
 | 16.1.7 | É uma constante do código? | só fica se servir para comparar com um dado (como a `pilhaTotal`) |
-| 16.1.8 | O nome não se percebe sem ler o código, ou não diz a escala do tempo (3.19.4)? | muda de nome (por exemplo, "referência" passou a "ponto bom", `rssi` a `sinalDaSta`) |
+| 16.1.8 | O nome não se percebe sem ler o código, ou não diz a escala do tempo (3.19.4)? | muda de nome (por exemplo, "ponto bom" e não "referência", `sinalDaSta` e não `rssi`) |
 | 16.1.9 | Ninguém o usa, e não serve para perceber o que a tarefa está a fazer nem para nenhum propósito previsto? | sai |
 
 16.2. A ausência tem uma regra só: sem valor é sem valor (ponto 6.6). Não se usa o zero, o texto vazio nem uma opção "por saber" para a dizer, nem um booleano à parte.
@@ -476,7 +476,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 ## 17. Integrar uma tarefa nova
 
-17.1. **Trazer para a conversa**: este documento; `comum.h` e `vocabulario.h`; os `.h` das tarefas que ela lê ou chama; o `mostrador.ino` e o `dados.h`; o `.ino` antigo da tarefa, só como fonte. Se ela substituir uma implementação mínima, trazer também esse `.h`.
+17.1. **Trazer para a conversa**: este documento; `comum.h` e `vocabulario.h`; os `.h` das tarefas que ela lê ou chama; o `mostrador.ino` e o `dados.h`. Se ela substituir uma implementação mínima, trazer também esse `.h`.
 
 17.2. **No `vocabulario.h`**: o bloco (`BLOCO_DA_<TAREFA>`), a pilha, a prioridade e o núcleo, o bloco de logs (`LOGS_DA_<TAREFA>`, ponto 7.5) e os códigos de log com os nomes deles.
 - 17.2.1. **A memória de quem reserva** (19.6.3): um `malloc` acima de 512 B pode cair na PSRAM. O que tem mesmo de ficar na interna (DMA, um buffer usado com a cache desligada, ou uma interrupção) pede-a pelas capacidades, com o `heap_caps_malloc`. A pilha mede-se e ajusta-se à folga real, e não fica por costume (19.6.4).
@@ -530,7 +530,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 ## 19. O sistema
 
-19.1. **O sistema é o ciclo de vida e a saúde do produto** (`sistema.h`): o aparelho reiniciar bem e saber como reiniciou da última vez, a memória, a temperatura do chip e o firmware que está a correr. Foi a reiniciar do projeto antigo; mudou de nome porque também mostra a saúde do sistema. Tudo o que é do reinício diz "reinício" no nome: `pedirReinicio(motivo)`, `pedirReinicioComLog(motivo, código, valor)`, `vaiReiniciar()` e `sistemaNomeDoMotivoDoReinicio`. Os motivos (`MotivoDoReinicio`) e as razões do reset (`RazaoDoReset`) são listas de opções da `sistema_dados.h`.
+19.1. **O sistema é o ciclo de vida e a saúde do produto** (`sistema.h`): o aparelho reiniciar bem e saber como reiniciou da última vez, a memória, a temperatura do chip e o firmware que está a correr. Chama-se sistema, e não reinício, porque também mostra a saúde do sistema. Tudo o que é do reinício diz "reinício" no nome: `pedirReinicio(motivo)`, `pedirReinicioComLog(motivo, código, valor)`, `vaiReiniciar()` e `sistemaNomeDoMotivoDoReinicio`. Os motivos (`MotivoDoReinicio`) e as razões do reset (`RazaoDoReset`) são listas de opções da `sistema_dados.h`.
 
 19.2. **O reinício**: quem pede entrega e continua. O sistema regista o pedido, anuncia-o (`vaiReiniciar()`, e no estado o `reinicioAnunciadoEmMs`, o motivo, o `reinicioNaoAntesDeEmMs` e o `reinicioNoMaximoEmMs`, pela idade) e espera:
 - 19.2.1. a **mínima** (5 s, `esperaMinimaDoReinicioMs`) cumpre-se sempre: dá a cada tarefa tempo de ler o anúncio na sua cadência, e a quem pediu tempo de responder;
@@ -632,8 +632,8 @@ OPCOES_LISTA(CaminhoParaABase,
 - 22.2.7. os mundos trifásicos do codec_mundo estão por validar em hardware: as tramas e o CRC estão conferidos, mas nenhuma resposta foi vista. Com eles, as séries por fase da agregacao_energia, e a comparação do ΔA+ total com a soma dos ΔA+ das fases, para saber como o contador agrega;
 - 22.2.9. por validar em bancada: a linha do `pedirReinicioComLog` só repetida quando não chegou ao ficheiro dos logs (23.7); os dois que a usam, a hora que saltou e o mundo que mudou, não se provocam na bancada (o `REINICIO_POR_OTA` já se usa, 26.5);
 - 22.2.11. o motor de energia (e o elétrico, `motor_eletrico.cpp`, com a `VERSAO_DO_MOTOR_ELETRICO`) em WebAssembly, para a página reconstruir um intervalo qualquer no browser, num Web Worker: compila-se o mesmo `motor_de_energia.cpp` (clang, alvo `wasm32`), embute-se num `.h` servido da flash, e confere-se a `VERSAO_DO_MOTOR_DE_ENERGIA` dos dois lados em compilação. A conversão para hora legal (a da relogio) tem de passar a pura também, para ir no mesmo módulo. Entra com a página, que é trabalho à parte, sobre as rotas da ligacao_local (25.3);
-- 22.2.12. por validar em bancada na agregacao_energia: uma lacuna repartida (a Base desligada mais de 10 min), o dia típico com horas válidas (a interpolação, a média e a estimativa), e a reconstrução com dias de registos. Pedem dias de registos nos ficheiros, que só existem desde 2026-11-01 20:40 (o anel refaz-se deles a cada arranque): as primeiras horas válidas chegam a 2026-11-03, e as 168 h completas a 2026-11-08. Já visto: a reconstrução a encontrar o primeiro poste nos ficheiros (2026-11-03: 2303 registos em 1,4 s, `duracaoDaReconstrucaoMs`, 11063), a média e a estimativa com valor a partir das primeiras horas válidas (o dia típico a 29 %), e o dia típico sem horas válidas (a média e a estimativa sem valor, o perfil a zero) e refeito a cada quarto. Ensaiado no PC (`ensaios/motor_de_energia/correr.cmd`, ao lado de `inicial` e `reestruturacao`), com o motor compilado para `wasm32` (clang 23) e corrido no Node: a semana constante pelos dois ciclos, a interpolação, o mínimo de 12 horas, a hora incerta, e uma lacuna pelo perfil e a potência constante. A média e a estimativa, que são da tarefa e não do motor, só se veem em bancada. Com a janela cheia, a partir de 2026-11-08, ver o custo do dia típico no `duracaoMaximaCalculoDoDiaTipico` (11084), contra a estimativa de perto de 20 ms (20.1.6.4). E o quarto em vigor com excedente (20.5): com a bancada a exportar, ver o `quartoEmVigorExcedente` (11141) e o `quartoEmVigorCancelado` (11142) diferentes de zero, conferidos contra os brutos (11143 e 11144), e um consumo do princípio do quarto anulado por uma exportação no fim;
-- 22.2.13. a RAM interna: mede-se a cada tarefa migrada (a memória livre e a mínima do sistema, a folga de pilha de cada tarefa). Se ficar crítica (com as ligações TLS e o ecrã, que a gastam mais), passam mais estados para a PSRAM (9.1.1). Com a agregacao_eletrica: 82 KB livres de 289 KB (28,5 %), mínima exata 75 KB; a pilha dela com 5 KB livres de 8 KB. Com a ligacao_local: 62 KB livres (21,6 %), mínima exata 44 KB (15,5 %), com o servidor e os sockets (25.9). Com os estados das duas agregações na PSRAM (9.1.1): 91 KB livres (28,9 %). Com o limiar da PSRAM e as pilhas reduzidas (19.6.3, 19.6.4): 87 KB livres em repouso, e os documentos do ArduinoJson acima de 512 B vão para a PSRAM. Com o ecra (28.4): de 89,9 KB para 76,6 KB livres em repouso (a pilha de 6 KB, 4,6 KB estáticos da LovyanGFX e das partículas, e os buffers do DMA), a mínima exata nos 70 KB;
+- 22.2.12. por validar em bancada na agregacao_energia: uma lacuna repartida (a Base desligada mais de 10 min), o dia típico com horas válidas (a interpolação, a média e a estimativa), e a reconstrução com dias de registos. Pedem dias de registos nos ficheiros, que só existem desde 2026-11-01 20:40 (o anel refaz-se deles a cada arranque): as primeiras horas válidas chegam a 2026-11-03, e as 168 h completas a 2026-11-08. Já visto: a reconstrução a encontrar o primeiro poste nos ficheiros (2026-11-03: 2303 registos em 1,4 s, `duracaoDaReconstrucaoMs`, 11063), a média e a estimativa com valor a partir das primeiras horas válidas (o dia típico a 29 %), e o dia típico sem horas válidas (a média e a estimativa sem valor, o perfil a zero) e refeito a cada quarto. Ensaiado no PC (`ensaios/motor_de_energia/correr.cmd`), com o motor compilado para `wasm32` (clang 23) e corrido no Node: a semana constante pelos dois ciclos, a interpolação, o mínimo de 12 horas, a hora incerta, e uma lacuna pelo perfil e a potência constante. A média e a estimativa, que são da tarefa e não do motor, só se veem em bancada. Com a janela cheia, a partir de 2026-11-08, ver o custo do dia típico no `duracaoMaximaCalculoDoDiaTipico` (11084), contra a estimativa de perto de 20 ms (20.1.6.4). E o quarto em vigor com excedente (20.5): com a bancada a exportar, ver o `quartoEmVigorExcedente` (11141) e o `quartoEmVigorCancelado` (11142) diferentes de zero, conferidos contra os brutos (11143 e 11144), e um consumo do princípio do quarto anulado por uma exportação no fim;
+- 22.2.13. a RAM interna: mede-se a cada tarefa nova (a memória livre e a mínima do sistema, a folga de pilha de cada tarefa). Se ficar crítica (com as ligações TLS e o ecrã, que a gastam mais), passam mais estados para a PSRAM (9.1.1). Com a agregacao_eletrica: 82 KB livres de 289 KB (28,5 %), mínima exata 75 KB; a pilha dela com 5 KB livres de 8 KB. Com a ligacao_local: 62 KB livres (21,6 %), mínima exata 44 KB (15,5 %), com o servidor e os sockets (25.9). Com os estados das duas agregações na PSRAM (9.1.1): 91 KB livres (28,9 %). Com o limiar da PSRAM e as pilhas reduzidas (19.6.3, 19.6.4): 87 KB livres em repouso, e os documentos do ArduinoJson acima de 512 B vão para a PSRAM. Com o ecra (28.4): de 89,9 KB para 76,6 KB livres em repouso (a pilha de 6 KB, 4,6 KB estáticos da LovyanGFX e das partículas, e os buffers do DMA), a mínima exata nos 70 KB;
 - 22.2.14. a tabela de partições para a flash de 32 MB do produto, antes de haver produto em campo, porque mudar a tabela apaga a flash. Hoje ensaia-se numa de 16 MB, onde um trifásico não chega aos 12 meses de rotativos;
 - 22.2.15. por validar em bancada no armazenamento: a reposição total (formata, e apaga também as credenciais do Wi-Fi), uma quarentena, a rotação por idade e por espaço, e a falha da montagem;
 - 22.2.17. por validar em bancada na logs: a rotação ao 17.º ficheiro, uma gravação falhada, as mensagens descartadas numa rajada, e uma falta de energia.
@@ -641,7 +641,7 @@ OPCOES_LISTA(CaminhoParaABase,
 - 22.2.19. a potência contratada recomendada, para a página (que lê os ficheiros pelo `/api/ler` e pelo `/api/descarregar`, 25.7): a curva do ICP (24.6) corrida sobre as médias de 1 min dos ficheiros, para cada escalão do Quadro 12 da ERSE (1,15 a 20,7 kVA, e 27,6 a 41,4 kVA acima disso), com os disparos simulados por escalão e o tempo em cada faixa entre escalões. Os escalões valem nos dois mundos (há trifásicos de 5,75 kVA); um destino monofásico conta só o total, com o k do monofásico; um trifásico, o total e as fases, que um monofásico não conhece (a simulação dele para um trifásico é otimista). Os percentis ficaram de fora: custavam 1,2 MB de PSRAM por ano;
 - 22.2.20. medir o desgaste da flash: o armazenamento conta os blocos escritos por dia, para confirmar em bancada a conta que deixou o elétrico de minuto a minuto (estimativa: décadas, com os 100 000 ciclos da ficha do módulo).
 - 22.2.21. na página (sobre as rotas da ligacao_local, 25.3): julgar os cortes pelo ICP. Antes de cada lacuna dos ficheiros elétricos, ver se a aparente das médias de 1 min estava a subir acima do limiar do ICP; os EVENTO do excesso sem fim, quando os houver, reforçam-no. O produto não julga: mostra só o que existe. A página dá também os âmbitos maiores (os 365 dias, reservados na fórmula dos indicadores, ou o que o utilizador escolher), lendo os ficheiros pelo motor elétrico em WebAssembly;
-- 22.2.22. o `.existeSe` (6.2.19) nos outros sete mundos: só o monofásico com exportação e V1 foi visto em bancada. No codec_mundo, a verificação em compilação garante que as máscaras batem com as listas (8.5); nas outras tarefas, as máscaras foram revistas uma a uma, mas só se veem com um contador desse mundo. A revisão faz-se com a ferramenta `ferramentas/existencia_por_mundo` (ao lado de `inicial` e `reestruturacao`);
+- 22.2.22. o `.existeSe` (6.2.19) nos outros sete mundos: só o monofásico com exportação e V1 foi visto em bancada. No codec_mundo, a verificação em compilação garante que as máscaras batem com as listas (8.5); nas outras tarefas, as máscaras foram revistas uma a uma, mas só se veem com um contador desse mundo. A revisão faz-se com a ferramenta `ferramentas/existencia_por_mundo`;
 - 22.2.23. o núcleo e a prioridade do ecra: ficou no núcleo 1, com a prioridade 1 (28.3.3). O dia típico da agregacao_energia (11 a 20 ms a cada 15 min, 20.1.6.4) atrasa no máximo um quadro. A reconstrução do arranque (as duas agregações, prioridade 2) para as partículas cerca de 2,5 s (o `intervaloMaximoEntreQuadrosMs`, 19056). Fica por ver se isso incomoda com os ecrãs de dados; se sim, a reconstrução cede o processador entre blocos de registos;
 - 22.2.24. o nome mDNS de fábrica do Mostrador: hoje o `nomeMdnsDoMostrador` (4004) vem vazio, e o mDNS desligado de origem. Ou um nome de fábrica (do MAC, como o do AP), ou só o que o utilizador puser na página de configuração;
 - 22.2.25. as rotas para pôr um ficheiro na flash e para apagar um ficheiro, com confirmação em dois passos: o primeiro pedido devolve um código de uso único, e só o segundo, com ele, executa. Os ficheiros dos logs ficam só para ler. A configuração pode trocar-se por um ficheiro novo, mas não se grava tal como chega: passa pelo percurso de escrita, valor a valor, num só lote, tudo ou nada e com o reinício, e o `********` num dado ofuscado mantém o valor gravado (25.5.2), para um ficheiro descarregado, editado e enviado de volta não trocar a palavra-passe por oito asteriscos. Entram pela rota `/api/carregar` (26.6), que só aceita os nomes que o Mostrador usa e entrega cada ficheiro ao dono dele; o armazenamento confere um ficheiro de dados e apaga-o se for inválido;
@@ -662,7 +662,7 @@ OPCOES_LISTA(CaminhoParaABase,
 - 22.2.41. a `PILHA_DA_CONSOLA` (7,3 KB livres de 8 KB): medi-la com o cabo, com os comandos que mostram todas as tarefas, e reduzi-la se der (19.6.4).
 - 22.2.43. o GC9B72 de 360×360, quando chegar (28.2.2): a frequência máxima do SPI, o `invert`, o tempo de um quadro inteiro (estimativa: 26 ms de envio a 80 MHz, mais a PSRAM) e, se não chegar, o envio só da zona que mudou; e a `PILHA_DO_ECRA`, que no 240 gasta 1,8 KB dos 6 KB e pode baixar.
 - 22.2.44. o aviso da licença do Nunito (SIL OFL 1.1, `ferramentas/letra_da_hora/OFL.txt`) nas licenças do produto, a página de configuração ou o manual, quando existirem (28.3.4).
-- 22.2.45. por validar em bancada, vindos do `esquema.md` antigo: a mudança de hora de 2027-03-28, 01:00 UTC (do inverno para o verão), sem a hora a saltar e sem a regra do verão a divergir, com um `EVENTO` da hora legal a passar a UTC+01:00, o dia de 92 quartos, e uma lacuna da Base pelo meio da mudança repartida como as outras; a Base pelo AP (`BASE_PELO_AP`), que nunca correu; e um contador HAN V0 (`HAN0`, com 22.2.22), que pede hardware.
+- 22.2.45. por validar em bancada: a mudança de hora de 2027-03-28, 01:00 UTC (do inverno para o verão), sem a hora a saltar e sem a regra do verão a divergir, com um `EVENTO` da hora legal a passar a UTC+01:00, o dia de 92 quartos, e uma lacuna da Base pelo meio da mudança repartida como as outras; a Base pelo AP (`BASE_PELO_AP`), que nunca correu; e um contador HAN V0 (`HAN0`, com 22.2.22), que pede hardware.
 
 ## 23. Os logs
 
@@ -944,7 +944,7 @@ OPCOES_LISTA(CaminhoParaABase,
 
 ## 28. O ecrã
 
-28.1. **O que faz** (`ecra.h`): a apresentação local, num ecrã redondo. Só lê: não escreve nos dados de ninguém. Falhar não bloqueia nada: o produto fica só sem apresentação local. Migra por fases: a primeira (feita) tem o painel, a hora legal em HH:MM ao centro e o brilho de noite; a seguir vêm os ecrãs de dados (28.5) e os de situação (28.6).
+28.1. **O que faz** (`ecra.h`): a apresentação local, num ecrã redondo. Só lê: não escreve nos dados de ninguém. Falhar não bloqueia nada: o produto fica só sem apresentação local. Faz-se por fases: a primeira (feita) tem o painel, a hora legal em HH:MM ao centro e o brilho de noite; a seguir vêm os ecrãs de dados (28.5) e os de situação (28.6).
 
 28.2. **O painel**, pela LovyanGFX e sem LVGL: os ecrãs são desenhos próprios (arcos, anéis, raios), e não botões nem listas, onde a LVGL ajudaria.
 - 28.2.1. Redondo, por SPI de 4 fios (SCL, SDA, DC, CS, e ainda o RST e o BL por PWM), sem MISO e sem toque. Os pinos e o modelo estão no `vocabulario.h`.
