@@ -475,6 +475,7 @@ OPCOES_LISTA(CaminhoParaABase,
 17.1. **Trazer para a conversa**: este documento; `comum.h` e `vocabulario.h`; os `.h` das tarefas que ela lê ou chama; o `mostrador.ino` e o `dados.h`; o `.ino` antigo da tarefa, só como fonte. Se ela substituir uma implementação mínima, trazer também esse `.h`.
 
 17.2. **No `vocabulario.h`**: o bloco (`BLOCO_DA_<TAREFA>`), a pilha, a prioridade e o núcleo, o bloco de logs (`LOGS_DA_<TAREFA>`, ponto 7.5) e os códigos de log com os nomes deles.
+- 17.2.1. **A memória de quem reserva** (19.6.3): um `malloc` acima de 512 B pode cair na PSRAM. O que tem mesmo de ficar na interna (DMA, um buffer usado com a cache desligada, ou uma interrupção) pede-a pelas capacidades, com o `heap_caps_malloc`. A pilha mede-se e ajusta-se à folga real, e não fica por costume (19.6.4).
 
 17.3. **`<tarefa>_dados.h`**: primeiro a revisão dos dados (ponto 16), decidida na conversa. Depois as `OPCOES_LISTA` e uma linha `DADO` por dado, acabando nos quatro dados comuns (ponto 15). Por cada dado:
 - 17.3.1. o que se faz com ele: o grupo (o assunto), a leitura, a escrita, o ofuscar e o ficheiro;
@@ -501,7 +502,8 @@ OPCOES_LISTA(CaminhoParaABase,
 - 17.9.3. gravar e reler um parâmetro, com o reinício;
 - 17.9.4. a reposição que se aplique;
 - 17.9.5. os dados ofuscados;
-- 17.9.6. `logs`.
+- 17.9.6. `logs`;
+- 17.9.7. a RAM interna (22.2.13): o livre e a mínima exata (8021) sob carga, a `pilhaMinimaLivre` da tarefa, e a conta do 27.7.3.14.7 refeita. Para ver quem reserva, `ferramentas\diagnostico_ram`.
 
 ## 18. A hora
 
@@ -651,7 +653,9 @@ OPCOES_LISTA(CaminhoParaABase,
 - 22.2.36. abrir mais rotas ao remoto quando o servidor existir, a começar pelo `/api/ler` e o `/api/ficheiros`, sem os quais não há gráficos à distância. Em cada uma, é acrescentar `ORIGEM_REMOTA` no registo. O `/api/configuracao` só com o papel de dono confirmado no servidor;
 - 22.2.37. a assinatura em vez da chave enviada (um par de chaves no Mostrador, e um desafio do servidor em cada ligação), de baixa prioridade: com o endereço fixo (27.2.2), só ajuda se o próprio site for atacado, e aí os dados já estariam expostos;
 - 22.2.38. **a RAM interna sob carga simultânea** (27.7.3): a causa está medida e a solução aplicada (19.6.3, 19.6.4): com as quatro cargas e a ota, a mínima exata (8021) passou dos 180 B com falhas aos 65 KB sem falhas. Fica por rever com cada tarefa nova: com o ecrã, a tarefa do dinheiro e a do ambiente, a conta faz-se de novo (27.7.3.14). O `EVENTO` 806 (19.6.2) diz se volta a apertar. Fica por apurar o que parou o envio na única vez em que o túnel se prendeu (27.7.3.15);
-- 22.2.39. por validar na ligacao_remota: o comando `remota` da consola, que só compilou (o `caminho=` foi ensaiado pela rota, que usa o mesmo código), e, com o servidor verdadeiro, o `wss://` com pedidos reais (o TLS só foi visto contra um servidor de eco, e os pedidos só por `ws://`). A `PILHA_DA_LIGACAO_REMOTA` pode baixar: gastou 4,6 KB dos 12 KB.
+- 22.2.39. por validar na ligacao_remota: o comando `remota` da consola, que só compilou (o `caminho=` foi ensaiado pela rota, que usa o mesmo código), e, com o servidor verdadeiro, o `wss://` com pedidos reais (o TLS só foi visto contra um servidor de eco, e os pedidos só por `ws://`). A `PILHA_DA_LIGACAO_REMOTA` pode baixar: gastou 4,6 KB dos 12 KB;
+- 22.2.40. **o limiar da PSRAM na bancada longa** (19.6.3, 27.7.3.14.6): falta confirmar que nenhum `malloc` de 512 a 4096 B do core é usado com a cache desligada. Vê-se como um reinício inesperado (a razão do reset e o `AVISO` do arranque anterior): fecha-se ao fim de semanas de bancada sem nenhum, com as gravações e uma ota pelo meio. Se acontecer, procura-se o `malloc` em causa, porque subir o limiar acima dos 2312 B volta a deixar a receção do Wi-Fi na interna (27.7.3.13.2);
+- 22.2.41. a `PILHA_DA_CONSOLA` (7,3 KB livres de 8 KB): medi-la com o cabo, com os comandos que mostram todas as tarefas, e reduzi-la se der (19.6.4).
 
 ## 23. Os logs
 
@@ -917,7 +921,7 @@ OPCOES_LISTA(CaminhoParaABase,
   - 27.7.3.15. **O túnel preso, corrigido.** Uma vez, com o limiar de 4096 e a RAM esgotada, a tarefa da `ligacao_remota` ficou parada 4,5 min no meio de uma resposta. O socket caiu do lado do PC cerca de 21 s depois, e o aviso do ping (75 s) não correu, porque a mesma tarefa é que o verifica. Enquanto isso, retinha 17 KB de buffers de receção, e voltou sozinha.
     - 27.7.3.15.1. **O defeito, medido**: sem o socket aceitar dados, o `esp_transport_ws_send_raw` devolve `n=0` ao fim do limite de 10 s (registado: 10 001 ms), e o `ligacaoRemotaEnviar` só tratava `n < 0` como falha. Por isso passava ao pedaço seguinte, e esperava outros 10 s por cada um (uma resposta de 265 KB são uns 65 pedaços, até 11 min). Com o servidor a não ler, a tarefa ficou 183 s parada sem verificar o ping, até se cortar a ligação. Pelo código, um `n=0` seguido de recuperação deixaria um buraco numa resposta a 200.
     - 27.7.3.15.2. **A correção**: a falha é não ter ido tudo (`n != quantidade`). Com o servidor a não ler, o túnel fecha aos 10 s com "Um envio falhou", e reabre em 5 s. Em 30 min com as quatro cargas: 116 634 envios inteiros, nenhum curto nem a zero, nenhum fecho do túnel, e 691 respostas de JSON válido, em 691. Os 429 são os esperados (27.8.4).
-    - 27.7.3.15.3. **Por apurar**: o que parou o envio naquela única vez. A hipótese de a caixa de receção do socket (6 entradas) encher e o lwIP deitar fora os ACK não se provocou com uma rajada espaçada. Com a correção, o efeito fica limitado a 10 s.
+    - 27.7.3.15.3. **Por apurar**: o que parou o envio naquela única vez. A hipótese de a caixa de receção do socket (6 entradas) encher e o lwIP deitar fora os ACK não se provocou com uma rajada espaçada. Pode ter vindo do ensaio e não do Mostrador: do servidor de ensaio, do PC ou da rede, que em casa passa por powerline. Os pedidos locais, que iam pela mesma rede, continuaram a responder a 200 nesse ensaio, o que não a inocenta nem a acusa. Com a correção, o efeito fica limitado a 10 s, e é o que conta: uma rede destas também existe em casa dos clientes.
     - 27.7.3.15.4. **Por explicar**: num ensaio da correção, ainda sem o limiar, o túnel fechou de 17 em 17 s sob carga. Não voltou a acontecer em três repetições, uma delas com o mesmo binário.
 - 27.7.4. Por ensaiar: 22.2.39.
 
