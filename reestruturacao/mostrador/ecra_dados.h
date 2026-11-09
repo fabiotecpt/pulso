@@ -8,7 +8,7 @@
 //  OS NÚMEROS
 //    19001 a 19049   os parâmetros; de 19006 para cima ficam para os que vêm
 //                    (a lista dos ecrãs escolhidos, o tempo por ecrã…)
-//    19050 a 19195   o estado; de 19062 para cima ficam para os que vêm (o
+//    19050 a 19195   o estado; de 19063 para cima ficam para os que vêm (o
 //                    ecrã em vigor, a situação em vigor…)
 //    19196 a 19199   os quatro dados comuns
 // ============================================================================
@@ -18,7 +18,7 @@
 // ============================================================================
 
 //  Um painel desconfigurado não é uma situação em que fique: o ecrã inicia-o
-//  logo de novo, e conta-o no reiniciosDoPainel (19058).
+//  logo de novo, e conta-o no reiniciosDoPainel (19061).
 OPCOES_LISTA(SituacaoDoPainel,
              OPCAO(PAINEL_A_INICIAR,    "a_iniciar",    "A iniciar"),
              OPCAO(PAINEL_A_FUNCIONAR,  "a_funcionar",  "A funcionar"),
@@ -89,14 +89,23 @@ DADO(uint32_t, quadrosDesenhados, BLOCO_DO_ECRA + 52, 1, 0,
 DADO(uint16_t, quadrosNoUltimoSegundo, BLOCO_DO_ECRA + 53, 1, SEM_VALOR,
      .rotulo = "Quadros no último segundo", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel")
 
-//  O desenho no sprite e o envio ao painel, juntos.
+//  O desenho no sprite e o envio ao painel, juntos, contando só o tempo em
+//  que a tarefa correu (o contador do FreeRTOS): o que as outras tarefas e a
+//  flash lhe tiram a meio não entra. É o custo de um quadro.
 DADO(int64_t, duracaoDoUltimoQuadroMs, BLOCO_DO_ECRA + 54, 1, SEM_VALOR,
      .rotulo = "Duração do último quadro", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel",
      .tempo = TEMPO_DURACAO)
 
-//  Apanha as pausas da escrita na flash, que param os dois núcleos.
 DADO(int64_t, duracaoMaximaDoQuadroMs, BLOCO_DO_ECRA + 55, 1, SEM_VALOR,
      .rotulo = "Duração máxima do quadro", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel",
+     .tempo = TEMPO_DURACAO)
+
+//  O maior tempo de relógio entre o fim de dois quadros seguidos: o tempo em
+//  que o ecrã esteve parado, venha a pausa de onde vier (a flash, que para os
+//  dois núcleos, as tarefas de prioridade maior, uma nova iniciação do
+//  painel). Devia andar pela cadência, 33 ms.
+DADO(int64_t, intervaloMaximoEntreQuadrosMs, BLOCO_DO_ECRA + 56, 1, SEM_VALOR,
+     .rotulo = "Intervalo máximo entre quadros", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel",
      .tempo = TEMPO_DURACAO)
 
 //  O que o painel responde pelo SDA, lido de ECRA_LEITURA_DO_PAINEL_MS em
@@ -105,14 +114,14 @@ DADO(int64_t, duracaoMaximaDoQuadroMs, BLOCO_DO_ECRA + 55, 1, SEM_VALOR,
 //
 //  O identificador (comando 0x04): os três bytes pela ordem em que chegam. O
 //  GC9A01 deve dar 0x009A01.
-DADO(uint32_t, identificadorDoPainel, BLOCO_DO_ECRA + 56, 1, SEM_VALOR,
+DADO(uint32_t, identificadorDoPainel, BLOCO_DO_ECRA + 57, 1, SEM_VALOR,
      .rotulo = "Identificador do painel", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel",
      .hexadecimal = HEXADECIMAL_JUNTO)
 
 //  O estado do ecrã (comando 0x0A): 0x9C é o booster ligado, fora do sono,
 //  no modo normal e com o ecrã ligado. Um painel reiniciado sozinho volta ao
 //  sono, com o ecrã desligado (0x08).
-DADO(uint8_t, estadoDoPainel, BLOCO_DO_ECRA + 57, 1, SEM_VALOR,
+DADO(uint8_t, estadoDoPainel, BLOCO_DO_ECRA + 58, 1, SEM_VALOR,
      .rotulo = "Estado do painel", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel",
      .hexadecimal = HEXADECIMAL_JUNTO)
 
@@ -120,22 +129,22 @@ DADO(uint8_t, estadoDoPainel, BLOCO_DO_ECRA + 57, 1, SEM_VALOR,
 //  ser os que o painel tinha logo a seguir à iniciação. Um painel que recebeu
 //  lixo como comandos (o DC solto) pode estar ligado e no modo normal, e
 //  mostrar preto com estes trocados.
-DADO(uint8_t, orientacaoDoPainel, BLOCO_DO_ECRA + 60, 1, SEM_VALOR,
+DADO(uint8_t, orientacaoDoPainel, BLOCO_DO_ECRA + 59, 1, SEM_VALOR,
      .rotulo = "Orientação do painel", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel",
      .hexadecimal = HEXADECIMAL_JUNTO)
 
-DADO(uint8_t, formatoDoPixelDoPainel, BLOCO_DO_ECRA + 61, 1, SEM_VALOR,
+DADO(uint8_t, formatoDoPixelDoPainel, BLOCO_DO_ECRA + 60, 1, SEM_VALOR,
      .rotulo = "Formato do pixel do painel", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel",
      .hexadecimal = HEXADECIMAL_JUNTO)
 
 //  As vezes em que o ecrã voltou a iniciar o painel desde o arranque: por o
 //  encontrar desconfigurado, ou por voltar a responder depois de não o fazer.
-DADO(uint32_t, reiniciosDoPainel, BLOCO_DO_ECRA + 58, 1, 0,
+DADO(uint32_t, reiniciosDoPainel, BLOCO_DO_ECRA + 61, 1, 0,
      .rotulo = "Reinícios do painel", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel")
 
 //  Quando a situacaoDoPainel (19050) mudou pela última vez, ou o painel foi
 //  iniciado de novo.
-DADO(int64_t, situacaoDoPainelMudouEmMs, BLOCO_DO_ECRA + 59, 1, SEM_VALOR,
+DADO(int64_t, situacaoDoPainelMudouEmMs, BLOCO_DO_ECRA + 62, 1, SEM_VALOR,
      .rotulo = "Situação do painel mudou", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel",
      .tempo = TEMPO_IDADE)
 

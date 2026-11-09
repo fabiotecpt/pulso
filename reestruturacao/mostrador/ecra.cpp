@@ -17,7 +17,8 @@
 //
 //  A FLASH PÁRA OS DOIS NÚCLEOS enquanto apaga um setor: o código desta
 //  tarefa e o sprite ficam inacessíveis, e as partículas param uns
-//  milissegundos. Não é encravar; vê-se na duracaoMaximaDoQuadroMs.
+//  milissegundos. Não é encravar; vê-se no intervaloMaximoEntreQuadrosMs, e
+//  não na duração do quadro, que conta só o tempo em que a tarefa correu.
 //
 //  A PRIORIDADE É A MAIS BAIXA, no núcleo 1: o trabalho sobre os dados passa
 //  à frente, e as partículas aos soluços dizem que o núcleo está ocupado.
@@ -35,6 +36,7 @@
 #include "configuracao.h"
 #include "rotas.h"
 #include "consola.h"
+#include "letra_da_hora.h"
 
 #include <LovyanGFX.hpp>
 #include <esp_random.h>
@@ -77,6 +79,11 @@ static const int64_t ECRA_UM_SEGUNDO_MS = 1000LL;
 static const float ECRA_RAIO_DE_REFERENCIA = 120.0f;
 
 static const uint8_t ECRA_NUMERO_DE_PARTICULAS = 55;
+
+//  A letra da hora, no tamanho exato do painel: o Nunito Bold com
+//  anti-aliasing, gerado por ferramentas/letra_da_hora (arquitetura.md, 28.3.4).
+static const uint8_t* const ECRA_LETRA_DA_HORA =
+    (MODELO_DO_ECRA == ECRA_GC9B72_360) ? LETRA_DA_HORA_360 : LETRA_DA_HORA_240;
 
 // ---------------------------------------------------------------------------
 //  O painel
@@ -271,8 +278,6 @@ static void ecraDesenharQuadro() {
   if (ecraTemHora) snprintf(texto, sizeof(texto), "%02u:%02u", ecraHora, ecraMinuto);
   else             snprintf(texto, sizeof(texto), "--:--");
   ecraSprite.setTextDatum(textdatum_t::middle_center);
-  ecraSprite.setFont(&fonts::FreeSansBold24pt7b);
-  ecraSprite.setTextSize(escala);
   ecraSprite.setTextColor(lgfx::color565(235, 235, 235));
   ecraSprite.drawString(texto, centro, centro);
 
@@ -364,6 +369,9 @@ static bool ecraIniciarPainel() {
     ecraSprite.setPsram(true);
     ecraSprite.setColorDepth(16);
     if (ecraSprite.createSprite(LARGURA_DO_ECRA, LARGURA_DO_ECRA) == nullptr) return false;
+    //  A letra é do sprite, e lê-se da flash onde está: só as tabelas dos
+    //  12 caracteres vão para a PSRAM.
+    ecraSprite.loadFont(ECRA_LETRA_DA_HORA);
   }
   return true;
 }
@@ -516,6 +524,22 @@ static void ecraComando(char** argumentos, uint8_t quantos) {
 }
 
 // ---------------------------------------------------------------------------
+//  O tempo da tarefa
+// ---------------------------------------------------------------------------
+
+//  O tempo em que esta tarefa correu desde o arranque, em microssegundos (o
+//  contador do FreeRTOS, pelo esp_timer; dá a volta aos 71 min, e só se usam
+//  diferenças). O FreeRTOS só o soma ao trocar de tarefa: o taskYIELD fecha a
+//  conta da fatia em curso, e volta logo, sem outra tarefa de prioridade igual
+//  pronta.
+static uint32_t ecraTempoDaTarefaUs() {
+  taskYIELD();
+  TaskStatus_t info;
+  vTaskGetInfo(nullptr, &info, pdFALSE, eRunning);
+  return (uint32_t)info.ulRunTimeCounter;
+}
+
+// ---------------------------------------------------------------------------
 //  Corpo
 // ---------------------------------------------------------------------------
 
@@ -541,10 +565,12 @@ static void ecraTarefa(void* /*parametro*/) {
   int64_t    ultimaLeituraDoPainel = -ECRA_LEITURA_DO_PAINEL_MS;
   int64_t    inicioDoSegundo       = agoraEmMs();
   uint16_t   quadrosNoSegundo      = 0;
+  int64_t    fimDoQuadroAnterior   = -1;
   TickType_t ultimoAcordar         = xTaskGetTickCount();
 
   for (;;) {
-    const int64_t inicio = agoraEmMs();
+    const int64_t  inicio         = agoraEmMs();
+    const uint32_t inicioNaTarefa = ecraTempoDaTarefaUs();
 
     if (inicio - ultimaLeituraDaHora >= ECRA_LEITURA_DA_HORA_MS) {
       ecraLerHoraEBrilho(d);
@@ -554,12 +580,20 @@ static void ecraTarefa(void* /*parametro*/) {
     ecraDesenharQuadro();
 
     const int64_t fim     = agoraEmMs();
-    const int64_t duracao = fim - inicio;
+    const int64_t duracao = (int64_t)((ecraTempoDaTarefaUs() - inicioNaTarefa + 500u) / 1000u);
     d.duracaoDoUltimoQuadroMs.definir(duracao);
     if (!d.duracaoMaximaDoQuadroMs.valorJaExisteFuncao() ||
         duracao > d.duracaoMaximaDoQuadroMs.valor) {
       d.duracaoMaximaDoQuadroMs.definir(duracao);
     }
+    if (fimDoQuadroAnterior >= 0) {
+      const int64_t intervalo = fim - fimDoQuadroAnterior;
+      if (!d.intervaloMaximoEntreQuadrosMs.valorJaExisteFuncao() ||
+          intervalo > d.intervaloMaximoEntreQuadrosMs.valor) {
+        d.intervaloMaximoEntreQuadrosMs.definir(intervalo);
+      }
+    }
+    fimDoQuadroAnterior = fim;
     d.quadrosDesenhados.definir(d.quadrosDesenhados.valor + 1);
     quadrosNoSegundo++;
     if (fim - inicioDoSegundo >= ECRA_UM_SEGUNDO_MS) {
