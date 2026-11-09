@@ -648,8 +648,8 @@ OPCOES_LISTA(CaminhoParaABase,
 - 22.2.35. a cifra ponta-a-ponta: o bit 0x80 do tipo está reservado no envelope (27.3.4). Fica de fora da primeira versão: quem entrega a página podia alterá-la e roubar a chave;
 - 22.2.36. abrir mais rotas ao remoto quando o servidor existir, a começar pelo `/api/ler` e o `/api/ficheiros`, sem os quais não há gráficos à distância. Em cada uma, é acrescentar `ORIGEM_REMOTA` no registo. O `/api/configuracao` só com o papel de dono confirmado no servidor;
 - 22.2.37. a assinatura em vez da chave enviada (um par de chaves no Mostrador, e um desafio do servidor em cada ligação), de baixa prioridade: com o endereço fixo (27.2.2), só ajuda se o próprio site for atacado, e aí os dados já estariam expostos;
-- 22.2.38. **a RAM interna sob carga simultânea** (27.7.3): com quatro clientes seguidos, a mínima exata (8021) chega aos centenas de bytes, sem falha, mas sem folga. O limite de um pedido em curso por dispositivo no servidor (27.8.4) é obrigatório, e não só uma conveniência. Por apurar: que buffers são (a suspeita são os do Wi-Fi e do lwIP, sempre da interna, e os documentos do ArduinoJson, 22.2.13), e o que acontece a quem pedir memória nesse momento. Rever com o ecrã, que gasta mais; o `EVENTO` 806 (19.6.2) diz quando volta a acontecer;
-- 22.2.39. por validar na ligacao_remota: o comando `remota` da consola, que só compilou (o `caminho=` foi ensaiado pela rota, que usa o mesmo código), o túnel com uma descarga da ota ao mesmo tempo, e, com o servidor verdadeiro, o `wss://` com pedidos reais (o TLS só foi visto contra um servidor de eco, e os pedidos só por `ws://`). A `PILHA_DA_LIGACAO_REMOTA` pode baixar: gastou 4,6 KB dos 12 KB.
+- 22.2.38. **a RAM interna sob carga simultânea** (27.7.3): a causa está medida: são os buffers de receção do Wi-Fi e os `pbuf` do TCP, que a regra do core (até 4096 B, primeiro a interna) mete na RAM interna. Com quatro clientes seguidos, a mínima exata (8021) chega aos 180 B e há reservas a falhar: as de envio do Wi-Fi, e duas vezes em duas a descarga da ota. O `heap_caps_malloc_extmem_enable(512)` no arranque resolve-o na bancada (47,7 KB, sem falhas, com a ota a descarregar). Por decidir com o utilizador: aplicá-lo ao produto (27.7.3.14). Por apurar: o túnel preso uma vez durante 4,5 min (27.7.3.15). Rever com o ecrã, que gasta mais; o `EVENTO` 806 (19.6.2) diz quando volta a acontecer;
+- 22.2.39. por validar na ligacao_remota: o comando `remota` da consola, que só compilou (o `caminho=` foi ensaiado pela rota, que usa o mesmo código), e, com o servidor verdadeiro, o `wss://` com pedidos reais (o TLS só foi visto contra um servidor de eco, e os pedidos só por `ws://`). A `PILHA_DA_LIGACAO_REMOTA` pode baixar: gastou 4,6 KB dos 12 KB.
 
 ## 23. Os logs
 
@@ -870,7 +870,38 @@ OPCOES_LISTA(CaminhoParaABase,
   | 27.7.3.7 | as quatro ao mesmo tempo | 5,6 KB |
 
   - 27.7.3.8. Com as quatro ao mesmo tempo durante 30 min (302 voltas, das 23:40 às 00:10, com a passagem dos quartos e do dia), a mínima desceu aos 304 B (os `EVENTO` 806: 10 KB aos 25 s, 3 KB aos 3 min, 304 B aos 29 min). Não houve reinícios nem respostas cortadas: as grandes vieram todas a 200, e os 429 esperados nas rajadas. Volta sempre aos 58 KB livres: não é uma fuga. A mínima vista (8023) ficou nos 12 KB, por isso os apertos fundos são curtos.
-  - 27.7.3.9. **O que se conclui**: o custo vem de muitos pedidos ao mesmo tempo, e não do túnel nem da hora. Os momentos dos eventos não coincidem com os quartos de hora. Duas portas com um pedido cada deixam 27 KB; o que esgota a RAM é somar-lhes as rajadas. Por isso o limite do servidor (27.8.4) é obrigatório (22.2.38).
+  - 27.7.3.9. **O que se conclui**: o custo vem de muitos pedidos ao mesmo tempo, e não do túnel nem da hora. Os momentos dos eventos não coincidem com os quartos de hora. Duas portas com um pedido cada deixam 27 KB; o que esgota a RAM é somar-lhes as rajadas. Por isso o limite do servidor (27.8.4) é obrigatório (22.2.38). A causa vem a seguir: os três pontos 27.7.3.10 a 27.7.3.12 estão medidos por chamador, com a compilação de `ferramentas\diagnostico_ram`.
+  - 27.7.3.10. **Quem reserva**, em 2026-11-09, com as quatro cargas durante 5 min: de 54,8 KB livres em repouso à mínima de 3,8 KB. A contabilidade fecha: o que não tem chamador (`total - livre - contabilizado`) mexeu 1 KB. As pilhas não explicam a descida: são 162 KB fixos, das 28 tarefas, e nenhuma se criou durante a carga. A `pilhaMinimaLivre` é a marca de água do FreeRTOS: um mínimo real desde o arranque, sem a hora.
+
+    | N.º | Quem | Na mínima, acima do repouso | Soma dos picos | Nota |
+    |---|---|---|---|---|
+    | 27.7.3.10.1 | Wi-Fi, receção (`wifi_malloc` < `esf_buf_alloc_dynamic` < `wDev_IndicateFrame`) | 29,3 KB | 34,3 KB | 2312 B por trama, mesmo num ACK, até o lwIP a tratar; o Arduino configura até 32, ou seja, 77 KB com o que o heap acrescenta |
+    | 27.7.3.10.2 | lwIP, envio (`pbuf_alloc` < `tcp_pbuf_prealloc`) | 15,9 KB | 32,4 KB | 1528 B por segmento, guardado até ao ACK |
+    | 27.7.3.10.3 | Wi-Fi, envio (`ieee80211_alloc_tx_buf`) | 1,7 KB | 20,0 KB | 1626 B, pedidos explicitamente na interna com DMA; é onde as falhas acontecem |
+    | 27.7.3.10.4 | cliente da Base (`NetworkClientRxBuffer`) | 1,5 KB | 1,5 KB | |
+    | 27.7.3.10.5 | lwIP, ligações (`do_memp_malloc_pool`, incluindo os TIME_WAIT) | 0,8 KB | 3,4 KB | as ligações novas custam pouco |
+    | 27.7.3.10.6 | ArduinoJson (22.2.13) | 0 | 10,7 KB | não coincidiu com a mínima |
+    | 27.7.3.10.7 | ficheiros (`__smakebuf_r`, 4096 B por ficheiro aberto) | 0 | 17,9 KB | não coincidiu com a mínima |
+
+  - 27.7.3.11. **O que falha**: 599 reservas em 5 min, e 5302 em 30 min, sem reinícios. Quase todas são do envio do Wi-Fi: a função devolve falta de memória, o TCP volta a tentar, e os pedidos saem a 200. Começam muito antes da mínima, com 15 KB livres, por dois motivos: esse pedido só serve com DMA, e 7,8 KB dos livres são a memória RTC, sem DMA; e o maior bloco já é menor do que os livres. Em 30 min, com 884 B livres na fotografia (a mínima exata foi de 180 B), o maior bloco era de 212 B. Em 100 ms de amostra, dos 5 min: 1490 de 3008 abaixo dos 20 KB, 309 abaixo dos 10 KB e 19 abaixo dos 6 KB. A mínima vista (8023) não os apanha.
+  - 27.7.3.12. **A ota no meio da carga** (22.2.39): com o core por omissão, a descarga falhou duas vezes em duas. Uma com "A descarga parou a meio" (12): o AES por DMA pediu 1600 B com 7,4 KB de DMA livres e o maior bloco de 1588 B. A outra com "Sem memória" (14): os 4096 B do `otaDescarregar`, com 14,9 KB livres e o maior bloco de 3956 B. Não houve reinício, e a ota tenta de novo em 15 min (26.3.1).
+  - 27.7.3.13. **Os ensaios A/B**: o `heap_caps_malloc_extmem_enable(N)` manda para a PSRAM primeiro os `malloc` acima de N bytes (o core traz 4096). Mudar só isto confirma a causa:
+
+    | N.º | Limiar | Ensaio | Mínima | Falhas |
+    |---|---|---|---|---|
+    | 27.7.3.13.1 | 4096, o do core | 30 min | exata 180 B | 5302 |
+    | 27.7.3.13.2 | 2400, a receção fica na interna | 150 s | 14,4 KB | 0 |
+    | 27.7.3.13.3 | 1024 | 150 s | 49,2 KB | 0 |
+    | 27.7.3.13.4 | 512, desde o arranque | 30 min, com a ota a descarregar | exata 47,7 KB | 0 |
+    | 27.7.3.13.5 | 256 | 150 s | 49,0 KB | 0 |
+    | 27.7.3.13.6 | 512, com `WiFi.useStaticBuffers(true)` | 5 min | exata 36,0 KB | 0 |
+
+    - 27.7.3.13.7. Em 27.7.3.13.2, .3 e .5, o limiar mudou-se em funcionamento, sobre um arranque a 512. Nos outros, vale desde o arranque.
+    - 27.7.3.13.8. Com 512 desde o arranque, o repouso sobe de 54 KB para 66 KB livres, o maior bloco fica nos 31,7 KB, a mínima de DMA fica nos 39,9 KB, e a PSRAM desce dos 7,46 MB aos 7,33 MB. A ota descarregou em 2 ensaios de 2.
+    - 27.7.3.13.9. A velocidade não muda: com um só cliente, o `/api/estados` leva 0,52 a 0,56 s com 4096, e 0,54 a 0,55 s com 512. Em 30 min, 1728 pedidos locais e 1017 pelo túnel com 4096; 1743 e 1057 com 512.
+    - 27.7.3.13.10. Os buffers estáticos do Wi-Fi tiram a oscilação (só 7 KB entre o repouso e a mínima), mas custam 22 KB em repouso: 43,5 KB livres. Ficam como recurso, se o ecrã precisar de um chão previsível.
+  - 27.7.3.14. **A proposta, por decidir** (22.2.38): uma linha no início do `sistemaIniciar`, antes do Wi-Fi: `heap_caps_malloc_extmem_enable(512)`. O que ainda não está provado, e só a bancada longa diz: que nenhum `malloc` de 512 a 4096 B do core seja usado com a cache desligada. A receção e os `pbuf` na PSRAM são o que o ESP-IDF faz com a opção `CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP`, e os 30 min com a ota, que apaga e grava a flash, passaram sem reinícios.
+  - 27.7.3.15. **Por apurar: o túnel preso.** Uma vez, com o limiar de 4096 e a RAM esgotada, a tarefa da `ligacao_remota` ficou parada 4,5 min no meio de uma resposta: os 20 s do servidor de ensaio fecharam-lhe o túnel, e o aviso do ping (75 s) não correu, porque a mesma tarefa é que o verifica. Enquanto isso, retinha 17 KB de buffers de receção, e voltou sozinha. Não se repetiu em 30 min com o mesmo limiar, nem com 512, e o servidor parado a meio de uma resposta não o provoca. A suspeita, por provar: um envio bloqueante sem limite, até o TCP desistir.
 - 27.7.4. Por ensaiar: 22.2.39.
 
 27.8. **O servidor**, por fazer (22.2.31). As linhas gerais decididas:
