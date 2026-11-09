@@ -60,7 +60,7 @@ static const int64_t ECRA_CADENCIA_MS = 33LL;
 //  A hora e o brilho não mudam a cada quadro: leem-se a esta cadência.
 static const int64_t ECRA_LEITURA_DA_HORA_MS = 250LL;
 
-//  O identificador e o estado do painel, pelo SDA (22.2.42).
+//  O identificador e o estado do painel, pelo SDA (arquitetura.md, 28.2.3).
 static const int64_t ECRA_LEITURA_DO_PAINEL_MS = 5000LL;
 static const uint8_t COMANDO_DO_IDENTIFICADOR  = 0x04;
 static const uint8_t COMANDO_DO_ESTADO         = 0x0A;
