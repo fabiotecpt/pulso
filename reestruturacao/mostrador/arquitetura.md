@@ -662,6 +662,7 @@ OPCOES_LISTA(CaminhoParaABase,
 - 22.2.41. a `PILHA_DA_CONSOLA` (7,3 KB livres de 8 KB): medi-la com o cabo, com os comandos que mostram todas as tarefas, e reduzi-la se der (19.6.4).
 - 22.2.43. o GC9B72 de 360×360, quando chegar (28.2.2): a frequência máxima do SPI, o `invert`, o tempo de um quadro inteiro (estimativa: 26 ms de envio a 80 MHz, mais a PSRAM) e, se não chegar, o envio só da zona que mudou; e a `PILHA_DO_ECRA`, que no 240 gasta 1,8 KB dos 6 KB e pode baixar.
 - 22.2.44. o aviso da licença do Nunito (SIL OFL 1.1, `ferramentas/letra_da_hora/OFL.txt`) nas licenças do produto, a página de configuração ou o manual, quando existirem (28.3.4).
+- 22.2.45. por validar em bancada, vindos do `esquema.md` antigo: a mudança de hora de 2027-03-28, 01:00 UTC (do inverno para o verão), sem a hora a saltar e sem a regra do verão a divergir, com um `EVENTO` da hora legal a passar a UTC+01:00, o dia de 92 quartos, e uma lacuna da Base pelo meio da mudança repartida como as outras; a Base pelo AP (`BASE_PELO_AP`), que nunca correu; e um contador HAN V0 (`HAN0`, com 22.2.22), que pede hardware.
 
 ## 23. Os logs
 

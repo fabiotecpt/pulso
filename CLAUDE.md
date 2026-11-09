@@ -8,7 +8,7 @@ Projeto ESP32 em Arduino: migração do Mostrador antigo, tarefa a tarefa, para 
 
 1.2. **`reestruturacao\mostrador`**: o projeto novo, onde se altera e compila. O que uma tarefa expõe às outras vive nos comuns desta pasta (`vocabulario.h`, `comum.h`, `modbus.h`, …) e no `.h` dela.
 
-1.3. **`arquitetura.md`** é o documento vivo durante a migração. As pendências registadas nele (ponto 22) contam como autorizadas. O `esquema.md` antigo é só referência.
+1.3. **`arquitetura.md`** é o único documento de trabalho. As pendências registadas nele (ponto 22) contam como autorizadas. O `esquema.md` antigo é só referência.
 
 1.4. **A unidade de trabalho é a tarefa**: a tarefa do projeto antigo migra para o projeto novo de acordo com o `arquitetura.md`. Estado atual:
 
@@ -21,7 +21,7 @@ Projeto ESP32 em Arduino: migração do Mostrador antigo, tarefa a tarefa, para 
 
 A `rotas.ino` antiga não é tarefa: reparte-se pelas tarefas que a usam. Esta tabela atualiza-se no fim de cada tarefa.
 
-1.5. **Passo do fim da migração**: criar um `esquema.md` novo em `reestruturacao\mostrador`, atualizado a partir do `arquitetura.md`, que passa a ser o documento de trabalho. O `esquema.md` antigo fica em `inicial` sem alterações. Nessa altura atualiza-se este ficheiro.
+1.5. **A migração está terminada**: tudo o que funcionava no `inicial` está no projeto novo. O que falta ao `ecra` e à `ligacao_remota` já faltava no `inicial` e é trabalho novo, registado no `arquitetura.md`. Não há `esquema.md` novo: dois documentos de trabalho desatualizavam-se um do outro. O que ficou pendente no `esquema.md` antigo e ainda vale passou para o ponto 22 do `arquitetura.md`; o antigo fica em `inicial` sem alterações.
 
 1.6. **`ensaios`**: ensaios no PC do código puro do projeto novo, compilado tal como está em `reestruturacao\mostrador` (não é uma cópia). `ensaios\motor_de_energia\correr.cmd` compila o `motor_de_energia.cpp` para WebAssembly (LLVM, em `C:\Program Files\LLVM`) e corre-o no Node; o `ensaios\motor_eletrico\correr.cmd` faz o mesmo ao `motor_eletrico.cpp`. Uma mudança num motor corre o ensaio dele; se mudar o comportamento, o ensaio atualiza-se na mesma passagem.
 
