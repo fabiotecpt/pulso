@@ -23,9 +23,9 @@
 //  à frente, e as partículas aos soluços dizem que o núcleo está ocupado.
 //
 //  O PAINEL LÊ-SE PELO SDA, de 5 em 5 s, porque o módulo não tem MISO: o
-//  identificador e o estado. Um painel reiniciado sozinho (fora do estado de
-//  funcionamento) inicia-se de novo, sem reiniciar o produto (arquitetura.md,
-//  28.2.3).
+//  identificador, o estado, a orientação e o formato do pixel. Um painel
+//  desconfigurado, ou que volta depois de não responder, inicia-se de novo,
+//  sem reiniciar o produto (arquitetura.md, 28.2.4).
 // ============================================================================
 
 #include "ecra.h"
@@ -64,6 +64,8 @@ static const int64_t ECRA_LEITURA_DA_HORA_MS = 250LL;
 static const int64_t ECRA_LEITURA_DO_PAINEL_MS = 5000LL;
 static const uint8_t COMANDO_DO_IDENTIFICADOR  = 0x04;
 static const uint8_t COMANDO_DO_ESTADO         = 0x0A;
+static const uint8_t COMANDO_DA_ORIENTACAO     = 0x0B;
+static const uint8_t COMANDO_DO_FORMATO_DO_PIXEL = 0x0C;
 
 //  Sem painel ou sem sprite, tenta-se de novo a esta cadência.
 static const int64_t ECRA_NOVA_TENTATIVA_MS = 10000LL;
@@ -321,6 +323,52 @@ static void ecraLerHoraEBrilho(EstadoEcra& d) {
 }
 
 // ---------------------------------------------------------------------------
+//  O arranque do painel
+// ---------------------------------------------------------------------------
+
+//  A orientação (0x0B) e o formato do pixel (0x0C) que o painel tinha logo a
+//  seguir à última iniciação: é contra eles que se confere. Um painel que
+//  recebeu lixo como comandos (o DC solto) pode dizer que está ligado e no
+//  modo normal (0x0A), e mostrar preto com estes trocados.
+static uint8_t ecraOrientacaoDeReferencia = 0;
+static uint8_t ecraFormatoDeReferencia    = 0;
+static bool    ecraPainelJaIniciado       = false;
+
+//  Os comandos de leitura que não têm bit de espera.
+static uint8_t ecraLerByte(uint8_t comando) {
+  return (uint8_t)(ecraPainel.lerComando(comando, 1, 0) & 0xFFu);
+}
+
+//  Falso sem painel ou sem sprite; a tarefa tenta de novo mais tarde. Serve
+//  também para iniciar de novo um painel desconfigurado: o RST e a sequência
+//  de iniciação, e o brilho volta na leitura seguinte da hora.
+static bool ecraIniciarPainel() {
+  //  A iniciação da LovyanGFX liga outra vez a luz ao LEDC, e o core 3.x
+  //  recusa ligar um pino que já está ligado ("already attached"): a luz
+  //  ficava como saída simples, a 0, e o ecrã preto para sempre. Solta-se
+  //  antes.
+  if (ecraPainelJaIniciado) ledcDetach(PINO_DO_ECRA_LUZ);
+
+  if (!ecraPainel.init()) return false;
+  ecraPainelJaIniciado = true;
+  ecraPainel.setRotation(0);
+  ecraPainel.setBrightness(0);   // às escuras até ao primeiro quadro
+  ecraPainel.fillScreen(TFT_BLACK);
+  ecraBrilhoAplicado = 0;
+
+  ecraPainel.waitDMA();
+  ecraOrientacaoDeReferencia = ecraLerByte(COMANDO_DA_ORIENTACAO);
+  ecraFormatoDeReferencia    = ecraLerByte(COMANDO_DO_FORMATO_DO_PIXEL);
+
+  if (ecraSprite.getBuffer() == nullptr) {
+    ecraSprite.setPsram(true);
+    ecraSprite.setColorDepth(16);
+    if (ecraSprite.createSprite(LARGURA_DO_ECRA, LARGURA_DO_ECRA) == nullptr) return false;
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
 //  A publicação
 // ---------------------------------------------------------------------------
 
@@ -329,28 +377,6 @@ static void ecraPublicar(EstadoEcra& d, int64_t agora) {
   d.pilhaTotal.definir(PILHA_DO_ECRA);
   d.estadoAtualizadoEmMs.definir(agora);
   estadoDaTarefa.publicar(d);
-}
-
-// ---------------------------------------------------------------------------
-//  O arranque do painel
-// ---------------------------------------------------------------------------
-
-//  Falso sem painel ou sem sprite; a tarefa tenta de novo mais tarde. Serve
-//  também para iniciar de novo um painel reiniciado sozinho: o RST e a
-//  sequência de iniciação, e o brilho volta na leitura seguinte da hora.
-static bool ecraIniciarPainel() {
-  if (!ecraPainel.init()) return false;
-  ecraPainel.setRotation(0);
-  ecraPainel.setBrightness(0);   // às escuras até ao primeiro quadro
-  ecraPainel.fillScreen(TFT_BLACK);
-  ecraBrilhoAplicado = 0;
-
-  if (ecraSprite.getBuffer() == nullptr) {
-    ecraSprite.setPsram(true);
-    ecraSprite.setColorDepth(16);
-    if (ecraSprite.createSprite(LARGURA_DO_ECRA, LARGURA_DO_ECRA) == nullptr) return false;
-  }
-  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -370,16 +396,37 @@ static bool ecraIdentificadorCerto(uint32_t identificador) {
   return identificador != 0x000000u && identificador != 0xFFFFFFu;
 }
 
-//  Entre dois quadros, com o DMA do anterior acabado. A readCommand junta os
-//  bytes com o primeiro em baixo; o identificador escreve-se pela ordem em que
-//  chegam, para se ler como na ficha. Os logs saem só nas transições.
-static void ecraLerPainel(EstadoEcra& d, int64_t agora) {
+//  O identificador, o estado, a orientação e o formato do pixel, para o
+//  estado. Entre dois quadros, com o DMA do anterior acabado. A readCommand
+//  junta os bytes com o primeiro em baixo; o identificador escreve-se pela
+//  ordem em que chegam, para se ler como na ficha.
+static uint32_t ecraLerRegistosDoPainel(EstadoEcra& d) {
   ecraPainel.waitDMA();
   const uint32_t cru           = ecraPainel.lerComando(COMANDO_DO_IDENTIFICADOR, 3, 1);
   const uint32_t identificador = ((cru & 0xFFu) << 16) | (cru & 0xFF00u) | ((cru >> 16) & 0xFFu);
-  const uint8_t  estado = (uint8_t)(ecraPainel.lerComando(COMANDO_DO_ESTADO, 1, 0) & 0xFFu);
   d.identificadorDoPainel.definir(identificador);
-  d.estadoDoPainel.definir(estado);
+  d.estadoDoPainel.definir(ecraLerByte(COMANDO_DO_ESTADO));
+  d.orientacaoDoPainel.definir(ecraLerByte(COMANDO_DA_ORIENTACAO));
+  d.formatoDoPixelDoPainel.definir(ecraLerByte(COMANDO_DO_FORMATO_DO_PIXEL));
+  return identificador;
+}
+
+//  Inicia o painel de novo e lê-o logo, para o estado não ficar com o que
+//  causou a iniciação.
+static void ecraIniciarDeNovo(EstadoEcra& d, int64_t agora) {
+  ecraMudarSituacao(d, PAINEL_A_INICIAR, agora);
+  ecraPublicar(d, agora);
+  d.reiniciosDoPainel.definir(d.reiniciosDoPainel.valor + 1);
+  const bool    iniciado = ecraIniciarPainel();
+  const int64_t depois   = agoraEmMs();
+  if (iniciado) ecraLerRegistosDoPainel(d);
+  ecraMudarSituacao(d, iniciado ? PAINEL_A_FUNCIONAR : PAINEL_SEM_RESPOSTA, depois);
+  d.situacaoDoPainelMudouEmMs.definir(depois);
+}
+
+//  Os logs saem só nas transições.
+static void ecraVigiarPainel(EstadoEcra& d, int64_t agora) {
+  const uint32_t identificador = ecraLerRegistosDoPainel(d);
 
   if (!ecraIdentificadorCerto(identificador)) {
     if (d.situacaoDoPainel.valor != PAINEL_SEM_RESPOSTA) {
@@ -389,25 +436,29 @@ static void ecraLerPainel(EstadoEcra& d, int64_t agora) {
     return;
   }
 
+  //  Enquanto não respondeu, não se sabe o que recebeu: um fio solto faz dos
+  //  pixels comandos ao acaso, e há registos que nenhuma leitura mostra.
+  //  Inicia-se sempre de novo.
   if (d.situacaoDoPainel.valor == PAINEL_SEM_RESPOSTA) {
     registarLog(LOG_NOTA, LOG_PAINEL_VOLTOU, 0);
+    ecraIniciarDeNovo(d, agora);
+    return;
   }
 
-  if (estado == ESTADO_DO_PAINEL_A_FUNCIONAR) {
+  const uint8_t estado     = d.estadoDoPainel.valor;
+  const uint8_t orientacao = d.orientacaoDoPainel.valor;
+  const uint8_t formato    = d.formatoDoPixelDoPainel.valor;
+  if (estado == ESTADO_DO_PAINEL_A_FUNCIONAR && orientacao == ecraOrientacaoDeReferencia &&
+      formato == ecraFormatoDeReferencia) {
     ecraMudarSituacao(d, PAINEL_A_FUNCIONAR, agora);
     return;
   }
 
-  //  Responde, mas fora do estado de funcionamento: reiniciou-se sozinho, e
-  //  voltou ao sono com o ecrã desligado. Inicia-se de novo.
-  registarLog(LOG_AVISO, LOG_PAINEL_REINICIADO, (int32_t)estado);
-  ecraMudarSituacao(d, PAINEL_A_INICIAR, agora);
-  ecraPublicar(d, agora);
-  d.reiniciosDoPainel.definir(d.reiniciosDoPainel.valor + 1);
-  const bool iniciado = ecraIniciarPainel();
-  const int64_t depois = agoraEmMs();
-  ecraMudarSituacao(d, iniciado ? PAINEL_A_FUNCIONAR : PAINEL_SEM_RESPOSTA, depois);
-  d.situacaoDoPainelMudouEmMs.definir(depois);
+  //  Responde, mas desconfigurado: reiniciou-se sozinho (o sono, 0x08), ou
+  //  recebeu comandos que não eram para ele.
+  registarLog(LOG_AVISO, LOG_PAINEL_DESCONFIGURADO,
+              (int32_t)((uint32_t)estado | ((uint32_t)orientacao << 8) | ((uint32_t)formato << 16)));
+  ecraIniciarDeNovo(d, agora);
 }
 
 // ---------------------------------------------------------------------------
@@ -530,7 +581,7 @@ static void ecraTarefa(void* /*parametro*/) {
 
     //  Fora da duração do quadro: é vigilância, e não desenho.
     if (fim - ultimaLeituraDoPainel >= ECRA_LEITURA_DO_PAINEL_MS) {
-      ecraLerPainel(d, fim);
+      ecraVigiarPainel(d, fim);
       ultimaLeituraDoPainel = agoraEmMs();
     }
 
@@ -553,8 +604,12 @@ static void ecraTraduzirIniciado(int32_t valor, char* destino, size_t tamanho) {
   snprintf(destino, tamanho, "%ld×%ld", (long)valor, (long)valor);
 }
 
-static void ecraTraduzirEstado(int32_t valor, char* destino, size_t tamanho) {
-  snprintf(destino, tamanho, "estado 0x%02lX", (unsigned long)(valor & 0xFF));
+//  estado | orientação << 8 | formato do pixel << 16, como se leram.
+static void ecraTraduzirDesconfigurado(int32_t valor, char* destino, size_t tamanho) {
+  const uint32_t v = (uint32_t)valor;
+  snprintf(destino, tamanho, "estado 0x%02lX, orientação 0x%02lX, pixel 0x%02lX",
+           (unsigned long)(v & 0xFFu), (unsigned long)((v >> 8) & 0xFFu),
+           (unsigned long)((v >> 16) & 0xFFu));
 }
 
 static void ecraTraduzirIdentificador(int32_t valor, char* destino, size_t tamanho) {
@@ -574,7 +629,7 @@ void ecraIniciar() {
   }
 
   LOGS_REGISTAR_TRADUTOR(LOG_ECRA_INICIADO,       ecraTraduzirIniciado);
-  LOGS_REGISTAR_TRADUTOR(LOG_PAINEL_REINICIADO,   ecraTraduzirEstado);
+  LOGS_REGISTAR_TRADUTOR(LOG_PAINEL_DESCONFIGURADO, ecraTraduzirDesconfigurado);
   LOGS_REGISTAR_TRADUTOR(LOG_PAINEL_SEM_RESPOSTA, ecraTraduzirIdentificador);
 
   rotasRegistar(ROTA_ECRA_ADORMECER, METODO_DA_ROTA_POST, ORIGEM_LOCAL, true, ecraRotaAdormecer,

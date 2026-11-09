@@ -8,7 +8,7 @@
 //  OS NÚMEROS
 //    19001 a 19049   os parâmetros; de 19006 para cima ficam para os que vêm
 //                    (a lista dos ecrãs escolhidos, o tempo por ecrã…)
-//    19050 a 19195   o estado; de 19060 para cima ficam para os que vêm (o
+//    19050 a 19195   o estado; de 19062 para cima ficam para os que vêm (o
 //                    ecrã em vigor, a situação em vigor…)
 //    19196 a 19199   os quatro dados comuns
 // ============================================================================
@@ -17,8 +17,8 @@
 //  As opções
 // ============================================================================
 
-//  Um painel reiniciado sozinho não é uma situação em que fique: o ecrã
-//  inicia-o logo de novo, e conta-o no reiniciosDoPainel (19058).
+//  Um painel desconfigurado não é uma situação em que fique: o ecrã inicia-o
+//  logo de novo, e conta-o no reiniciosDoPainel (19058).
 OPCOES_LISTA(SituacaoDoPainel,
              OPCAO(PAINEL_A_INICIAR,    "a_iniciar",    "A iniciar"),
              OPCAO(PAINEL_A_FUNCIONAR,  "a_funcionar",  "A funcionar"),
@@ -116,8 +116,20 @@ DADO(uint8_t, estadoDoPainel, BLOCO_DO_ECRA + 57, 1, SEM_VALOR,
      .rotulo = "Estado do painel", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel",
      .hexadecimal = HEXADECIMAL_JUNTO)
 
-//  As vezes em que o ecrã voltou a iniciar o painel desde o arranque, por o
-//  encontrar fora do estado de funcionamento (um painel reiniciado sozinho).
+//  A orientação (comando 0x0B) e o formato do pixel (comando 0x0C): têm de
+//  ser os que o painel tinha logo a seguir à iniciação. Um painel que recebeu
+//  lixo como comandos (o DC solto) pode estar ligado e no modo normal, e
+//  mostrar preto com estes trocados.
+DADO(uint8_t, orientacaoDoPainel, BLOCO_DO_ECRA + 60, 1, SEM_VALOR,
+     .rotulo = "Orientação do painel", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel",
+     .hexadecimal = HEXADECIMAL_JUNTO)
+
+DADO(uint8_t, formatoDoPixelDoPainel, BLOCO_DO_ECRA + 61, 1, SEM_VALOR,
+     .rotulo = "Formato do pixel do painel", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel",
+     .hexadecimal = HEXADECIMAL_JUNTO)
+
+//  As vezes em que o ecrã voltou a iniciar o painel desde o arranque: por o
+//  encontrar desconfigurado, ou por voltar a responder depois de não o fazer.
 DADO(uint32_t, reiniciosDoPainel, BLOCO_DO_ECRA + 58, 1, 0,
      .rotulo = "Reinícios do painel", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel")
 

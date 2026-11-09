@@ -734,7 +734,7 @@ enum : uint16_t {
 
   // --- o ecra ---------------------------------------------------------------
   LOG_ECRA_INICIADO                   = LOGS_DO_ECRA + 1,   // valor = largura do painel
-  LOG_PAINEL_REINICIADO               = LOGS_DO_ECRA + 2,   // valor = estado lido (0x0A)
+  LOG_PAINEL_DESCONFIGURADO           = LOGS_DO_ECRA + 2,   // valor = estado | orientação << 8 | pixel << 16
   LOG_PAINEL_SEM_RESPOSTA             = LOGS_DO_ECRA + 3,   // valor = identificador lido (0x04)
   LOG_PAINEL_VOLTOU                   = LOGS_DO_ECRA + 4,
 
@@ -882,7 +882,7 @@ static constexpr NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_CHAVE_DO_TUNEL_APAGADA,    "Chave do túnel apagada"},
     {LOG_TUNEL_ASSOCIADO,           "Associado a uma conta"},
     {LOG_ECRA_INICIADO,             "Ecrã iniciado"},
-    {LOG_PAINEL_REINICIADO,         "Painel reiniciado sozinho"},
+    {LOG_PAINEL_DESCONFIGURADO,     "Painel desconfigurado"},
     {LOG_PAINEL_SEM_RESPOSTA,       "Painel sem resposta"},
     {LOG_PAINEL_VOLTOU,             "Painel voltou a responder"},
 
