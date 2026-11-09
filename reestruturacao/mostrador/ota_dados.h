@@ -154,46 +154,51 @@ DADO(uint32_t, bytesGravados, BLOCO_DA_OTA + 14, 1, SEM_VALOR,
 DADO(Texto, particaoEmExecucao, BLOCO_DA_OTA + 15, 15, SEM_VALOR,
      .rotulo = "Partição em execução", .leitura = CANAIS_DE_CONSULTA, .grupo = "particoes")
 
-DADO(EstadoDaImagem, estadoDaImagem, BLOCO_DA_OTA + 16, 1, SEM_VALOR,
+//  A versão deste firmware, ao lado da versaoNaOutraParticao. Não muda em
+//  execução: é o valor de fábrica, como o versaoDoFirmware da sistema.
+DADO(Texto, versaoEmExecucao, BLOCO_DA_OTA + 16, 23, VERSAO_DO_FIRMWARE,
+     .rotulo = "Versão em execução", .leitura = CANAIS_DE_CONSULTA, .grupo = "particoes")
+
+DADO(EstadoDaImagem, estadoDaImagem, BLOCO_DA_OTA + 17, 1, SEM_VALOR,
      .rotulo = "Estado da imagem em execução", .leitura = CANAIS_DE_CONSULTA, .grupo = "particoes")
 
-DADO(OrigemDaImagem, origemDaImagem, BLOCO_DA_OTA + 17, 1, SEM_VALOR,
+DADO(OrigemDaImagem, origemDaImagem, BLOCO_DA_OTA + 18, 1, SEM_VALOR,
      .rotulo = "Origem da imagem em execução", .leitura = CANAIS_DE_CONSULTA, .grupo = "particoes")
 
 //  Só quando a confirmação foi deste arranque.
-DADO(int64_t, imagemConfirmadaEmMs, BLOCO_DA_OTA + 18, 1, SEM_VALOR,
+DADO(int64_t, imagemConfirmadaEmMs, BLOCO_DA_OTA + 19, 1, SEM_VALOR,
      .rotulo = "Imagem confirmada", .leitura = CANAIS_DE_CONSULTA, .grupo = "particoes",
      .tempo = TEMPO_ISO)
 
 //  O prazo da confirmação: depois dele, volta-se à versão anterior.
-DADO(int64_t, confirmacaoAteEmMs, BLOCO_DA_OTA + 19, 1, SEM_VALOR,
+DADO(int64_t, confirmacaoAteEmMs, BLOCO_DA_OTA + 20, 1, SEM_VALOR,
      .rotulo = "Confirmação até", .leitura = CANAIS_DE_CONSULTA, .grupo = "particoes",
      .tempo = TEMPO_IDADE)
 
 //  O primeiro critério em falta, enquanto a imagem está por confirmar.
-DADO(CriterioDaConfirmacao, criterioEmFalta, BLOCO_DA_OTA + 20, 1, SEM_VALOR,
+DADO(CriterioDaConfirmacao, criterioEmFalta, BLOCO_DA_OTA + 21, 1, SEM_VALOR,
      .rotulo = "Critério em falta", .leitura = CANAIS_DE_CONSULTA, .grupo = "particoes")
 
-DADO(Texto, versaoNaOutraParticao, BLOCO_DA_OTA + 21, 23, SEM_VALOR,
+DADO(Texto, versaoNaOutraParticao, BLOCO_DA_OTA + 22, 23, SEM_VALOR,
      .rotulo = "Versão na outra partição", .leitura = CANAIS_DE_CONSULTA, .grupo = "particoes")
 
-DADO(EstadoDaImagem, estadoDaOutraParticao, BLOCO_DA_OTA + 22, 1, SEM_VALOR,
+DADO(EstadoDaImagem, estadoDaOutraParticao, BLOCO_DA_OTA + 23, 1, SEM_VALOR,
      .rotulo = "Estado da outra partição", .leitura = CANAIS_DE_CONSULTA, .grupo = "particoes")
 
 //  De onde veio a imagem da outra partição (ota.json), anotada na descarga,
 //  no carregamento e na instalação; sem registo dela, por cabo.
-DADO(OrigemDaImagem, origemDaOutraParticao, BLOCO_DA_OTA + 23, 1, SEM_VALOR,
+DADO(OrigemDaImagem, origemDaOutraParticao, BLOCO_DA_OTA + 24, 1, SEM_VALOR,
      .rotulo = "Origem da outra partição", .leitura = CANAIS_DE_CONSULTA, .grupo = "particoes")
 
-DADO(uint32_t, espacoParaImagem, BLOCO_DA_OTA + 24, 1, SEM_VALOR,
+DADO(uint32_t, espacoParaImagem, BLOCO_DA_OTA + 25, 1, SEM_VALOR,
      .rotulo = "Espaço para uma imagem", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "particoes")
 
 //  A última versão que falhou ao confirmar, e quantas vezes (ota.json).
-DADO(Texto, versaoQueFalhou, BLOCO_DA_OTA + 25, 23, SEM_VALOR,
+DADO(Texto, versaoQueFalhou, BLOCO_DA_OTA + 26, 23, SEM_VALOR,
      .rotulo = "Versão que falhou", .leitura = CANAIS_DE_CONSULTA, .grupo = "particoes")
 
-DADO(uint8_t, falhasDaVersao, BLOCO_DA_OTA + 26, 1, SEM_VALOR,
+DADO(uint8_t, falhasDaVersao, BLOCO_DA_OTA + 27, 1, SEM_VALOR,
      .rotulo = "Falhas dessa versão", .leitura = CANAIS_DE_CONSULTA, .grupo = "particoes")
 
 // ============================================================================
@@ -201,16 +206,16 @@ DADO(uint8_t, falhasDaVersao, BLOCO_DA_OTA + 26, 1, SEM_VALOR,
 // ============================================================================
 //  Os quatro dados que todas as tarefas têm (arquitetura.md, ponto 15).
 
-DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_OTA + 27, 1, SEM_VALOR,
+DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_OTA + 28, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "tarefa")
 
-DADO(uint32_t, pilhaTotal, BLOCO_DA_OTA + 28, 1, PILHA_DA_OTA,
+DADO(uint32_t, pilhaTotal, BLOCO_DA_OTA + 29, 1, PILHA_DA_OTA,
      .rotulo = "Pilha", .unidade = "B", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa")
 
-DADO(int64_t, cadenciaMs, BLOCO_DA_OTA + 29, 1, SEM_VALOR,
+DADO(int64_t, cadenciaMs, BLOCO_DA_OTA + 30, 1, SEM_VALOR,
      .rotulo = "Cadência", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa", .tempo = TEMPO_DURACAO)
 
-DADO(int64_t, estadoAtualizadoEmMs, BLOCO_DA_OTA + 30, 1, SEM_VALOR,
+DADO(int64_t, estadoAtualizadoEmMs, BLOCO_DA_OTA + 31, 1, SEM_VALOR,
      .rotulo = "Estado atualizado", .leitura = CANAIS_DE_CONSULTA, .grupo = "tarefa",
      .tempo = TEMPO_IDADE)
