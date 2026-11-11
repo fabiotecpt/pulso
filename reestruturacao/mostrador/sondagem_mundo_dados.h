@@ -159,7 +159,7 @@ DADO(uint8_t, horaDaRevisao, BLOCO_DA_SONDAGEM_MUNDO + 16, 1, 20,
 // ============================================================================
 //  A tarefa
 // ============================================================================
-//  Os quatro dados que todas as tarefas têm (arquitetura.md).
+//  Os quatro dados que todas as tarefas têm (documentação geral, 65).
 
 DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_SONDAGEM_MUNDO + 17, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,

@@ -103,10 +103,8 @@ DADO(Texto, nomeDoAp, BLOCO_DA_REDE + 1, 32, "",
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ap", .derivado = true, .ambito = REPOR_REDE,
      .ajuda = "Nome com que a rede própria do Mostrador aparece.")
 
-//  >>> AQUI: password igual em todos os aparelhos está em texto claro dentro
-//      do .bin publicado para a OTA — a encriptação da flash não a protege.
-//      Antes de haver produto em casa de clientes, tem de passar a ser
-//      aleatória, gerada no fabrico e impressa na etiqueta. <<<
+//  Igual em todos os aparelhos e em texto claro no .bin publicado: tem de
+//  passar a ser gerada no fabrico (pendente na rede, 04).
 DADO(Texto, passwordDoAp, BLOCO_DA_REDE + 2, 64, "Mostrador2026.",
      .rotulo = "Palavra-passe da rede do Mostrador", .restricao = comprimento(8, 64),
      .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
@@ -313,7 +311,7 @@ DADO(int64_t, proximaDescobertaEmMs, BLOCO_DA_REDE + 36, 1, SEM_VALOR,
 // ============================================================================
 //  A tarefa
 // ============================================================================
-//  Os quatro dados que todas as tarefas têm (arquitetura.md).
+//  Os quatro dados que todas as tarefas têm (documentação geral, 65).
 
 //  A marca de água: o mínimo que a pilha alguma vez teve livre desde que a
 //  tarefa nasceu. É o número que diz se a tarefa foi mal dimensionada, antes

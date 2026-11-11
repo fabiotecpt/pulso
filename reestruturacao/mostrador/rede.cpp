@@ -407,9 +407,7 @@ static int64_t redeEsperaDaEscada(const EstadoRede& r) {
 //  O tipo de conteúdo é que separa bem: a Base responde sempre em JSON, e uma
 //  página de router é HTML. O corpo nem se lê.
 //
-//  >>> AQUI: quando a Base tiver a rota de identidade (o /api/estado com
-//      nome_produto), passa a confirmar-se a IDENTIDADE e não só a presença.
-//      É trocar o caminho e ler um campo. <<<
+//  Confirma-se a presença, e não a identidade (pendente na rede, 04).
 
 static bool redeConfirmarQueEBase(const IPAddress& endereco) {
   WiFiClient cliente;
@@ -499,9 +497,7 @@ static void redeAceitarEndereco(const IPAddress& endereco) {
 //
 //  A Base já responde. O que ainda não faz é dizer QUAL Base é: numa rede com
 //  mais de uma, ganha a primeira que responder.
-//  >>> AQUI: quando houver código de emparelhamento entre o Mostrador e a sua
-//      Base, a pergunta leva-o e só a Base certa responde — ou, sem código,
-//      vale a primeira, como hoje. Regra por definir. <<<
+//  O emparelhamento com a Base certa está por decidir (pendente na rede, 04).
 
 static IPAddress redeDifusaoDe(const IPAddress& endereco, const IPAddress& mascara) {
   IPAddress difusao;

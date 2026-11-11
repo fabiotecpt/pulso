@@ -11,7 +11,7 @@
 //  O que só uma tarefa usa vive no .h dessa tarefa. Nomes e números vivem no
 //  vocabulario.h.
 //
-//  A LINHA DADO E AS LISTAS DE DADOS estão explicadas no arquitetura.md. Aqui
+//  A LINHA DADO E AS LISTAS DE DADOS estão explicadas na documentação geral (65). Aqui
 //  fica o que é preciso para as ler: os tipos que a coluna tipo aceita, as
 //  propriedades com os seus valores por omissão, e as restrições.
 // ============================================================================
@@ -81,7 +81,7 @@ inline int64_t agoraEmMs() {
 //  iniciar() chama-se no setup(), pelo Iniciar() da tarefa, antes de qualquer
 //  tarefa começar a correr.
 //  Um objeto na PSRAM, e sem ela na interna, construído no lugar. Para os
-//  estados grandes (arquitetura.md, ponto 9.1.1). Chama-se na inicialização
+//  estados grandes (documentação geral, 65). Chama-se na inicialização
 //  estática: a PSRAM já está no heap antes dos construtores
 //  (CONFIG_SPIRAM_BOOT_INIT). Sem memória nenhuma não há produto: aborta.
 template <typename T>
@@ -92,7 +92,7 @@ T& reservarNaPsram() {
   return *new (memoria) T();
 }
 
-//  NA_PSRAM: a cópia publicada vive na PSRAM (arquitetura.md, ponto 9.1.1).
+//  NA_PSRAM: a cópia publicada vive na PSRAM (documentação geral, 65).
 template <typename T, bool NA_PSRAM = false>
 class Estado {
  public:
@@ -338,7 +338,7 @@ static constexpr uint8_t CANAIS_DE_CONFIGURACAO = SERIE | CFG_LOCAL;
 //  Onde um parâmetro se lê: onde se configura, e também no /api/estados, para
 //  o estado de uma tarefa trazer os parâmetros que a governam. A escrita fica
 //  nos CANAIS_DE_CONFIGURACAO. O túnel fica de fora: a configuração por lá só
-//  com o papel de dono (arquitetura.md, 22.2.36).
+//  com o papel de dono (pendente na ligacao_remota, 18).
 static constexpr uint8_t CANAIS_DE_PARAMETRO    = CANAIS_DE_CONFIGURACAO | API_LOCAL;
 
 // ============================================================================

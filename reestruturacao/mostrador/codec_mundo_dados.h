@@ -379,7 +379,7 @@ DADO(bool, contadorEmSilencio, BLOCO_DO_CODEC_MUNDO + 2008, 1, SEM_VALOR,
 // ============================================================================
 //  Bloco 2 — a tarefa
 // ============================================================================
-//  Os quatro dados que todas as tarefas têm (arquitetura.md).
+//  Os quatro dados que todas as tarefas têm (documentação geral, 65).
 
 DADO(uint32_t, pilhaMinimaLivre, BLOCO_DO_CODEC_MUNDO + 2009, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,

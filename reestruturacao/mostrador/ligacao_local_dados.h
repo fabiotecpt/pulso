@@ -2,7 +2,7 @@
 //  ligacao_local_dados.h — Os dados da tarefa ligacao_local
 //
 //  O ÚNICO sítio onde um dado da ligacao_local é declarado. Sem #pragma once:
-//  é incluído uma vez por geração (arquitetura.md, ponto 5.8).
+//  é incluído uma vez por geração (documentação geral, 65).
 //
 //  Os contadores e os tempos dos pedidos mudam na tarefa do servidor; a
 //  ligacao_local copia-os, debaixo de um spinlock, e publica-os a cada
@@ -71,7 +71,7 @@ DADO(int64_t, duracaoMaximaDoPedidoMs, BLOCO_DA_LIGACAO_LOCAL + 12, 1, SEM_VALOR
 // ============================================================================
 //  A tarefa
 // ============================================================================
-//  Os quatro dados que todas as tarefas têm (arquitetura.md, ponto 15), da
+//  Os quatro dados que todas as tarefas têm (documentação geral, 65), da
 //  tarefa que vigia.
 
 DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_LIGACAO_LOCAL + 13, 1, SEM_VALOR,

@@ -14,7 +14,7 @@
 //
 //    #define BLOCOS_DA_TAREFA BLOCOS_DO_CODEC_MUNDO
 //
-//  e, só se o estado for grande (arquitetura.md, ponto 9.1.1):
+//  e, só se o estado for grande (documentação geral, 65):
 //
 //    #define ESTADO_NA_PSRAM true
 //

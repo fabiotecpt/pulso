@@ -12,7 +12,7 @@
 //    POST /api/configuracao   grava um lote, {"4009": "Casa", ...}, e reinicia
 //
 //  O contrato (os argumentos e as duas formas, compacta e descritiva) está no
-//  arquitetura.md, ponto 25.
+//  documentação geral, 65.
 // ============================================================================
 
 #pragma once

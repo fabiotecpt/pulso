@@ -1,6 +1,6 @@
 # Existência por mundo
 
-1. **O que é**: uma página para rever o `.existeSe` de cada linha DADO do projeto novo (`arquitetura.md`, 6.2.19). Mostra, para cada linha, a máscara, os oito mundos onde o dado existe (M1 a M4, cada um em V0 e V1, com a bancada marcada) e a origem da máscara. Deixa mudar as máscaras, escrever uma nota e marcar as linhas como revistas.
+1. **O que é**: uma página para rever o `.existeSe` de cada linha DADO do projeto novo (o `.existeSe`, em `documentacao/65_geral/65.4_dados.md`). Mostra, para cada linha, a máscara, os oito mundos onde o dado existe (M1 a M4, cada um em V0 e V1, com a bancada marcada) e a origem da máscara. Deixa mudar as máscaras, escrever uma nota e marcar as linhas como revistas.
 
 2. **Porquê**: as máscaras estão espalhadas por 11 ficheiros `_dados.h`, e as que nascem nas macros (os indicadores e as séries da energia) não se leem linha a linha no código. A página mostra-as todas expandidas, como o compilador as vê, e permite revê-las de uma vez quando entrar uma opção nova (uma `HAN2`, um eixo novo) ou uma tarefa nova.
 

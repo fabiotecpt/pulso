@@ -294,8 +294,7 @@ void configuracaoDescarregar(const char* nome, uint8_t canal, RespostaDaRota& re
 }
 
 //  /api/repor?ambito=rede|configuracao|total, só em desenvolvimento.
-//  >>> AQUI: uma palavra-passe, ou outro controlo de acesso, antes de existir
-//      em produção (arquitetura.md, 22.2). <<<
+//  Sem controlo de acesso ainda (pendente, documentação geral, 65).
 static const ArgumentoDaRota CONFIGURACAO_ARGUMENTOS_DE_REPOR[] = {
     {"ambito", "rede|configuracao|total", "as credenciais da rede; toda a configuração gravada; a flash formatada"}};
 
@@ -325,7 +324,7 @@ static void configuracaoRotaRepor(const PedidoDaRota& pedido, RespostaDaRota& re
 //  Três peças separadas: o leitor do gesto só sabe de pinos e de tempo; a
 //  tabela traduz tempo em âmbito; o executor é o mesmo que a consola usa.
 //
-//  >>> AQUI: o pino real, e se o botão é a massa ou a alimentação. <<<
+//  O pino e a polaridade estão por decidir (pendente na configuracao, 06).
 static const int     CONFIGURACAO_PINO_DO_BOTAO             = -1;    // -1 = sem botão
 static const bool    CONFIGURACAO_BOTAO_ATIVO_A_ZERO        = true;
 static const int64_t CONFIGURACAO_AMOSTRAGEM_MS             = 100;
@@ -373,8 +372,8 @@ static const PatamarDoBotao* configuracaoPatamarAtingido(int64_t duracao) {
   return escolhido;
 }
 
-//  >>> AQUI: enquanto o botão está premido, o ecrã devia dizer o que acontece
-//      se se largar agora. Sem sinal, o gesto é adivinhação. <<<
+//  O ecrã ainda não diz o que acontece se se largar agora (pendente na
+//  configuracao, 06).
 static void configuracaoVigiarBotao() {
   const int64_t agora   = agoraEmMs();
   const bool    premido = configuracaoBotaoPremido();

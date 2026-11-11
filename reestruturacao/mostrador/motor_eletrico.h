@@ -5,7 +5,7 @@
 //  as tarefas nem as tabelas. Só contas sobre inteiros; o que precisa de fora
 //  entra pelas ligações (a hora legal, para onde vão os minutos e os extremos
 //  que fecham). Corre no ESP32 e, mais tarde, compilado para WebAssembly, no
-//  browser (arquitetura.md, ponto 22).
+//  browser (pendente, documentação geral, 65).
 //
 //  OS CANAIS: a tensão de cada fase (0 a 2, a L1 a L3) e a aparente de cada
 //  série, com as séries da energia (SERIE_TOTAL e SERIE_L1 a L3). No

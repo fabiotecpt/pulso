@@ -4,7 +4,7 @@
 //  Verifica o manifesto uma vez por dia, descarrega a versão nova para a
 //  partição inativa, instala-a na hora marcada ou por ordem, e confirma-a
 //  depois do arranque. Recebe também o firmware carregado à mão pela rota
-//  /api/carregar. As regras e o porquê: arquitetura.md, ponto 26.
+//  /api/carregar. As regras e o porquê: documentação da ota, 17.
 //
 //  QUEM ESCREVE O QUÊ: só esta tarefa publica o estado, mexe no ota.json e
 //  muda a partição de arranque. O carregamento corre na tarefa do servidor
@@ -47,7 +47,7 @@ static TaskHandle_t otaHandle = nullptr;
 static EstadoOta    otaTrabalho;
 
 //  A espera: até ao próximo acontecimento, com um teto; curta enquanto há
-//  bytes a passar ou uma imagem por confirmar (arquitetura.md, ponto 26.8).
+//  bytes a passar ou uma imagem por confirmar.
 static const int64_t  OTA_ESPERA_MAXIMA_MS            = 60LL * 1000LL;
 static const int64_t  OTA_ESPERA_A_CONFIRMAR_MS       = 10LL * 1000LL;
 static const int64_t  OTA_ESPERA_COM_BYTES_MS         = 1000LL;
@@ -70,7 +70,7 @@ static const size_t   OTA_TAMANHO_DA_VERSAO           = 24;
 //  O descritor da imagem (esp_app_desc_t) leva a versão das bibliotecas do
 //  Arduino, e não a nossa. Por isso cada firmware leva esta marca, com a
 //  versão: é por ela que se sabe que uma imagem é do Mostrador, e de que
-//  versão (arquitetura.md, ponto 26.2). Quem procura usa o próprio
+//  versão. Quem procura usa o próprio
 //  OTA_MARCA.inicio, para o padrão só existir uma vez na imagem.
 struct MarcaDoFirmware {
   char inicio[16];
@@ -632,10 +632,10 @@ static void otaColherOArranque() {
 }
 
 // ============================================================================
-//  A confirmação (arquitetura.md, ponto 26.4)
+//  A confirmação
 // ============================================================================
 
-//  As primeiras gravações válidas (26.4.1), lidas do que o armazenamento e a
+//  As primeiras gravações válidas, lidas do que o armazenamento e a
 //  agregacao_eletrica já publicam. Os registos gravados ficam sem valor até
 //  ao primeiro deste arranque, e o enchimento a 0xFF não lhes toca.
 struct GravacoesDoArranque {
@@ -732,7 +732,7 @@ static bool otaTarefasVivas() {
 }
 
 //  O primeiro critério em falta, ou -1 com todos cumpridos. Uma regra só:
-//  a imagem só se confirma com todos, também num reinício anunciado (26.4.8.1).
+//  a imagem só se confirma com todos, também num reinício anunciado.
 static int32_t otaCriterioEmFalta() {
   if (!otaPrimeirasGravacoes()) return CRITERIO_PRIMEIRAS_GRAVACOES;
 
@@ -787,7 +787,7 @@ static void otaConfirmar() {
     registarLog(LOG_NOTA, LOG_OTA_CONFIRMADA, otaCodificarVersao(VERSAO_DO_FIRMWARE));
     otaRegisto.pendente[0] = '\0';
     //  A versão que tinha falhado provou que funciona neste produto: as
-    //  falhas dela apagam-se (26.4.9).
+    //  falhas dela apagam-se.
     if (strcmp(otaRegisto.recusada, VERSAO_DO_FIRMWARE) == 0) {
       otaRegisto.recusada[0] = '\0';
       otaRegisto.falhas      = 0;
@@ -1392,7 +1392,7 @@ void otaIniciar() {
   LOGS_REGISTAR_TRADUTOR(LOG_OTA_CARREGAMENTO_RECUSADO, otaTraduzirResultado);
 
   //  Só em desenvolvimento enquanto o firmware não for assinado
-  //  (arquitetura.md, ponto 26.6).
+  //  (documentação da ota, 17).
   rotasRegistar(ROTA_CARREGAR, METODO_DA_ROTA_POST, ORIGEM_LOCAL, true, otaRotaCarregar,
                 "carrega um ficheiro para o produto; por agora só o firmware, que se instala logo",
                 OTA_ARGUMENTOS_DE_CARREGAR);

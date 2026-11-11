@@ -330,7 +330,7 @@ static void rotasListarEmTexto(const PedidoDaRota& pedido, RespostaDaRota& respo
 void rotasServir(const char* caminho, const PedidoDaRota& pedido, RespostaDaRota& resposta) {
   if (strcmp(caminho, "/api") == 0 || strcmp(caminho, "/api/") == 0) {
     //  O /api não é uma rota registada: o formato confere-se aqui, como nas
-    //  outras (25.2.6).
+    //  outras.
     const char* formato = pedido.parametro("formato");
     if (formato != nullptr && strcmp(formato, "texto") == 0) {
       rotasListarEmTexto(pedido, resposta);

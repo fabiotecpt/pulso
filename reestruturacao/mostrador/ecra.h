@@ -11,7 +11,7 @@
 //  encravou; aos soluços, o núcleo está ocupado ou a flash está a gravar.
 //
 //  Hoje desenha a hora legal (HH:MM) ao centro. Os ecrãs de dados e os de
-//  situação entram sobre esta base (arquitetura.md, ponto 28).
+//  situação entram sobre esta base (documentação do ecra, 19).
 // ============================================================================
 
 #pragma once

@@ -3,7 +3,7 @@
 //
 // O Mostrador liga-se a ws://<PC>:8765/tunel, e o browser (ou o curl) pede em
 // http://localhost:8080/d/teste/api/estados, que desce pelo túnel. Só usa o que
-// vem com o Node. O protocolo: arquitetura.md, ponto 27.3.
+// vem com o Node. O protocolo: documentação da ligacao_remota, 18.
 //
 // NÃO MEXE NA FIREWALL: conta com a rede de casa marcada como privada, e com o
 // Node aceite nas redes privadas. Recusa quem não venha do IP do Mostrador, a

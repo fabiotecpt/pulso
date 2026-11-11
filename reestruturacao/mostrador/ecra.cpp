@@ -26,7 +26,7 @@
 //  O PAINEL LÊ-SE PELO SDA, de 5 em 5 s, porque o módulo não tem MISO: o
 //  identificador, o estado, a orientação e o formato do pixel. Um painel
 //  desconfigurado, ou que volta depois de não responder, inicia-se de novo,
-//  sem reiniciar o produto (arquitetura.md, 28.2.4).
+//  sem reiniciar o produto.
 // ============================================================================
 
 #include "ecra.h"
@@ -62,7 +62,7 @@ static const int64_t ECRA_CADENCIA_MS = 33LL;
 //  A hora e o brilho não mudam a cada quadro: leem-se a esta cadência.
 static const int64_t ECRA_LEITURA_DA_HORA_MS = 250LL;
 
-//  O identificador e o estado do painel, pelo SDA (arquitetura.md, 28.2.3).
+//  O identificador e o estado do painel, pelo SDA.
 static const int64_t ECRA_LEITURA_DO_PAINEL_MS = 5000LL;
 static const uint8_t COMANDO_DO_IDENTIFICADOR  = 0x04;
 static const uint8_t COMANDO_DO_ESTADO         = 0x0A;
@@ -81,7 +81,7 @@ static const float ECRA_RAIO_DE_REFERENCIA = 120.0f;
 static const uint8_t ECRA_NUMERO_DE_PARTICULAS = 55;
 
 //  A letra da hora, no tamanho exato do painel: o Nunito Bold com
-//  anti-aliasing, gerado por ferramentas/letra_da_hora (arquitetura.md, 28.3.4).
+//  anti-aliasing, gerado por ferramentas/letra_da_hora.
 static const uint8_t* const ECRA_LETRA_DA_HORA =
     (MODELO_DO_ECRA == ECRA_GC9B72_360) ? LETRA_DA_HORA_360 : LETRA_DA_HORA_240;
 

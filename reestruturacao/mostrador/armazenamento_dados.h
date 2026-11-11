@@ -1,7 +1,7 @@
 // ============================================================================
 //  armazenamento_dados.h — Os dados da tarefa armazenamento
 //
-//  A lista das linhas DADO do armazenamento (ver o arquitetura.md). Não leva
+//  A lista das linhas DADO do armazenamento (ver a documentação geral, 65). Não leva
 //  #pragma once: é incluída uma vez por cada geração.
 //
 //  O DONO DA FLASH em duas perguntas: a flash está utilizável (a montagem), e
@@ -311,7 +311,7 @@ DADO(uint32_t, escritasFalhadas, BLOCO_DO_ARMAZENAMENTO + 53, 1, 0,
 // ============================================================================
 //  A tarefa
 // ============================================================================
-//  Os quatro dados que todas as tarefas têm (arquitetura.md). A cadência é a
+//  Os quatro dados que todas as tarefas têm (documentação geral, 65). A cadência é a
 //  espera máxima pela fila.
 
 DADO(uint32_t, pilhaMinimaLivre, BLOCO_DO_ARMAZENAMENTO + 54, 1, SEM_VALOR,

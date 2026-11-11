@@ -2,7 +2,7 @@
 //  ligacao_remota_dados.h — Os dados da tarefa ligacao_remota
 //
 //  O ÚNICO sítio onde um dado da ligacao_remota é declarado. Sem #pragma once:
-//  é incluído uma vez por geração (arquitetura.md, ponto 5.8).
+//  é incluído uma vez por geração (documentação geral, 65).
 //
 //  Tudo muda na própria tarefa: é ela que abre o túnel, atende os pedidos que
 //  descem e publica. Não há contadores partilhados com outra tarefa.
@@ -25,7 +25,7 @@ OPCOES_LISTA(SituacaoDoTunel,
 //  próprio Mostrador, no "remota ativar": ninguém a escreve à mão, e por isso a
 //  escrita é só pelo INTERNO. Nunca sai: lê-se ofuscada, para se ver se existe.
 //  No servidor fica só o hash dela. Vazia: a ligação remota está desligada.
-//  Sem REPOR_REDE: quem muda de operador está na mesma casa (a rever, 22.2).
+//  Sem REPOR_REDE: quem muda de operador está na mesma casa (a rever: pendente na ligacao_remota, 18).
 DADO(Texto, chaveDoTunel, BLOCO_DA_LIGACAO_REMOTA + 1, 64, "",
      .rotulo = "Chave do túnel",
      .restricao = comprimentoOuVazio(64, 64) + caracteres("0123456789abcdef"),
@@ -35,7 +35,7 @@ DADO(Texto, chaveDoTunel, BLOCO_DA_LIGACAO_REMOTA + 1, 64, "",
      .ofuscar = CANAIS_DE_PARAMETRO)
 
 //  De fábrica vazio: sem endereço não se tenta ligar a lado nenhum. Quando o
-//  site existir, o de fábrica passa a ser o dele (22.2).
+//  site existir, o de fábrica passa a ser o dele (pendente na ligacao_remota, 18).
 //
 //  SÓ SE ALTERA EM DESENVOLVIMENTO: num produto, quem estivesse na rede de casa
 //  podia apontá-lo para um servidor dele, e receber a chave e os dados para
@@ -117,7 +117,7 @@ DADO(int16_t, codigoDaUltimaResposta, BLOCO_DA_LIGACAO_REMOTA + 15, 1, SEM_VALOR
 // ============================================================================
 //  A tarefa
 // ============================================================================
-//  Os quatro dados que todas as tarefas têm (arquitetura.md, ponto 15).
+//  Os quatro dados que todas as tarefas têm (documentação geral, 65).
 
 DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_LIGACAO_REMOTA + 16, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,

@@ -1,6 +1,6 @@
 # Diagnóstico da RAM interna
 
-1. **O que é**: uma compilação só de diagnóstico, que diz quem reserva a RAM interna do Mostrador, em que momento e quanto (`arquitetura.md`, 27.7.3). Não entra no produto: o `montar.sh` copia o projeto para fora da árvore, e só a cópia leva o `diag_ram.cpp`.
+1. **O que é**: uma compilação só de diagnóstico, que diz quem reserva a RAM interna do Mostrador, em que momento e quanto (as medições gerais, `documentacao/65_geral`). Não entra no produto: o `montar.sh` copia o projeto para fora da árvore, e só a cópia leva o `diag_ram.cpp`.
 
 2. **Como funciona**: o `-Wl,--wrap` liga as funções do heap, por isso apanha também as bibliotecas pré-compiladas (Wi-Fi, lwIP, httpd), que as chamam como símbolos externos.
    - 2.1. Para cada bloco na RAM interna, regista a pilha de chamadas (8 níveis), a tarefa e o tamanho. As tabelas vivem na PSRAM.

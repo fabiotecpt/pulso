@@ -31,7 +31,7 @@ static const bool FIRMWARE_EM_DESENVOLVIMENTO = true;
 // ============================================================================
 //  Um malloc até este tamanho vai primeiro à RAM interna, e acima dele à PSRAM.
 //  O core traz 4096 B, mas assim a RAM interna esgota-se com a rede sob carga
-//  (arquitetura.md, 27.7.3). Quem precisa mesmo da interna, como a memória para
+//  (documentação geral, 65). Quem precisa mesmo da interna, como a memória para
 //  DMA, pede-a pelas capacidades, com o heap_caps_malloc.
 static const size_t LIMIAR_DA_PSRAM = 512;
 
@@ -174,10 +174,10 @@ static const int8_t PINO_DO_ECRA_DC   = 12;
 static const int8_t PINO_DO_ECRA_CS   = 13;
 static const int8_t PINO_DO_ECRA_LUZ  = 14;    // o BL do módulo, por PWM
 
-//  O que o painel responde pelo SDA (arquitetura.md, 28.2.3): o identificador
+//  O que o painel responde pelo SDA: o identificador
 //  (comando 0x04), pela ordem dos bytes, e o estado de funcionamento (comando
 //  0x0A: booster ligado, fora do sono, modo normal, ecrã ligado). O do GC9B72
-//  confirma-se quando ele chegar (22.2.43): até lá, 0 aceita qualquer
+//  confirma-se quando ele chegar (pendente no ecra, 19): até lá, 0 aceita qualquer
 //  identificador que não seja 0x000000 nem 0xFFFFFF.
 static const uint32_t IDENTIFICADOR_DO_PAINEL =
     (MODELO_DO_ECRA == ECRA_GC9A01_240) ? 0x009A01u : 0u;
@@ -474,7 +474,7 @@ enum : uint16_t {
 //  As rotas do Mostrador
 // ============================================================================
 //  O contrato do Mostrador para quem está do outro lado (a página, a
-//  ligacao_remota, um script): arquitetura.md, ponto 25. Cada tarefa regista
+//  ligacao_remota, um script): documentação geral, 65. Cada tarefa regista
 //  as suas no Iniciar() dela (rotas.h), com as origens que aceita.
 #define ROTA_ESTADOS              "/api/estados"        // ligacao_local: os dados, pelo canal de consulta
 #define ROTA_CONFIGURACAO         "/api/configuracao"   // ligacao_local: os parâmetros, pelo canal de configuração

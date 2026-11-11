@@ -151,9 +151,8 @@ bool escritaAplicar(const LoteDeEscrita& lote, char* erro, size_t tamanhoDoErro)
   ValorAGravar aGravar[NUMERO_MAXIMO_DE_ITENS_POR_LOTE];
   for (uint8_t i = 0; i < lote.numero; i++) {
     const LinhaDado& linha = *lote.itens[i].linha;
-    //  >>> AQUI: a escrita de um dado sem ficheiro vai direta à tarefa dona, que
-    //      a aplica debaixo da sua tranca. Nenhum dado de hoje é assim; entra
-    //      com a primeira tarefa que precisar, como uma fila no registo. <<<
+    //  A escrita de um dado sem ficheiro ainda não existe: nenhum dado de hoje
+    //  é assim (pendente, documentação geral, 65).
     if (linha.p.ficheiro != FICHEIRO_CONFIGURACAO) {
       snprintf(erro, tamanhoDoErro, "%s não se guarda, e a escrita direta ainda não existe",
                linha.nome);

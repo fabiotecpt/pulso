@@ -1,6 +1,6 @@
 # Letra da hora
 
-1. **O que é**: o conversor da letra com que o ecrã escreve a hora (`arquitetura.md`, 28.3.4). Desenha os caracteres da hora (`0`–`9`, `:` e `-`) no Nunito Bold, com anti-aliasing, e escreve-os no formato VLW da LovyanGFX em `reestruturacao/mostrador/letra_da_hora.h`, uma letra por painel (240 e 360), no tamanho exato de cada um.
+1. **O que é**: o conversor da letra com que o ecrã escreve a hora (documentação do ecra, `documentacao/19_ecra`). Desenha os caracteres da hora (`0`–`9`, `:` e `-`) no Nunito Bold, com anti-aliasing, e escreve-os no formato VLW da LovyanGFX em `reestruturacao/mostrador/letra_da_hora.h`, uma letra por painel (240 e 360), no tamanho exato de cada um.
 
 2. **Porquê**: as letras que vêm com a LovyanGFX têm cantos, e ampliadas para o painel de 360 ficam aos degraus. Uma letra própria, só com os 12 caracteres de que a hora precisa, fica suave e pequena: 14,6 KB no 240 e 32,7 KB no 360, na flash. O `ecra.cpp` escolhe a do `MODELO_DO_ECRA`, e o compilador deita fora a outra.
 

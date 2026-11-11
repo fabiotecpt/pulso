@@ -1,7 +1,7 @@
 // ============================================================================
 //  logs_dados.h — Os dados da tarefa logs
 //
-//  A lista das linhas DADO da logs (ver o arquitetura.md). Não leva
+//  A lista das linhas DADO da logs (ver a documentação geral, 65). Não leva
 //  #pragma once: é incluída uma vez por cada geração.
 //
 //  OS LOGS em três perguntas: estão a ir para a flash (os ficheiros)? O que
@@ -95,7 +95,7 @@ DADO(uint32_t, entradasNaoGravadas, BLOCO_DOS_LOGS + 15, 1, 0,
 // ============================================================================
 //  A tarefa
 // ============================================================================
-//  Os quatro dados que todas as tarefas têm (arquitetura.md). A cadência é a
+//  Os quatro dados que todas as tarefas têm (documentação geral, 65). A cadência é a
 //  espera máxima pela fila.
 
 DADO(uint32_t, pilhaMinimaLivre, BLOCO_DOS_LOGS + 16, 1, SEM_VALOR,

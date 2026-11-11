@@ -1,6 +1,6 @@
 # Servidor de ensaio da ligação remota
 
-1. **O que é**: o carteiro do túnel em ponto pequeno, no PC, para ensaiar a `ligacao_remota` sem o servidor verdadeiro (`arquitetura.md`, ponto 27). Um só ficheiro, em Node, sem bibliotecas. Não tem TLS nem contas, e a associação vive em memória.
+1. **O que é**: o carteiro do túnel em ponto pequeno, no PC, para ensaiar a `ligacao_remota` sem o servidor verdadeiro (documentação da ligacao_remota, `documentacao/18_ligacao_remota`). Um só ficheiro, em Node, sem bibliotecas. Não tem TLS nem contas, e a associação vive em memória.
 
 2. **Como se corre**, na pasta `Projeto`, sem ser administrador:
    ```

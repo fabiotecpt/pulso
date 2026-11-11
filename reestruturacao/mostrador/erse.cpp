@@ -1043,9 +1043,7 @@ static void erseTraduzirMontagem(int32_t, char* destino, size_t tamanho) {
 //  se for válida e mais recente, ou a do código), ou a do código com
 //  origem=codigo. Para a guardar, é o /api/descarregar.
 //
-//  >>> AQUI: aceitar uma tabela nova por POST, que se grava em
-//      FICHEIRO_DA_TABELA_ERSE e entra no arranque seguinte se for mais
-//      recente (arquitetura.md, 22.2.8). <<<
+//  Só GET: a tabela nova por POST está pendente (erse, 10).
 static const ArgumentoDaRota ERSE_ARGUMENTOS_DA_ROTA[] = {
     {"origem", "uso|codigo", "a tabela em uso (por omissão) ou a do código"}};
 

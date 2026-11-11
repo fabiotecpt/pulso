@@ -1,7 +1,7 @@
 // ============================================================================
 //  relogio_dados.h — Os dados da tarefa relogio
 //
-//  A lista das linhas DADO da relogio (ver o arquitetura.md). Não leva
+//  A lista das linhas DADO da relogio (ver a documentação geral, 65). Não leva
 //  #pragma once: é incluída uma vez por cada geração.
 //
 //  A HORA É UM PAR, O ACERTO: um UTC em segundos (utcDoAcerto) e o agoraEmMs()
@@ -167,7 +167,7 @@ DADO(int64_t, saltoQuePediuReinicioMs, BLOCO_DO_RELOGIO + 16, 1, SEM_VALOR,
 // ============================================================================
 //  A tarefa
 // ============================================================================
-//  Os quatro dados que todas as tarefas têm (arquitetura.md).
+//  Os quatro dados que todas as tarefas têm (documentação geral, 65).
 
 DADO(uint32_t, pilhaMinimaLivre, BLOCO_DO_RELOGIO + 17, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,

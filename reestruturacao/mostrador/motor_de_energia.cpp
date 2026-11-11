@@ -264,9 +264,8 @@ static void motorSomarPeca(MotorDeEnergia& m, PecaDeEnergia p) {
     casa->segundosConhecidos = motorSomarSegundos(casa->segundosConhecidos, p.segundos);
   }
 
-  //  >>> AQUI os avisos quarto a quarto à dinheiro (as tarifas indexadas):
-  //  é este o ponto em que um quarto recebe energia, medida ou repartida para
-  //  trás, e é daqui que o aviso parte, com o quarto e as três contas.
+  //  É este o ponto em que um quarto recebe energia, medida ou repartida para
+  //  trás: daqui partirão os avisos à dinheiro (pendente na agregacao_energia, 11).
   if (m.ligacoes.peca != nullptr) m.ligacoes.peca(m.ligacoes.contexto, m.serie, p);
 }
 

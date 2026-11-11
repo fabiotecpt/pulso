@@ -5,7 +5,7 @@
 //  dela: verifica uma vez por dia o manifesto, descarrega a versão nova para a
 //  partição inativa, instala-a na hora marcada (ou por ordem), e confirma-a
 //  depois do arranque, ou volta à anterior. O porquê de cada regra:
-//  arquitetura.md, ponto 26.
+//  documentação da ota, 17.
 // ============================================================================
 
 #pragma once
@@ -28,6 +28,6 @@ void otaLer(EstadoOta& destino);
 void otaConsultar(void (*funcao)(const EstadoOta& estado, void* contexto), void* contexto);
 
 //  O "já salvei" do sistema: com a imagem por confirmar, só depois de a ota
-//  ter visto o reinício anunciado e decidido (arquitetura.md, ponto 26.4.8).
+//  ter visto o reinício anunciado e decidido.
 //  Corre na tarefa do sistema, e acorda a ota.
 bool otaJaSalvou();

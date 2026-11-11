@@ -7,7 +7,7 @@
 //  (rotas.h), com a origem remota e os canais API_EXTERNA e CFG_REMOTA; não
 //  sabe o que as rotas fazem. O servidor é carteiro: não guarda dados.
 //
-//  O porquê de cada regra: arquitetura.md, ponto 27.
+//  O porquê de cada regra: documentação da ligacao_remota, 18.
 // ============================================================================
 
 #pragma once

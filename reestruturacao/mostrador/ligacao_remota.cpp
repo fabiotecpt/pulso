@@ -14,7 +14,7 @@
 //  ordem ("remota ativar", ou a rota /api/remota), e grava-a pelo canal
 //  INTERNO; ninguém a escreve à mão.
 //
-//  O ENVELOPE (arquitetura.md, ponto 27.3): cada mensagem do WebSocket é
+//  O ENVELOPE: cada mensagem do WebSocket é
 //  binária, com uma etiqueta de 5 bytes — o tipo e o id do pedido, em big
 //  endian — e o conteúdo tal como é, texto ou binário:
 //
@@ -29,7 +29,7 @@
 //      05 INTERROMPIDA    [id] a resposta não chegou inteira
 //      12 CODIGO          [0][validade em s, 4] os seis caracteres
 //
-//    O bit 0x80 do tipo fica reservado para a cifra ponta-a-ponta (27.3.4).
+//    O bit 0x80 do tipo fica reservado para a cifra ponta-a-ponta.
 //    Uma mensagem de um tipo que não se conhece ignora-se. O servidor não
 //    parte as mensagens em fragmentos.
 //
@@ -179,7 +179,7 @@ static void ligacaoRemotaEtiqueta(uint8_t* m, uint8_t tipo, uint32_t id) {
 //  Ao fim do limite, sem o socket aceitar dados, devolve 0 e não negativo. Por
 //  isso a falha é não ter ido tudo: de outra maneira, a resposta perdia esse
 //  pedaço e esperava outro limite por cada um dos seguintes, com a tarefa
-//  parada e sem verificar o ping (arquitetura.md, 27.7.3.15).
+//  parada e sem verificar o ping (medições da ligacao_remota, 18).
 static bool ligacaoRemotaEnviar(uint8_t* dados, size_t quantidade) {
   if (ligacaoRemotaTunel == nullptr || ligacaoRemotaFalhouEnvio) return false;
   const int n = esp_transport_ws_send_raw(
@@ -673,7 +673,7 @@ static void ligacaoRemotaTarefa(void* /*parametro*/) {
   EstadoLigacaoRemota& d = ligacaoRemotaTrabalho;
   configuracaoCarregar(REGISTO_DA_TAREFA, &ligacaoRemotaTrabalho);
 
-  //  Os parâmetros só mudam com um reinício (11.4): leem-se uma vez.
+  //  Os parâmetros só mudam com um reinício: leem-se uma vez.
   EnderecoDoServidor servidor     = {};
   const bool         temChave     = d.chaveDoTunel.valor[0] != '\0';
   const bool         temEndereco  = d.enderecoDoServidorRemoto.valor[0] != '\0' &&

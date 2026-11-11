@@ -522,7 +522,7 @@ AEL_AMBITO(ultimos30Dias, AMBITO_ULTIMOS_30_DIAS, "Últimos 30 dias", "ultimos30
 // ============================================================================
 //  A tarefa
 // ============================================================================
-//  Os quatro dados que todas as tarefas têm (arquitetura.md).
+//  Os quatro dados que todas as tarefas têm (documentação geral, 65).
 
 DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_AGREGACAO_ELETRICA + 196, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,

@@ -59,8 +59,8 @@ static TaskHandle_t sistemaHandle = nullptr;
 //  mantém sempre: não percorre nada.
 static const int64_t SISTEMA_CADENCIA_MS = 1000LL;
 
-//  Abaixo disto, a mínima exata da RAM interna fica no log (arquitetura.md,
-//  ponto 19.6.2). O pior que se provocou de propósito foram 22 KB.
+//  Abaixo disto, a mínima exata da RAM interna fica no log (documentação
+//  do sistema, 08). O pior que se provocou de propósito foram 22 KB.
 static const uint32_t SISTEMA_LIMIAR_DA_RAM_INTERNA = 20480;
 
 //  De quanto em quanto tempo, durante a espera do reinício, se volta a ver se
@@ -429,7 +429,7 @@ static void sistemaTarefa(void* /*parametro*/) {
 //  /api/reiniciar?autorizado=1, por POST. Exige o autorizado=1 como a consola:
 //  reiniciar um produto em serviço interrompe a recolha. O motivo sai da
 //  origem, e não de um parâmetro: quem pede não o declara.
-//  >>> AQUI: uma palavra-passe, ou outro controlo de acesso. <<<
+//  Sem controlo de acesso ainda (pendente, documentação geral, 65).
 static const ArgumentoDaRota SISTEMA_ARGUMENTOS_DE_REINICIAR[] = {
     {"autorizado", "1", "obrigatório"}};
 
@@ -476,7 +476,7 @@ static void sistemaTraduzirVida(int32_t valor, char* destino, size_t tamanho) {
 //  Criação
 // ---------------------------------------------------------------------------
 
-//  A memória do mbedTLS vai para a PSRAM (arquitetura.md, ponto 19.6.1).
+//  A memória do mbedTLS vai para a PSRAM.
 static void* sistemaCallocDoTls(size_t numero, size_t tamanho) {
   void* p = heap_caps_calloc(numero, tamanho, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
   return (p != nullptr) ? p : heap_caps_calloc(numero, tamanho, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);

@@ -100,7 +100,7 @@ static void arranqueTraduzirTarefa(int32_t valor, char* destino, size_t tamanho)
 void setup() {
   //  Antes de qualquer reserva: o que passar de LIMIAR_DA_PSRAM vai à PSRAM
   //  primeiro. Os buffers do Wi-Fi e do TCP cabem na regra do core, e
-  //  esgotavam a RAM interna sob carga (arquitetura.md, 27.7.3).
+  //  esgotavam a RAM interna sob carga (documentação geral, 65).
   heap_caps_malloc_extmem_enable(LIMIAR_DA_PSRAM);
 
   Serial.begin(115200);

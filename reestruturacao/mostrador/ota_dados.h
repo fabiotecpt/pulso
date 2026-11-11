@@ -2,8 +2,8 @@
 //  ota_dados.h — Os dados da tarefa ota
 //
 //  O ÚNICO sítio onde um dado da ota é declarado. Sem #pragma once: é incluído
-//  uma vez por geração (arquitetura.md, ponto 5.8). O que a ota faz e porquê:
-//  arquitetura.md, ponto 26.
+//  uma vez por geração (documentação geral, 65). O que a ota faz e porquê:
+//  documentação da ota, 17.
 // ============================================================================
 
 OPCOES_LISTA(SituacaoDaOta,
@@ -52,7 +52,7 @@ OPCOES_LISTA(OrigemDaImagem,
              OPCAO(ORIGEM_CARREGADA,       "carregada",          "Carregada à mão"))
 
 //  Os critérios para confirmar uma versão nova, pela ordem em que se olham:
-//  arquitetura.md, ponto 26.4.
+//  documentação da ota, 17.
 OPCOES_LISTA(CriterioDaConfirmacao,
              OPCAO(CRITERIO_PRIMEIRAS_GRAVACOES, "primeiras_gravacoes", "Sem gravações válidas"),
              OPCAO(CRITERIO_HORA,          "hora",               "Sem hora"),
@@ -204,7 +204,7 @@ DADO(uint8_t, falhasDaVersao, BLOCO_DA_OTA + 27, 1, SEM_VALOR,
 // ============================================================================
 //  A tarefa
 // ============================================================================
-//  Os quatro dados que todas as tarefas têm (arquitetura.md, ponto 15).
+//  Os quatro dados que todas as tarefas têm (documentação geral, 65).
 
 DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_OTA + 28, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,

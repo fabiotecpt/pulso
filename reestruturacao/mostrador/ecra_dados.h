@@ -2,8 +2,8 @@
 //  ecra_dados.h — Os dados da tarefa ecra
 //
 //  O ÚNICO sítio onde um dado do ecra é declarado. Sem #pragma once: é
-//  incluído uma vez por geração (arquitetura.md, ponto 5.8). O que o ecra faz
-//  e porquê: arquitetura.md, ponto 28.
+//  incluído uma vez por geração (documentação geral, 65). O que o ecra faz
+//  e porquê: documentação do ecra, 19.
 //
 //  OS NÚMEROS
 //    19001 a 19049   os parâmetros; de 19006 para cima ficam para os que vêm
@@ -71,7 +71,7 @@ DADO(uint8_t, horaDeFimDoBrilhoReduzido, BLOCO_DO_ECRA + 5, 1, 7,
 //  A iniciar até à primeira leitura do painel, e durante uma nova iniciação.
 //  A funcionar: respondeu com o identificador do modelo e no estado de
 //  funcionamento. Sem resposta: o identificador não é o do modelo (um fio
-//  solto, ou sem painel). Lê-se pelo SDA (arquitetura.md, 28.2.3).
+//  solto, ou sem painel). Lê-se pelo SDA.
 DADO(SituacaoDoPainel, situacaoDoPainel, BLOCO_DO_ECRA + 50, 1, PAINEL_A_INICIAR,
      .rotulo = "Situação do painel", .leitura = CANAIS_DE_CONSULTA, .grupo = "painel")
 
@@ -109,7 +109,7 @@ DADO(int64_t, intervaloMaximoEntreQuadrosMs, BLOCO_DO_ECRA + 56, 1, SEM_VALOR,
      .tempo = TEMPO_DURACAO)
 
 //  O que o painel responde pelo SDA, lido de ECRA_LEITURA_DO_PAINEL_MS em
-//  ECRA_LEITURA_DO_PAINEL_MS (arquitetura.md, 28.2.3). Sem resposta, os bytes
+//  ECRA_LEITURA_DO_PAINEL_MS. Sem resposta, os bytes
 //  vêm a 0x00 ou a 0xFF.
 //
 //  O identificador (comando 0x04): os três bytes pela ordem em que chegam. O
@@ -151,7 +151,7 @@ DADO(int64_t, situacaoDoPainelMudouEmMs, BLOCO_DO_ECRA + 62, 1, SEM_VALOR,
 // ============================================================================
 //  A tarefa
 // ============================================================================
-//  Os quatro dados que todas as tarefas têm (arquitetura.md, ponto 15).
+//  Os quatro dados que todas as tarefas têm (documentação geral, 65).
 
 DADO(uint32_t, pilhaMinimaLivre, BLOCO_DO_ECRA + 196, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,

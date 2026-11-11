@@ -1,7 +1,7 @@
 // ============================================================================
 //  erse_dados.h — Os dados da tarefa erse
 //
-//  A lista das linhas DADO da erse (ver o arquitetura.md). Não leva
+//  A lista das linhas DADO da erse (ver a documentação geral, 65). Não leva
 //  #pragma once: é incluída uma vez por cada geração.
 //
 //  OS PERÍODOS DO AGORA:
@@ -159,7 +159,7 @@ DADO(bool, contadorDivergeDaErse, BLOCO_DA_ERSE + 14, 1, SEM_VALOR,
 // ============================================================================
 //  A tarefa
 // ============================================================================
-//  Os quatro dados que todas as tarefas têm (arquitetura.md).
+//  Os quatro dados que todas as tarefas têm (documentação geral, 65).
 
 DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_ERSE + 15, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,

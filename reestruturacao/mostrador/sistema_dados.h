@@ -1,7 +1,7 @@
 // ============================================================================
 //  sistema_dados.h — Os dados da tarefa sistema
 //
-//  A lista das linhas DADO do sistema (ver o arquitetura.md). Não leva
+//  A lista das linhas DADO do sistema (ver a documentação geral, 65). Não leva
 //  #pragma once: é incluída uma vez por cada geração.
 //
 //  A SAÚDE DO PRODUTO numa pergunta: deixei isto ligado a noite toda —
@@ -228,7 +228,7 @@ DADO(int64_t, psramMinimaVistaEmMs, BLOCO_DO_SISTEMA + 32, 1, SEM_VALOR,
 // ============================================================================
 //  A tarefa
 // ============================================================================
-//  Os quatro dados que todas as tarefas têm (arquitetura.md). A cadência é a
+//  Os quatro dados que todas as tarefas têm (documentação geral, 65). A cadência é a
 //  da amostra da memória; durante a espera do reinício é o passo da espera.
 
 DADO(uint32_t, pilhaMinimaLivre, BLOCO_DO_SISTEMA + 33, 1, SEM_VALOR,

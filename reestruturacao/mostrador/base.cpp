@@ -413,8 +413,7 @@ static void baseTraduzirCodigo(int32_t valor, char* destino, size_t tamanho) {
 //  consola. Corre na tarefa de quem pediu, e é aí que espera: esta tarefa não
 //  bloqueia por causa disto, e o pedido entra na fila como os outros.
 //
-//  >>> AQUI: a Base deve recusar um acesso que não esteja configurado para o
-//      fazer (pendência do projeto da Base). <<<
+//  A recusa de um acesso não configurado é da Base (pendente na base, 05).
 
 //  Folgada sobre o limite da tarefa (4 s): um pedido que lá dentro esgotou o
 //  tempo chega aqui como resposta com código, e não como desistência.

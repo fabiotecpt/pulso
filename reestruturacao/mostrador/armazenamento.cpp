@@ -152,8 +152,7 @@ static const int64_t ARMAZENAMENTO_PAUSA_ENTRE_TENTATIVAS_MS    = 200LL;
 //  Entre publicar "a formatar" e começar. Chega para uma tarefa ler o estado
 //  na sua cadência e desenhar.
 //
-//  >>> AQUI quando o ecrã migrar, a pausa fixa pode passar a uma confirmação
-//  dele ("já mostrei").
+//  Pode passar a uma confirmação do ecrã (pendente no armazenamento, 07).
 static const int64_t ARMAZENAMENTO_ESPERA_ANTES_DE_FORMATAR_MS  = 1000LL;
 
 //  O passo de quem espera pela montagem.

@@ -426,7 +426,7 @@ AE_AMBITO(estimativa, AMBITO_ESTIMATIVA, "Estimativa da fatura", "estimativa")
 // ============================================================================
 //  A tarefa
 // ============================================================================
-//  Os quatro dados que todas as tarefas têm (arquitetura.md).
+//  Os quatro dados que todas as tarefas têm (documentação geral, 65).
 
 DADO(uint32_t, pilhaMinimaLivre, BLOCO_DA_AGREGACAO_ENERGIA + 196, 1, SEM_VALOR,
      .rotulo = "Pilha mínima livre", .unidade = "B", .leitura = CANAIS_DE_CONSULTA,

@@ -5,7 +5,7 @@
 //  Só contas sobre inteiros, e o que precisa de fora entra pelas ligações
 //  (a hora legal, os períodos da ERSE, para onde vai a energia, quando ceder o
 //  processador). É assim para o mesmo código poder correr no ESP32 e, mais
-//  tarde, compilado para WebAssembly, no browser (arquitetura.md, ponto 22).
+//  tarde, compilado para WebAssembly, no browser (pendente, documentação geral, 65).
 //
 //  UM MOTOR POR SÉRIE: o total, com os totalizadores agregados, e no trifásico
 //  cada fase, com os dela. O método é o mesmo nas quatro.
@@ -27,7 +27,7 @@
 //    registo do ficheiro de energia, e um poste ou um registo em falta. A
 //    primeira leitura depois de uma falta é o poste que fecha a lacuna.
 //
-//  O ANEL de quartos (arquitetura.md, ponto 20) é do motor, e só ele lhe
+//  O ANEL de quartos é do motor, e só ele lhe
 //  escreve. A memória é de quem cria o motor.
 //
 //  O DIA TÍPICO sai do anel: as 24 horas legais das últimas 168 h, cada uma
