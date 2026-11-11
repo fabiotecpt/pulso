@@ -4,7 +4,7 @@ Projeto ESP32 em Arduino: o firmware do Mostrador do Contador Inteligente, organ
 
 ## 1. Mapa do projeto
 
-1.1. **`reestruturacao\mostrador`**: o código, onde se altera e compila. O que uma tarefa expõe às outras vive nos comuns desta pasta (`vocabulario.h`, `comum.h`, `modbus.h`, …) e no `.h` dela.
+1.1. **`mostrador`**: o código, onde se altera e compila. O que uma tarefa expõe às outras vive nos comuns desta pasta (`vocabulario.h`, `comum.h`, `modbus.h`, …) e no `.h` dela.
 
 1.2. **`documentacao`**: a documentação de trabalho, uma pasta por tarefa, `NN_<tarefa>`, em que NN é o primeiro bloco da tarefa a dividir por 1000, e a `65_geral`, para o que não é de nenhuma tarefa.
 - 1.2.1. **`NN.1_tarefa.md`**: o que a tarefa faz e porquê. O primeiro ponto diz o que faz e porque existe; seguem-se os capítulos que a tarefa pedir, por assunto (o que lê das outras e o que lhe pedem, as decisões, as alternativas postas de lado). Fica ao nível do comportamento; o como (nomes, números, tamanhos, funções) fica no código. Passando dos 15 KB, parte-se por assunto, na mesma pasta, com os números seguintes (`NN.4_<assunto>.md`).
@@ -13,7 +13,7 @@ Projeto ESP32 em Arduino: o firmware do Mostrador do Contador Inteligente, organ
 - 1.2.4. **`65_geral`**: o núcleo do projeto, partido por assunto. O `65.1_geral.md` diz o que está em cada um: o objetivo, a tabela das tarefas, os termos e as regras (65.1); a linha `DADO` e os números (65.4); os canais, a escrita e a persistência (65.5); a consola, a revisão dos dados, a integração e os ficheiros (65.6); os módulos (65.7); as ferramentas e os ensaios (65.8). O `65.2` e o `65.3` são as pendências e as medições que tocam mais do que uma tarefa, ou que ainda não se sabe de quem são.
 - 1.2.5. **Nada se escreve em dois ficheiros.** Uma pendência ou uma medição de uma só tarefa fica na pasta dela; de várias, ou de dono por saber, fica no 65. Os outros sítios apontam para lá.
 
-1.3. **`ensaios`** e **`ferramentas`**: o que corre no PC sobre o código, lido tal como está em `reestruturacao\mostrador`. O que é cada um e quando se usa está no `65.8_ferramentas.md`; como se corre, no `LEIAME.md` de cada ferramenta. O `ferramentas\servidor_de_ensaio` arranca-se e pára-se sem pedir nada ao utilizador: a rede de casa está marcada como privada no Windows, e o Node aceite nessas redes.
+1.3. **`ensaios`** e **`ferramentas`**: o que corre no PC sobre o código, lido tal como está em `mostrador`. O que é cada um e quando se usa está no `65.8_ferramentas.md`; como se corre, no `LEIAME.md` de cada ferramenta. O `ferramentas\servidor_de_ensaio` arranca-se e pára-se sem pedir nada ao utilizador: a rede de casa está marcada como privada no Windows, e o Node aceite nessas redes.
 
 ## 2. Dados técnicos
 
@@ -27,12 +27,12 @@ Projeto ESP32 em Arduino: o firmware do Mostrador do Contador Inteligente, organ
 esp32:esp32:esp32s3:UploadSpeed=921600,USBMode=hwcdc,CDCOnBoot=cdc,MSCOnBoot=default,DFUOnBoot=default,UploadMode=default,CPUFreq=240,FlashMode=qio,FlashSize=16M,PartitionScheme=custom,DebugLevel=none,PSRAM=opi,LoopCore=1,EventsCore=1,EraseFlash=none,JTAGAdapter=default,ZigbeeMode=default
 ```
 
-2.3. **Compilar** sempre pelo caminho completo de `reestruturacao\mostrador`, com o máximo da partição de aplicação. O core escreve 16 MB à mão para o esquema "Custom" e não lê o `partitions.csv`; o tamanho da `app0` (0x300000) passa-se assim:
+2.3. **Compilar** sempre pelo caminho completo de `mostrador`, com o máximo da partição de aplicação. O core escreve 16 MB à mão para o esquema "Custom" e não lê o `partitions.csv`; o tamanho da `app0` (0x300000) passa-se assim:
 ```
 --build-property upload.maximum_size=3145728
 ```
 
-2.4. **Partições**: conta o `partitions.csv` de `reestruturacao\mostrador`.
+2.4. **Partições**: conta o `partitions.csv` de `mostrador`.
 
 2.5. **Porta**: COM4. Autorizado a carregar firmware e a ler e escrever no monitor série (115200). Se a porta der "Acesso negado", está aberta noutro programa (normalmente o Monitor Série do IDE): pede-se ao utilizador que a liberte.
 

@@ -7,7 +7,7 @@ rem  projeto novo, tal como vai para a placa; o ensaio so lhe da as ligacoes.
 rem ===========================================================================
 setlocal
 set AQUI=%~dp0
-set MOTOR=%AQUI%..\..\reestruturacao\mostrador
+set MOTOR=%AQUI%..\..\mostrador
 set CLANG="C:\Program Files\LLVM\bin\clang++.exe"
 
 %CLANG% --target=wasm32 -O2 -std=c++17 -ffreestanding -fno-exceptions -fno-rtti -nostdlib ^

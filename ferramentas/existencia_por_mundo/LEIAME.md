@@ -9,7 +9,7 @@
    python -I extrair.py
    python -I montar.py
    ```
-   3.1. O `extrair.py` passa cada `_dados.h` de `reestruturacao/mostrador` pelo pré-processador do LLVM (`C:\Program Files\LLVM\bin\clang.exe`), tira o nome, o número, o rótulo, o grupo e o `.existeSe` de cada linha, e escreve `saida/linhas.json`. Nas primárias do codec_mundo, a origem diz também as tramas que as trazem.
+   3.1. O `extrair.py` passa cada `_dados.h` de `mostrador` pelo pré-processador do LLVM (`C:\Program Files\LLVM\bin\clang.exe`), tira o nome, o número, o rótulo, o grupo e o `.existeSe` de cada linha, e escreve `saida/linhas.json`. Nas primárias do codec_mundo, a origem diz também as tramas que as trazem.
    3.2. O `montar.py` junta o `modelo.html` e o `saida/linhas.json` em `saida/existencia_por_mundo.html`, que se publica como Artifact (com as capacidades `db` e `user`).
    3.3. A pasta `saida` não vai para o git: refaz-se a cada corrida.
 

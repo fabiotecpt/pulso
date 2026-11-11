@@ -2,7 +2,7 @@
 
 Uso: python -I extrair.py
 
-Lê o projeto novo (reestruturacao/mostrador) pelo pré-processador do LLVM, tal
+Lê o projeto (mostrador) pelo pré-processador do LLVM, tal
 como o compilador o vê (com as macros expandidas), e escreve saida/linhas.json.
 A origem de cada máscara diz de onde vem: a própria linha, e, nas primárias do
 codec_mundo, as tramas que a trazem em cada lista.
@@ -10,7 +10,7 @@ codec_mundo, as tramas que a trazem em cada lista.
 import itertools, json, os, re, subprocess, tempfile, glob
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-PASTA = os.path.normpath(os.path.join(AQUI, "..", "..", "reestruturacao", "mostrador"))
+PASTA = os.path.normpath(os.path.join(AQUI, "..", "..", "mostrador"))
 SAIDA = os.path.join(AQUI, "saida")
 CLANG = r"C:\Program Files\LLVM\bin\clang.exe"
 

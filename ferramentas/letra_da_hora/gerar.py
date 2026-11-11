@@ -10,7 +10,7 @@
 #  na sua casa: a hora não salta para os lados quando um algarismo muda.
 #
 #  Corre-se nesta pasta:  python -I gerar.py
-#  Escreve:               reestruturacao/mostrador/letra_da_hora.h
+#  Escreve:               mostrador/letra_da_hora.h
 # ============================================================================
 
 import os
@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 AQUI    = os.path.dirname(os.path.abspath(__file__))
 LETRA   = os.path.join(AQUI, 'Nunito[wght].ttf')
-DESTINO = os.path.join(AQUI, '..', '..', 'reestruturacao', 'mostrador', 'letra_da_hora.h')
+DESTINO = os.path.join(AQUI, '..', '..', 'mostrador', 'letra_da_hora.h')
 
 PESO        = 700                 # Bold, no eixo do peso da letra variável
 CARACTERES  = '-0123456789:'      # por ordem de código: a LovyanGFX procura por ordem

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Monta o firmware de diagnóstico da RAM: copia o projeto para fora da árvore,
-# junta-lhe o diag_ram.cpp e compila com o --wrap. Nada muda em reestruturacao.
+# junta-lhe o diag_ram.cpp e compila com o --wrap. Nada muda em mostrador.
 #
 #   montar.sh <pasta de trabalho> [versão] [patch extra (script sh, cwd na cópia)]
 #
@@ -8,7 +8,7 @@
 set -e
 TRABALHO="$1"; VERSAO="${2:-0.0.2}"; EXTRA="$3"
 AQUI="$(cd "$(dirname "$0")" && pwd)"
-PROJETO="$AQUI/../../reestruturacao/mostrador"
+PROJETO="$AQUI/../../mostrador"
 COPIA="$TRABALHO/mostrador"
 CLI="/c/Program Files/Arduino IDE/resources/app/lib/backend/resources/arduino-cli.exe"
 FQBN='esp32:esp32:esp32s3:UploadSpeed=921600,USBMode=hwcdc,CDCOnBoot=cdc,MSCOnBoot=default,DFUOnBoot=default,UploadMode=default,CPUFreq=240,FlashMode=qio,FlashSize=16M,PartitionScheme=custom,DebugLevel=none,PSRAM=opi,LoopCore=1,EventsCore=1,EraseFlash=none,JTAGAdapter=default,ZigbeeMode=default'
