@@ -1,16 +1,19 @@
 # Mostrador
 
-Projeto ESP32 em Arduino: o firmware do Mostrador do Contador Inteligente, organizado em tarefas, como descreve o `reestruturacao\mostrador\arquitetura.md`.
+Projeto ESP32 em Arduino: o firmware do Mostrador do Contador Inteligente, organizado em tarefas, como descreve a pasta `documentacao`.
 
 ## 1. Mapa do projeto
 
-1.1. **`reestruturacao\mostrador`**: o projeto, onde se altera e compila. O que uma tarefa expõe às outras vive nos comuns desta pasta (`vocabulario.h`, `comum.h`, `modbus.h`, …) e no `.h` dela.
+1.1. **`reestruturacao\mostrador`**: o código, onde se altera e compila. O que uma tarefa expõe às outras vive nos comuns desta pasta (`vocabulario.h`, `comum.h`, `modbus.h`, …) e no `.h` dela.
 
-1.2. **`arquitetura.md`** é o único documento de trabalho: as regras, as tarefas, o estado de cada uma (ponto 2) e as pendências (ponto 22). As pendências registadas nele contam como autorizadas. Tudo o que se decide fica lá, e não noutro documento.
+1.2. **`documentacao`**: a documentação de trabalho, uma pasta por tarefa, `NN_<tarefa>`, em que NN é o primeiro bloco da tarefa a dividir por 1000, e a `65_geral`, para o que não é de nenhuma tarefa.
+- 1.2.1. **`NN.1_tarefa.md`**: o que a tarefa faz e porquê. O primeiro ponto diz o que faz e porque existe; seguem-se os capítulos que a tarefa pedir, por assunto (o que lê das outras e o que lhe pedem, as decisões, as alternativas postas de lado). Fica ao nível do comportamento; o como (nomes, números, tamanhos, funções) fica no código. Passando dos 15 KB, parte-se por assunto, na mesma pasta, com os números seguintes (`NN.4_<assunto>.md`).
+- 1.2.2. **`NN.2_pendencias.md`**: o que falta. Uma lista simples, e cada pendência começa pelo tipo: **Por fazer**, **Por decidir** ou **Por validar** (os "por validar em bancada" são pendências). Diz onde se faz (a função e o ficheiro), quando já se souber. Uma pendência que se fecha sai. **As pendências registadas contam como autorizadas.**
+- 1.2.3. **`NN.3_medicoes.md`**: o que já aconteceu. Uma lista simples, cada entrada com a data e o tipo: **Validado**, **Medido** ou **Falha encontrada** (com a causa e a correção, em poucas linhas). Quando uma pendência por validar se valida, sai do `.2` e entra aqui. As histórias dos defeitos corrigidos ficam aqui: o utilizador não lê o git.
+- 1.2.4. **`65_geral`**: o núcleo do projeto, partido por assunto. O `65.1_geral.md` diz o que está em cada um: o objetivo, a tabela das tarefas, os termos e as regras (65.1); a linha `DADO` e os números (65.4); os canais, a escrita e a persistência (65.5); a consola, a revisão dos dados, a integração e os ficheiros (65.6); os módulos (65.7); as ferramentas e os ensaios (65.8). O `65.2` e o `65.3` são as pendências e as medições que tocam mais do que uma tarefa, ou que ainda não se sabe de quem são.
+- 1.2.5. **Nada se escreve em dois ficheiros.** Uma pendência ou uma medição de uma só tarefa fica na pasta dela; de várias, ou de dono por saber, fica no 65. Os outros sítios apontam para lá.
 
-1.3. **`ensaios`**: ensaios no PC do código puro do projeto, compilado tal como está em `reestruturacao\mostrador` (não é uma cópia). `ensaios\motor_de_energia\correr.cmd` compila o `motor_de_energia.cpp` para WebAssembly (LLVM, em `C:\Program Files\LLVM`) e corre-o no Node; o `ensaios\motor_eletrico\correr.cmd` faz o mesmo ao `motor_eletrico.cpp`. Uma mudança num motor corre o ensaio dele; se mudar o comportamento, o ensaio atualiza-se na mesma passagem.
-
-1.4. **`ferramentas`**: ferramentas no PC sobre o projeto, lido tal como está em `reestruturacao\mostrador`. `ferramentas\existencia_por_mundo` extrai o `.existeSe` de todas as linhas DADO e monta uma página para os rever (`arquitetura.md`, 6.2.19); o `LEIAME.md` diz como se corre. Uma tarefa nova, ou uma opção nova num eixo do mundo, revê-se com ela. `ferramentas\letra_da_hora` gera a letra da hora do ecrã (`letra_da_hora.h`, `arquitetura.md`, 28.3.4). `ferramentas\servidor_de_ensaio` é o carteiro do túnel em ponto pequeno, para ensaiar a `ligacao_remota` sem o servidor verdadeiro. Arranca-se e pára-se sem pedir nada ao utilizador: a rede de casa está marcada como privada no Windows, e o Node aceite nessas redes.
+1.3. **`ensaios`** e **`ferramentas`**: o que corre no PC sobre o código, lido tal como está em `reestruturacao\mostrador`. O que é cada um e quando se usa está no `65.8_ferramentas.md`; como se corre, no `LEIAME.md` de cada ferramenta. O `ferramentas\servidor_de_ensaio` arranca-se e pára-se sem pedir nada ao utilizador: a rede de casa está marcada como privada no Windows, e o Node aceite nessas redes.
 
 ## 2. Dados técnicos
 
@@ -33,7 +36,11 @@ esp32:esp32:esp32s3:UploadSpeed=921600,USBMode=hwcdc,CDCOnBoot=cdc,MSCOnBoot=def
 
 2.5. **Porta**: COM4. Autorizado a carregar firmware e a ler e escrever no monitor série (115200). Se a porta der "Acesso negado", está aberta noutro programa (normalmente o Monitor Série do IDE): pede-se ao utilizador que a liberte.
 
-2.6. **Validar em bancada**: `estados <tarefa>`, `logs` e `configurar` na consola.
+2.6. **Pela rede**: o Mostrador está em `192.168.1.200`, na rede de casa (o que é da rede confirma-se no `estados rede`). Sem a COM4, ensaia-se pela API:
+- 2.6.1. os estados pelo `/api/estados?tarefa=<tarefa>&formato=texto`, os logs pelo `/api/logs?formato=texto`, a configuração pelo POST ao `/api/configuracao`, e o reinício pelo POST ao `/api/reiniciar` com `autorizado=1`;
+- 2.6.2. o firmware carrega-se pelo `/api/carregar` (só em desenvolvimento). **Espera-se que o `estadoDaImagem` (17017) fique em Válida antes de gravar a configuração**: uma gravação reinicia o produto, e um reinício antes da confirmação faz a ota voltar à versão anterior.
+
+2.7. **Validar em bancada**: pela consola (`estados <tarefa>`, `logs`, `configurar`) ou pela API (2.6).
 
 ## 3. Regras de trabalho
 
@@ -45,22 +52,28 @@ esp32:esp32:esp32s3:UploadSpeed=921600,USBMode=hwcdc,CDCOnBoot=cdc,MSCOnBoot=def
 
 3.4. **Explicar com clareza**: primeiro o que é, depois porquê.
 
-3.5. **Nenhuma regra é imutável**, nem estas nem as do `arquitetura.md`. Se uma regra não fizer sentido face ao que se for encontrando, não se bloqueia nem se segue às cegas: aponta-se o problema, explica-se porquê e propõe-se a alteração, para o utilizador decidir.
+3.5. **Nenhuma regra é imutável**, nem estas nem as da documentação. Se uma regra não fizer sentido face ao que se for encontrando, não se bloqueia nem se segue às cegas: aponta-se o problema, explica-se porquê e propõe-se a alteração, para o utilizador decidir.
 
 3.6. **As perguntas ficam no ponto onde nascem.** Não se acrescenta, no fim de uma resposta, uma lista de pendências ou perguntas se todas já foram especificadas em pontos anteriores.
 
 3.7. **Um dado diz-se pelo nome e pelo número**: `potenciaAtivaMinimaDoDia` (15071), e não "a potência mínima". Assim não há dúvida sobre de que dado se fala.
 
+3.8. **Onde se escreve cada coisa**, na mesma passagem em que se decide ou se mede: o porquê no `.1` da tarefa, o como no comentário do código, o que se mediu ou falhou no `.3`, e o que fica por fazer, decidir ou validar no `.2`. Nenhuma decisão fica só na conversa.
+
+3.9. **O código não cita pontos da documentação.** Um comentário explica como o código funciona; quando o porquê está na documentação, diz-se no máximo a tarefa ("o porquê: documentação da ota, 17").
+
+3.10. **Entre documentos, cita-se a tarefa e o assunto, e não o número do ponto** ("a confirmação, na ota (17)"). Dentro de cada ficheiro, os pontos levam o prefixo dele (17.1.1, 17.1.2…) e renumeram-se à vontade.
+
 ## 4. Como se faz uma tarefa
 
-4.1. Ler, no `arquitetura.md`, as regras e os pontos das tarefas que a nova toca: as que ela lê, e as que esperam por ela.
+4.1. **Ler**: o `65.1_geral.md` e os outros do 65 que a tarefa tocar; o `.1` e o `.2` da tarefa e os das tarefas que ela lê ou que esperam por ela; e os `.2` de todas, pelas pendências que ela desbloqueia (regra 3.3). O `.3` lê-se só quando a tarefa toca no que lá está medido.
 
-4.2. Fazer a revisão dos dados (`arquitetura.md`, ponto 16), campo a campo.
+4.2. Fazer a revisão dos dados (`65.6_integracao.md`, a revisão), campo a campo.
 
-4.3. Levantar as dúvidas e as pendências (regra 3.3) e discuti-las até não sobrar nenhuma.
+4.3. Levantar as dúvidas e as pendências, e discuti-las até não sobrar nenhuma.
 
-4.4. Gerar só com ordem: `<tarefa>_dados.h`, `<tarefa>.h`, `<tarefa>.cpp`; o bloco, a pilha e os logs no `vocabulario.h`; o `dados.h`; o `mostrador.ino` (`arquitetura.md`, ponto 17).
+4.4. Gerar só com ordem, pelos passos da integração (`65.6_integracao.md`). Uma tarefa nova ganha também a sua pasta na documentação.
 
-4.5. Compilar, carregar, ensaiar na consola, atualizar o `arquitetura.md` (o ponto da tarefa, o estado no ponto 2 e as pendências no 22) e fazer commit.
+4.5. Compilar, carregar e ensaiar. Depois, atualizar o `.1`, o `.2` e o `.3` da tarefa e a tabela das tarefas (`65.1_geral.md`), e fazer commit.
 
 4.6. **Uma conversa por tarefa**: cada tarefa, ou cada trabalho grande sobre uma tarefa existente, começa numa conversa nova, aberta na pasta `Projeto`, para o contexto não crescer sem necessidade.
