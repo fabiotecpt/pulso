@@ -233,6 +233,7 @@ static bool             redeApNoInicioDaVolta   = false;
 //  O valor do aviso de que a Base não aparece: onde se procurou.
 static const int32_t    REDE_PROCURADA_NA_STA   = 1;
 static const int32_t    REDE_PROCURADA_NO_AP    = 2;
+static const int32_t    REDE_STA_SEM_CREDENCIAIS = 4;
 
 //  De onde veio o endereço. O redeGrau mostra o estado ATUAL, e no instante em
 //  que encontra passa a "parada" — perdia-se logo a informação mais útil, que
@@ -652,8 +653,9 @@ static void redeFecharAVolta(const EstadoRede& r) {
                                  ? redeApNoInicioDaVolta
                                  : (redeStaNoInicioDaVolta || !redeTemCredenciais(r));
   if (caminhoPronto && !redeJaAvisouQueNaoAcha) {
-    const int32_t onde = (redeStaNoInicioDaVolta ? REDE_PROCURADA_NA_STA : 0) |
-                         (redeApNoInicioDaVolta  ? REDE_PROCURADA_NO_AP  : 0);
+    const int32_t onde = (redeStaNoInicioDaVolta  ? REDE_PROCURADA_NA_STA    : 0) |
+                         (redeApNoInicioDaVolta   ? REDE_PROCURADA_NO_AP     : 0) |
+                         (!redeTemCredenciais(r)  ? REDE_STA_SEM_CREDENCIAIS : 0);
     registarLog(LOG_AVISO, LOG_BASE_NAO_ENCONTRADA, onde);
     redeJaAvisouQueNaoAcha = true;
   }
@@ -1379,12 +1381,14 @@ static void redeTraduzirBaseEncontrada(int32_t valor, char* destino, size_t tama
 }
 
 static void redeTraduzirBaseNaoEncontrada(int32_t valor, char* destino, size_t tamanho) {
-  const bool naSta = (valor & REDE_PROCURADA_NA_STA) != 0;
-  const bool noAp  = (valor & REDE_PROCURADA_NO_AP)  != 0;
-  const char* texto = (naSta && noAp) ? "procurada na STA e no AP"
-                    : naSta           ? "procurada só na STA: o AP não estava no ar"
-                    : noAp            ? "procurada só no AP: a STA não estava ligada"
-                    :                   "sem STA nem AP onde procurar";
+  const bool naSta          = (valor & REDE_PROCURADA_NA_STA)    != 0;
+  const bool noAp           = (valor & REDE_PROCURADA_NO_AP)     != 0;
+  const bool semCredenciais = (valor & REDE_STA_SEM_CREDENCIAIS) != 0;
+  const char* texto = (naSta && noAp)         ? "procurada na STA e no AP"
+                    : naSta                   ? "procurada só na STA: o AP não estava no ar"
+                    : (noAp && semCredenciais) ? "procurada só no AP: a STA não tem credenciais"
+                    : noAp                    ? "procurada só no AP: a STA não estava ligada"
+                    :                           "sem STA nem AP onde procurar";
   snprintf(destino, tamanho, "%s", texto);
 }
 
