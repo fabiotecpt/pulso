@@ -7,10 +7,12 @@ Projeto ESP32 em Arduino: o firmware do Mostrador do Contador Inteligente, organ
 1.1. **`mostrador`**: o código, onde se altera e compila. O que uma tarefa expõe às outras vive nos comuns desta pasta (`vocabulario.h`, `comum.h`, `modbus.h`, …) e no `.h` dela.
 
 1.2. **`documentacao`**: a documentação de trabalho, uma pasta por tarefa, `NN_<tarefa>`, em que NN é o primeiro bloco da tarefa a dividir por 1000, e a `65_geral`, para o que não é de nenhuma tarefa.
-- 1.2.1. **`NN.1_tarefa.md`**: o que a tarefa faz e porquê. O primeiro ponto diz o que faz e porque existe; seguem-se os capítulos que a tarefa pedir, por assunto (o que lê das outras e o que lhe pedem, as decisões, as alternativas postas de lado). Fica ao nível do comportamento; o como (nomes, números, tamanhos, funções) fica no código. Passando dos 15 KB, parte-se por assunto, na mesma pasta, com os números seguintes (`NN.4_<assunto>.md`).
+- 1.2.1. **`NN.1_tarefa.md`**: o que a tarefa faz e porquê. O primeiro ponto diz o que faz e porque existe; seguem-se os capítulos que a tarefa pedir, por assunto (o que lê das outras e o que lhe pedem, as decisões, as alternativas postas de lado). Fica ao nível do comportamento; o como (nomes, números, tamanhos, funções) fica no código.
+  - 1.2.1.1. **Um ficheiro parte-se quando junta assuntos que se leem em separado**, na mesma pasta, com os números seguintes (`NN.4_<assunto>.md`). Vale para todos, os do 65 incluídos. Os 15 KB são o sinal para olhar, e não a ordem de partir: um ficheiro lê-se sempre inteiro, e o que conta é não obrigar a ler um assunto de que a tarefa não precisa.
 - 1.2.2. **`NN.2_pendencias.md`**: o que falta. Uma lista simples, e cada pendência começa pelo tipo: **Por fazer**, **Por decidir** ou **Por validar** (os "por validar em bancada" são pendências). Diz onde se faz (a função e o ficheiro), quando já se souber. Uma pendência que se fecha sai. **As pendências registadas contam como autorizadas.**
 - 1.2.3. **`NN.3_medicoes.md`**: o que já aconteceu. Uma lista simples, cada entrada com a data e o tipo: **Validado**, **Medido** ou **Falha encontrada** (com a causa e a correção, em poucas linhas). Quando uma pendência por validar se valida, sai do `.2` e entra aqui. As histórias dos defeitos corrigidos ficam aqui: o utilizador não lê o git.
-- 1.2.4. **`65_geral`**: o núcleo do projeto, partido por assunto. O `65.1_geral.md` diz o que está em cada um: o objetivo, a tabela das tarefas, os termos e as regras (65.1); a linha `DADO` e os números (65.4); os canais, a escrita e a persistência (65.5); a consola, a revisão dos dados, a integração e os ficheiros (65.6); os módulos (65.7); as ferramentas e os ensaios (65.8). O `65.2` e o `65.3` são as pendências e as medições que tocam mais do que uma tarefa, ou que ainda não se sabe de quem são.
+  - 1.2.3.1. Há entradas antigas "sem data registada". Quando uma dessas validações se refaz, a entrada nova, com a data, substitui a antiga.
+- 1.2.4. **`65_geral`**: o núcleo do projeto, partido por assunto. O `65.1_geral.md` abre com a tabela do que está em cada um, e tem o objetivo, a tabela das tarefas, os termos e as regras. O `65.2` e o `65.3` são as pendências e as medições que tocam mais do que uma tarefa, ou que ainda não se sabe de quem são.
 - 1.2.5. **Nada se escreve em dois ficheiros.** Uma pendência ou uma medição de uma só tarefa fica na pasta dela; de várias, ou de dono por saber, fica no 65. Os outros sítios apontam para lá.
 - 1.2.6. **`000. NÃO LER`**: o arquivo do que já não vale (o `arquitetura.md` antigo, entre outros). **Nunca se lê**, nem se pesquisa: o `.ignore` da raiz tira-a das pesquisas.
 
@@ -72,7 +74,7 @@ esp32:esp32:esp32s3:UploadSpeed=921600,USBMode=hwcdc,CDCOnBoot=cdc,MSCOnBoot=def
 
 ## 4. Como se faz uma tarefa
 
-4.1. **Ler**: o `65.1_geral.md` e os outros do 65 que a tarefa tocar; o `.1` e o `.2` da tarefa e os das tarefas que ela lê ou que esperam por ela; e os `.2` de todas, pelas pendências que ela desbloqueia (regra 3.3). O `.3` lê-se só quando a tarefa toca no que lá está medido.
+4.1. **Ler**: o `65.1_geral.md` e os outros do 65 que a tarefa tocar; o `.1` e o `.2` da tarefa e os das tarefas que ela lê ou que esperam por ela; e os `.2` de todas, pelas pendências que ela desbloqueia (regra 3.3). Os `.2` leem-se todos de uma vez, num só comando, e não um a um. O `.3` lê-se só quando a tarefa toca no que lá está medido.
 
 4.2. Fazer a revisão dos dados (`65.6_integracao.md`, a revisão), campo a campo.
 
@@ -80,6 +82,6 @@ esp32:esp32:esp32s3:UploadSpeed=921600,USBMode=hwcdc,CDCOnBoot=cdc,MSCOnBoot=def
 
 4.4. Gerar só com ordem, pelos passos da integração (`65.6_integracao.md`). Uma tarefa nova ganha também a sua pasta na documentação.
 
-4.5. Compilar, carregar e ensaiar. Depois, atualizar o `.1`, o `.2` e o `.3` da tarefa e a tabela das tarefas (`65.1_geral.md`), e fazer commit.
+4.5. Compilar, carregar e ensaiar. Depois, atualizar o `.1`, o `.2` e o `.3` da tarefa e a tabela das tarefas (`65.1_geral.md`), conferir os números citados (`ferramentas\numeros_na_documentacao`), e fazer commit.
 
 4.6. **Uma conversa por tarefa**: cada tarefa, ou cada trabalho grande sobre uma tarefa existente, começa numa conversa nova, aberta na pasta `Projeto`, para o contexto não crescer sem necessidade.
