@@ -34,6 +34,7 @@ esp32:esp32:esp32s3:UploadSpeed=921600,USBMode=hwcdc,CDCOnBoot=cdc,MSCOnBoot=def
 ```
 --build-property upload.maximum_size=3145728
 ```
+- 2.3.1. **A compilação fica no scratchpad da conversa** (`--build-path <scratchpad>\build`), e nunca dentro de `mostrador`: lá, a cópia do código que ela guarda aparecia nas pesquisas e no git. O `.bin` que se carrega, pela COM4 (`upload --input-dir` da mesma pasta) ou pela API (2.6.2), é o dessa pasta.
 
 2.4. **Partições**: conta o `partitions.csv` de `mostrador`.
 
