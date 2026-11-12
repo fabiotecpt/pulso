@@ -12,8 +12,11 @@ Projeto ESP32 em Arduino: o firmware do Mostrador do Contador Inteligente, organ
 - 1.2.3. **`NN.3_medicoes.md`**: o que já aconteceu. Uma lista simples, cada entrada com a data e o tipo: **Validado**, **Medido** ou **Falha encontrada** (com a causa e a correção, em poucas linhas). Quando uma pendência por validar se valida, sai do `.2` e entra aqui. As histórias dos defeitos corrigidos ficam aqui: o utilizador não lê o git.
 - 1.2.4. **`65_geral`**: o núcleo do projeto, partido por assunto. O `65.1_geral.md` diz o que está em cada um: o objetivo, a tabela das tarefas, os termos e as regras (65.1); a linha `DADO` e os números (65.4); os canais, a escrita e a persistência (65.5); a consola, a revisão dos dados, a integração e os ficheiros (65.6); os módulos (65.7); as ferramentas e os ensaios (65.8). O `65.2` e o `65.3` são as pendências e as medições que tocam mais do que uma tarefa, ou que ainda não se sabe de quem são.
 - 1.2.5. **Nada se escreve em dois ficheiros.** Uma pendência ou uma medição de uma só tarefa fica na pasta dela; de várias, ou de dono por saber, fica no 65. Os outros sítios apontam para lá.
+- 1.2.6. **`000. NÃO LER`**: o arquivo do que já não vale (o `arquitetura.md` antigo, entre outros). **Nunca se lê**, nem se pesquisa: o `.ignore` da raiz tira-a das pesquisas.
 
 1.3. **`ensaios`** e **`ferramentas`**: o que corre no PC sobre o código, lido tal como está em `mostrador`. O que é cada um e quando se usa está no `65.8_ferramentas.md`; como se corre, no `LEIAME.md` de cada ferramenta. O `ferramentas\servidor_de_ensaio` arranca-se e pára-se sem pedir nada ao utilizador: a rede de casa está marcada como privada no Windows, e o Node aceite nessas redes.
+
+1.4. **`base`**: o código da Base, o outro produto. **Só se consulta quando o utilizador o disser expressamente**; fora disso, não se lê nem se altera. O `.ignore` da raiz tira-a das pesquisas, e o `.gitignore` tira-a deste git.
 
 ## 2. Dados técnicos
 
