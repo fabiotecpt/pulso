@@ -68,7 +68,7 @@ esp32:esp32:esp32s3:UploadSpeed=921600,USBMode=hwcdc,CDCOnBoot=cdc,MSCOnBoot=def
 
 3.10. **Entre documentos, cita-se a tarefa e o assunto, e não o número do ponto** ("a confirmação, na ota (17)"). Dentro de cada ficheiro, os pontos levam o prefixo dele (17.1.1, 17.1.2…) e renumeram-se à vontade.
 
-3.11. **Cada conversa começa pelo nome do utilizador, Fábio**: a primeira resposta de uma conversa nova abre com "Fábio".
+3.11. **Todas as respostas começam pelo nome do utilizador, Fábio.**
 
 ## 4. Como se faz uma tarefa
 
