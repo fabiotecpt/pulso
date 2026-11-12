@@ -580,7 +580,7 @@ enum : uint16_t {
   LOG_REDE_NAO_LIGOU                  = LOGS_DA_REDE + 7,    // valor = razão do Wi-Fi, ou 0
   LOG_REDE_TROCOU_DE_PONTO            = LOGS_DA_REDE + 8,    // valor = |RSSI antes| × 1000 + |RSSI depois|
   LOG_BASE_ENCONTRADA                 = LOGS_DA_REDE + 9,    // valor = grau × 1000 + último octeto do IP
-  LOG_BASE_NAO_ENCONTRADA             = LOGS_DA_REDE + 10,   // valor = grau da escada que falhou
+  LOG_BASE_NAO_ENCONTRADA             = LOGS_DA_REDE + 10,   // valor = onde se procurou: 1 STA, 2 AP, 3 as duas
 
   // --- a base ---------------------------------------------------------------
   //  O "sem resposta" sai quando a Base deixa de responder, e o "recuperada"

@@ -224,6 +224,16 @@ static int64_t          redeMillisDoEnderecoAceite = 0;
 //  de ela ter aparecido outra vez.
 static bool             redeJaAvisouQueNaoAcha  = false;
 
+//  Por onde a volta em curso pôde procurar, tirado no início dela (na sonda).
+//  Uma interface que só sobe a meio da volta não conta: as buscas dela já
+//  tinham falhado de imediato.
+static bool             redeStaNoInicioDaVolta  = false;
+static bool             redeApNoInicioDaVolta   = false;
+
+//  O valor do aviso de que a Base não aparece: onde se procurou.
+static const int32_t    REDE_PROCURADA_NA_STA   = 1;
+static const int32_t    REDE_PROCURADA_NO_AP    = 2;
+
 //  De onde veio o endereço. O redeGrau mostra o estado ATUAL, e no instante em
 //  que encontra passa a "parada" — perdia-se logo a informação mais útil, que
 //  é por onde a Base apareceu.
@@ -631,9 +641,20 @@ static bool redeGrauDoVarrimento() {
 //  Uma volta que acabe sem achar nada NÃO recomeça já: espera o intervalo.
 //  Sem isto, uma Base ausente fazia a escada rodar sem parar e escrever um
 //  log em cada volta.
-static void redeFecharAVolta(GrauDaDescoberta grauQueFalhou) {
-  if (!redeJaAvisouQueNaoAcha) {
-    registarLog(LOG_AVISO, LOG_BASE_NAO_ENCONTRADA, (int32_t)grauQueFalhou);
+//
+//  O aviso só sai se o caminho configurado estava pronto no início da volta.
+//  No arranque, a primeira volta corre antes de a STA ligar e falharia sempre:
+//  um aviso em todos os arranques normais ensinava a ignorá-lo. Uma STA sem
+//  credenciais nunca vai ligar, e por isso conta como pronta: aí a Base só
+//  pode estar no AP, e não a achar é de avisar.
+static void redeFecharAVolta(const EstadoRede& r) {
+  const bool caminhoPronto = (r.caminhoParaABaseConfigurado.valor == BASE_PELO_AP)
+                                 ? redeApNoInicioDaVolta
+                                 : (redeStaNoInicioDaVolta || !redeTemCredenciais(r));
+  if (caminhoPronto && !redeJaAvisouQueNaoAcha) {
+    const int32_t onde = (redeStaNoInicioDaVolta ? REDE_PROCURADA_NA_STA : 0) |
+                         (redeApNoInicioDaVolta  ? REDE_PROCURADA_NO_AP  : 0);
+    registarLog(LOG_AVISO, LOG_BASE_NAO_ENCONTRADA, onde);
     redeJaAvisouQueNaoAcha = true;
   }
   redeGrau                = DESCOBERTA_EM_PAUSA;
@@ -677,6 +698,9 @@ static void redeDescobrirABase(const EstadoRede& r) {
   bool achou = false;
   switch (redeGrau) {
     case DESCOBERTA_SONDA:
+      //  A sonda abre sempre a volta: é aqui que se vê por onde se pode procurar.
+      redeStaNoInicioDaVolta = (WiFi.status() == WL_CONNECTED);
+      redeApNoInicioDaVolta  = redeApSubiu;
       achou = redeGrauDaSonda();
       if (!achou) redeGrau = DESCOBERTA_MDNS;
       break;
@@ -694,7 +718,7 @@ static void redeDescobrirABase(const EstadoRede& r) {
         if (redePrimeiraBuscaPorEndereco(r) == DESCOBERTA_CLIENTES) {
           redeGrau = redeSegundaBuscaPorEndereco(r);
         } else {
-          redeFecharAVolta(DESCOBERTA_CLIENTES);
+          redeFecharAVolta(r);
         }
       }
       break;
@@ -706,7 +730,7 @@ static void redeDescobrirABase(const EstadoRede& r) {
         if (redePrimeiraBuscaPorEndereco(r) == DESCOBERTA_VARRIMENTO) {
           redeGrau = redeSegundaBuscaPorEndereco(r);
         } else {
-          redeFecharAVolta(DESCOBERTA_VARRIMENTO);
+          redeFecharAVolta(r);
         }
       }
       break;
@@ -1355,7 +1379,13 @@ static void redeTraduzirBaseEncontrada(int32_t valor, char* destino, size_t tama
 }
 
 static void redeTraduzirBaseNaoEncontrada(int32_t valor, char* destino, size_t tamanho) {
-  snprintf(destino, tamanho, "a volta acabou em %s", redeRotuloDoGrau(valor));
+  const bool naSta = (valor & REDE_PROCURADA_NA_STA) != 0;
+  const bool noAp  = (valor & REDE_PROCURADA_NO_AP)  != 0;
+  const char* texto = (naSta && noAp) ? "procurada na STA e no AP"
+                    : naSta           ? "procurada só na STA: o AP não estava no ar"
+                    : noAp            ? "procurada só no AP: a STA não estava ligada"
+                    :                   "sem STA nem AP onde procurar";
+  snprintf(destino, tamanho, "%s", texto);
 }
 
 // ---------------------------------------------------------------------------

@@ -42,6 +42,8 @@
 #include <ESPmDNS.h>
 #include <esp_heap_caps.h>
 #include <esp_http_server.h>
+#include <lwip/sockets.h>
+#include <errno.h>
 
 #define LISTA_DADOS     "ligacao_local_dados.h"
 #define ESTADO          EstadoLigacaoLocal
@@ -61,8 +63,13 @@ static const uint16_t LIGACAO_LOCAL_PORTO                    = 80;
 //  também os usam.
 static const uint16_t LIGACAO_LOCAL_MAXIMO_DE_LIGACOES = 4;
 
-//  Quanto se espera por um cliente que não recebe ou não envia.
-static const uint16_t LIGACAO_LOCAL_LIMITE_S = 10;
+//  Quanto se espera por um cliente que não recebe ou não envia. No envio,
+//  conta por pedaço da resposta (os cabeçalhos, ou um buffer cheio), desde o
+//  início dele, e não por chamada ao socket: um cliente parado ainda aceita
+//  parte do pedaço, e com o prazo por chamada prendia o servidor o dobro.
+//  Um cliente lento mas vivo nunca chega ao limite: 4 KB em 10 s são 400 B/s.
+static const uint16_t LIGACAO_LOCAL_LIMITE_S  = 10;
+static const int64_t  LIGACAO_LOCAL_LIMITE_MS = (int64_t)LIGACAO_LOCAL_LIMITE_S * 1000LL;
 
 //  A resposta junta-se aqui e sai aos pedaços deste tamanho. Vive em PSRAM.
 static const size_t LIGACAO_LOCAL_TAMANHO_DO_BUFFER = 4096;
@@ -127,9 +134,40 @@ static const char* ligacaoLocalTextoDoCodigo(int codigo) {
   return (codigo >= 500) ? "500 Internal Server Error" : "400 Bad Request";
 }
 
+//  O fim do prazo do pedaço que está a sair. Só a tarefa do servidor lhe
+//  toca: atende um pedido de cada vez.
+static int64_t ligacaoLocalPrazoDoPedacoEmMs = 0;
+
+static void ligacaoLocalAbrirPrazoDoPedaco() {
+  ligacaoLocalPrazoDoPedacoEmMs = agoraEmMs() + LIGACAO_LOCAL_LIMITE_MS;
+}
+
+//  O envio do servidor, com a espera de cada chamada cortada ao que resta do
+//  prazo do pedaço. Substitui o de origem em cada sessão, e serve as duas
+//  maneiras de responder: à mão e aos pedaços do servidor.
+static int ligacaoLocalEnviarComPrazo(httpd_handle_t /*servidor*/, int socket, const char* dados,
+                                      size_t quantidade, int opcoes) {
+  const int64_t resta = ligacaoLocalPrazoDoPedacoEmMs - agoraEmMs();
+  if (resta <= 0) return HTTPD_SOCK_ERR_TIMEOUT;
+
+  struct timeval espera;
+  espera.tv_sec  = (time_t)(resta / 1000);
+  espera.tv_usec = (suseconds_t)((resta % 1000) * 1000);
+  setsockopt(socket, SOL_SOCKET, SO_SNDTIMEO, &espera, sizeof(espera));
+
+  const int n = send(socket, dados, quantidade, opcoes);
+  if (n >= 0) return n;
+  if (errno == EAGAIN || errno == EWOULDBLOCK) return HTTPD_SOCK_ERR_TIMEOUT;
+  if (errno == EINTR) return HTTPD_SOCK_ERR_TIMEOUT;
+  return HTTPD_SOCK_ERR_FAIL;
+}
+
 class RespostaHttp final : public RespostaDaRota {
  public:
-  explicit RespostaHttp(httpd_req_t* pedido) : pedido(pedido) {}
+  explicit RespostaHttp(httpd_req_t* pedido) : pedido(pedido) {
+    httpd_sess_set_send_override(pedido->handle, httpd_req_to_sockfd(pedido), ligacaoLocalEnviarComPrazo);
+    ligacaoLocalAbrirPrazoDoPedaco();   // para o que o servidor envie sem passar por aqui
+  }
 
   void comecar(int codigoPedido, const char* tipo, int64_t tamanho, const char* nomeDoFicheiro) override {
     if (inicio) return;
@@ -205,13 +243,16 @@ class RespostaHttp final : public RespostaDaRota {
     descarregar();
     if (cortada) return false;
     if (cru) return porEnviar == 0;
+    ligacaoLocalAbrirPrazoDoPedaco();
     return httpd_resp_send_chunk(pedido, nullptr, 0) == ESP_OK;
   }
 
   int codigoHttp() const { return codigo; }
 
  private:
+  //  Um pedaço: o prazo conta para o pedaço inteiro, e não para cada chamada.
   bool enviarCru(const char* dados, size_t quantidade) {
+    ligacaoLocalAbrirPrazoDoPedaco();
     while (quantidade > 0) {
       const int n = httpd_send(pedido, dados, quantidade);
       if (n <= 0) return false;
@@ -230,8 +271,9 @@ class RespostaHttp final : public RespostaDaRota {
       //  Mais do que o anunciado é engano da rota: corta-se.
       if ((int64_t)ocupado > porEnviar || !enviarCru(ligacaoLocalBuffer, ocupado)) cortada = true;
       else porEnviar -= (int64_t)ocupado;
-    } else if (httpd_resp_send_chunk(pedido, ligacaoLocalBuffer, (ssize_t)ocupado) != ESP_OK) {
-      cortada = true;
+    } else {
+      ligacaoLocalAbrirPrazoDoPedaco();
+      if (httpd_resp_send_chunk(pedido, ligacaoLocalBuffer, (ssize_t)ocupado) != ESP_OK) cortada = true;
     }
     ocupado = 0;
   }

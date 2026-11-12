@@ -14,8 +14,9 @@ Projeto ESP32 em Arduino: o firmware do Mostrador do Contador Inteligente, organ
   - 1.2.3.1. **Só entra o que muda o que se faz a seguir na tarefa**: uma medição, uma validação, um defeito do produto. Um erro de escrita na documentação corrige-se e não se regista.
   - 1.2.3.2. Há entradas antigas "sem data registada". Quando uma dessas validações se refaz, a entrada nova, com a data, substitui a antiga.
 - 1.2.4. **`65_geral`**: o núcleo do projeto, partido por assunto. O `65.1_geral.md` abre com a tabela do que está em cada um, e tem o objetivo, a tabela das tarefas, os termos e as regras. O `65.2` e o `65.3` são as pendências e as medições que tocam mais do que uma tarefa, ou que ainda não se sabe de quem são.
-- 1.2.5. **Nada se escreve em dois ficheiros.** Uma pendência ou uma medição de uma só tarefa fica na pasta dela; de várias, ou de dono por saber, fica no 65. Os outros sítios apontam para lá.
+- 1.2.5. **Nada se escreve em dois ficheiros.** Uma pendência ou uma medição de uma só tarefa fica na pasta dela; de várias, ou de dono por saber, fica no 65; do lado da Base, no 66. Os outros sítios apontam para lá.
 - 1.2.6. **`000. NÃO LER`**: o arquivo do que já não vale (o `arquitetura.md` antigo, entre outros). **Nunca se lê**, nem se pesquisa.
+- 1.2.7. **`66_projeto_base`**: o que o Mostrador precisa que a Base faça, ou viu dela, e se resolve no projeto da Base. Fica só aí; quando o Mostrador também tem trabalho por causa disso, a pendência da tarefa diz só essa parte e aponta para o 66.
 
 1.3. **`ensaios`** e **`ferramentas`**: o que corre no PC sobre o código, lido tal como está em `mostrador`. O que é cada um e quando se usa está no `65.8_ferramentas.md`; como se corre, no `LEIAME.md` de cada ferramenta.
 1.4. **`base`**: o código da Base, o outro produto. **Só se consulta quando o utilizador o disser expressamente**; fora disso, não se lê nem se altera.
