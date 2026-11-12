@@ -24,14 +24,14 @@ Projeto ESP32 em Arduino: o firmware do Mostrador do Contador Inteligente, organ
 
 2.1. **Placa**: ESP32-S3-WROOM-1-N16R8, core esp32 **3.3.11** (APIs 3.x). As partições são as do `partitions.csv` de `mostrador`.
 
-2.2. **Compilar**: `ferramentas\compilar\compilar.cmd <scratchpad>\build`, e com `carregar` no fim carrega pela COM4. O caminho do arduino-cli, as opções da placa e o tamanho da `app0` estão lá dentro.
+2.2. **Compilar**: `ferramentas\compilar\compilar.cmd <scratchpad>\build`, e com `carregar` no fim carrega: pela COM4, ou pela API se a porta não der (o cabo desligado, ou "Acesso negado"), e aí só acaba com a imagem confirmada. O caminho do arduino-cli, as opções da placa e o tamanho da `app0` estão lá dentro.
 - 2.2.1. **A compilação fica no scratchpad da conversa**, e nunca dentro de `mostrador`. O `.bin` que se carrega, pela COM4 ou pela API (2.4.2), é o dessa pasta.
 
-2.3. **Porta**: COM4. Autorizado a carregar firmware e a ler e escrever no monitor série (115200), com a consola (`estados <tarefa>`, `logs`, `configurar`). Se a porta der "Acesso negado", está aberta noutro programa (normalmente o Monitor Série do IDE): pede-se ao utilizador que a liberte.
+2.3. **Porta**: COM4. Autorizado a carregar firmware e a ler e escrever no monitor série (115200), com a consola (`estados <tarefa>`, `logs`, `configurar`). Se a porta der "Acesso negado", está aberta noutro programa (normalmente o Monitor Série do IDE), e sem cabo não existe: em qualquer dos casos não se pára, segue-se pela rede (2.4).
 
 2.4. **Pela rede**: o Mostrador está em `192.168.1.200`, na rede de casa (o que é da rede confirma-se no `estados rede`). Sem a COM4, ensaia-se pela API:
 - 2.4.1. os estados pelo `/api/estados?tarefa=<tarefa>&formato=texto`, os logs pelo `/api/logs?formato=texto`, a configuração pelo POST ao `/api/configuracao`, e o reinício pelo POST ao `/api/reiniciar` com `autorizado=1`;
-- 2.4.2. o firmware carrega-se pelo `/api/carregar` (só em desenvolvimento). **Espera-se que o `estadoDaImagem` (17017) fique em Válida antes de gravar a configuração**: uma gravação reinicia o produto, e um reinício antes da confirmação faz a ota voltar à versão anterior.
+- 2.4.2. o firmware carrega-se pelo `/api/carregar` (só em desenvolvimento), que é o que o `compilar.cmd` faz sem a COM4. **Espera-se que o `estadoDaImagem` (17017) fique em Válida antes de gravar a configuração**: uma gravação reinicia o produto, e um reinício antes da confirmação faz a ota voltar à versão anterior.
 
 ## 3. Regras de trabalho
 

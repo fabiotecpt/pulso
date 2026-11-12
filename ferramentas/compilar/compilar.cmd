@@ -1,5 +1,6 @@
 @echo off
-rem Compila o firmware do Mostrador e, se se pedir, carrega-o pela COM4.
+rem Compila o firmware do Mostrador e, se se pedir, carrega-o: pela COM4, ou
+rem pela API se a porta não der.
 rem
 rem Uso: compilar.cmd <pasta da compilação> [carregar]
 rem
@@ -27,5 +28,11 @@ if errorlevel 1 exit /b 1
 
 if /i "%~2"=="carregar" (
   "%CLI%" upload --fqbn "%PLACA%" --port %PORTA% --input-dir "%~1" "%CODIGO%"
-  if errorlevel 1 exit /b 1
+  rem Sem a porta (o cabo desligado, ou aberta noutro programa), vai pela API,
+  rem que só sai com 0 depois de a imagem nova estar confirmada.
+  if errorlevel 1 (
+    echo A %PORTA% nao deu: o firmware vai pela API.
+    python -I "%~dp0carregar_pela_api.py" "%~1"
+    if errorlevel 1 exit /b 1
+  )
 )
