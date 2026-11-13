@@ -95,6 +95,15 @@ DADO(int64_t, emparelhamentoValidoAteEmMs, BLOCO_DA_LIGACAO_REMOTA + 10, 1, SEM_
      .rotulo = "Código válido até", .leitura = SERIE | API_LOCAL | CFG_LOCAL | ECRA, .grupo = "emparelhamento",
      .tempo = TEMPO_IDADE)
 
+//  O prazo do emparelhamento: 1 h desde o primeiro "não associado" desde o
+//  arranque. Passado sem conta, o Mostrador desativa-se sozinho (apaga a chave
+//  e reinicia), para não ficar a mostrar códigos para sempre a quem ativou e se
+//  esqueceu. Uma queda do túnel não o recomeça; um reinício, sim. Sem valor
+//  fora do emparelhamento. O ecrã mostra-o em contagem decrescente.
+DADO(int64_t, emparelhamentoTerminaEmMs, BLOCO_DA_LIGACAO_REMOTA + 20, 1, SEM_VALOR,
+     .rotulo = "Emparelhamento termina", .leitura = SERIE | API_LOCAL | CFG_LOCAL | ECRA,
+     .grupo = "emparelhamento", .tempo = TEMPO_IDADE)
+
 // ============================================================================
 //  Os pedidos
 // ============================================================================

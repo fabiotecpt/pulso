@@ -85,6 +85,8 @@ static const int64_t LIGACAO_REMOTA_SEM_PING_MS = 75000LL;
 static const int LIGACAO_REMOTA_LIMITE_MS = 10000;
 
 static const int64_t LIGACAO_REMOTA_VALIDADE_DO_CODIGO_MS = 600000LL;   // 10 min
+//  Sem conta ao fim disto, desativa-se sozinho (o emparelhamentoTerminaEmMs).
+static const int64_t LIGACAO_REMOTA_PRAZO_DO_EMPARELHAMENTO_MS = 3600000LL;   // 1 h
 
 static const size_t  LIGACAO_REMOTA_ETIQUETA         = 5;      // o tipo e o id
 static const size_t  LIGACAO_REMOTA_PEDACO           = 4096;   // como a ligacao_local
@@ -640,12 +642,16 @@ static void ligacaoRemotaAtender(EstadoLigacaoRemota& d) {
         ligacaoRemotaAcolherPedido(d, tamanho, grandeDemais);
       } else if (tipo == TUNEL_NAO_ASSOCIADO) {
         ligacaoRemotaAssociado = false;
+        if (!d.emparelhamentoTerminaEmMs.valorJaExisteFuncao()) {
+          d.emparelhamentoTerminaEmMs.definir(agora + LIGACAO_REMOTA_PRAZO_DO_EMPARELHAMENTO_MS);
+        }
         if (!d.codigoDeEmparelhamento.valorJaExisteFuncao()) ligacaoRemotaNovoCodigo(d, agora);
       } else if (tipo == TUNEL_ASSOCIADO) {
         if (!ligacaoRemotaAssociado) registarLog(LOG_NOTA, LOG_TUNEL_ASSOCIADO, 0);
         ligacaoRemotaAssociado = true;
         d.codigoDeEmparelhamento.semValor();
         d.emparelhamentoValidoAteEmMs.semValor();
+        d.emparelhamentoTerminaEmMs.semValor();
       } else if (tipo == TUNEL_REMOVIDO) {
         ligacaoRemotaRemover(d);
         return;
@@ -674,6 +680,18 @@ static void ligacaoRemotaAtender(EstadoLigacaoRemota& d) {
   }
 
   const int64_t agora = agoraEmMs();
+  //  Uma hora sem conta: desativa-se, como o desativar em casa, e volta ao
+  //  estado de fábrica. O servidor não guardou nada desta chave: não há a quem
+  //  avisar.
+  if (!ligacaoRemotaAssociado && d.emparelhamentoTerminaEmMs.valorJaExisteFuncao() &&
+      agora >= d.emparelhamentoTerminaEmMs.valor) {
+    registarLog(LOG_EVENTO, LOG_EMPARELHAMENTO_EXPIROU, 0);
+    d.emparelhamentoTerminaEmMs.semValor();
+    d.codigoDeEmparelhamento.semValor();
+    d.emparelhamentoValidoAteEmMs.semValor();
+    ligacaoRemotaApagarChave();
+    return;
+  }
   //  O código vale 10 min e serve uma vez: passado o prazo, outro.
   if (!ligacaoRemotaAssociado && d.emparelhamentoValidoAteEmMs.valorJaExisteFuncao() &&
       agora >= d.emparelhamentoValidoAteEmMs.valor) {
