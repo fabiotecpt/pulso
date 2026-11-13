@@ -15,7 +15,9 @@ OPCOES_LISTA(SituacaoDoTunel,
              OPCAO(TUNEL_A_LIGAR,       "a_ligar",       "A ligar"),
              OPCAO(TUNEL_POR_ASSOCIAR,  "por_associar",  "Aberto, por associar a uma conta"),
              OPCAO(TUNEL_ABERTO,        "aberto",        "Aberto"),
-             OPCAO(TUNEL_A_AGUARDAR,    "a_aguardar",    "A aguardar nova tentativa"))
+             OPCAO(TUNEL_A_AGUARDAR,    "a_aguardar",    "A aguardar nova tentativa"),
+             //  Só até ao reinício: a chave apaga-se, e depois é igual ao sem_chave.
+             OPCAO(TUNEL_REMOVIDO_DA_CONTA, "removido",      "Removido da conta: a chave apaga-se"))
 
 // ============================================================================
 //  Os parâmetros
@@ -34,14 +36,14 @@ DADO(Texto, chaveDoTunel, BLOCO_DA_LIGACAO_REMOTA + 1, 64, "",
      .ajuda = "Gera-a o Mostrador ao ativar a ligação remota. Uma chave nova obriga a emparelhar de novo.",
      .ofuscar = CANAIS_DE_PARAMETRO)
 
-//  De fábrica vazio: sem endereço não se tenta ligar a lado nenhum. Quando o
-//  site existir, o de fábrica passa a ser o dele (pendente na ligacao_remota, 18).
+//  De fábrica, o do Pulso. Só se liga com a chave, que só existe depois do
+//  "remota ativar": o endereço sozinho não abre nada.
 //
 //  SÓ SE ALTERA EM DESENVOLVIMENTO: num produto, quem estivesse na rede de casa
 //  podia apontá-lo para um servidor dele, e receber a chave e os dados para
 //  sempre. Um domínio novo chega pela ota: quem tem ligação remota tem internet.
 //  O ws://, sem TLS, também só em desenvolvimento (o servidor de ensaio no PC).
-DADO(Texto, enderecoDoServidorRemoto, BLOCO_DA_LIGACAO_REMOTA + 2, 127, "",
+DADO(Texto, enderecoDoServidorRemoto, BLOCO_DA_LIGACAO_REMOTA + 2, 127, "wss://pulso.fabiotec.pt/tunel",
      .rotulo = "Endereço do servidor remoto",
      .restricao = comprimentoOuVazio(8, 127) + prefixo(FIRMWARE_EM_DESENVOLVIMENTO ? "ws" : "wss://"),
      .leitura = CANAIS_DE_PARAMETRO,

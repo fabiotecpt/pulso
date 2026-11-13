@@ -1,0 +1,19 @@
+{
+  "name": "pulso-servidor",
+  "private": true,
+  "description": "O servidor do Pulso: as contas, os dispositivos e o túnel até ao Mostrador",
+  "type": "module",
+  "scripts": {
+    "letras": "node ferramentas/copiar_letras.js",
+    "local": "wrangler dev --local",
+    "publicar": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@fontsource/martian-mono": "5.3.0",
+    "@fontsource/poppins": "5.3.0",
+    "wrangler": "4.161.0"
+  },
+  "allowScripts": {
+    "workerd@1.20261110.1": true
+  }
+}

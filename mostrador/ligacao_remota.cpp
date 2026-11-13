@@ -22,6 +22,7 @@
 //      01 PEDIDO          [id][método 'G'|'P'] endereço \0 corpo
 //      10 NAO_ASSOCIADO   [0]   a chave não está associada a nenhuma conta
 //      11 ASSOCIADO       [0]   está
+//      13 REMOVIDO        [0]   foi removida da conta: apaga-se, e reinicia
 //    Mostrador → servidor
 //      02 INICIO          [id][código 2][tamanho 8, -1 aos pedaços] tipo \0 ficheiro \0
 //      03 PEDACO          [id] bytes
@@ -113,6 +114,7 @@ static const uint8_t TUNEL_INTERROMPIDA  = 0x05;
 static const uint8_t TUNEL_NAO_ASSOCIADO = 0x10;
 static const uint8_t TUNEL_ASSOCIADO     = 0x11;
 static const uint8_t TUNEL_CODIGO        = 0x12;
+static const uint8_t TUNEL_REMOVIDO      = 0x13;
 
 //  Porque se fechou o túnel: o valor do LOG_TUNEL_FECHADO.
 enum RazaoDoFechoDoTunel : int32_t {
@@ -121,7 +123,8 @@ enum RazaoDoFechoDoTunel : int32_t {
   FECHO_RECECAO_FALHOU = 3,
   FECHO_PELO_SERVIDOR = 4,
   FECHO_SEM_STA       = 5,
-  FECHO_A_REINICIAR   = 6
+  FECHO_A_REINICIAR   = 6,
+  FECHO_REMOVIDO      = 7
 };
 
 // ---------------------------------------------------------------------------
@@ -142,6 +145,8 @@ static esp_transport_handle_t ligacaoRemotaPai   = nullptr;   // o TLS, ou o TCP
 static esp_transport_handle_t ligacaoRemotaTunel = nullptr;   // o WebSocket por cima dele
 static bool    ligacaoRemotaFalhouEnvio = false;
 static bool    ligacaoRemotaAssociado   = false;
+//  O servidor removeu-a e a chave já se apagou: até ao reinício, não se liga.
+static bool    ligacaoRemotaRemovido    = false;
 static int64_t ligacaoRemotaUltimoPingEmMs = 0;
 
 static uint8_t* ligacaoRemotaRececao = nullptr;   // PSRAM
@@ -537,6 +542,23 @@ static void ligacaoRemotaNovoCodigo(EstadoLigacaoRemota& d, int64_t agora) {
 }
 
 // ---------------------------------------------------------------------------
+//  A remoção
+// ---------------------------------------------------------------------------
+//  O servidor nunca esquece uma chave removida e responde-lhe sempre 13: se a
+//  gravação falhar, ou a luz faltar antes dela, a ligação seguinte repete-o.
+//  Gravada a chave vazia, o produto reinicia e volta ao estado de fábrica;
+//  voltar a emparelhar é "remota ativar", em casa. O porquê: documentação da
+//  ligacao_remota, 18.
+
+static bool ligacaoRemotaApagarChave();
+
+static void ligacaoRemotaRemover(EstadoLigacaoRemota& d) {
+  registarLog(LOG_EVENTO, LOG_TUNEL_REMOVIDO, 0);
+  ligacaoRemotaFechar(d, FECHO_REMOVIDO);
+  ligacaoRemotaRemovido = ligacaoRemotaApagarChave();
+}
+
+// ---------------------------------------------------------------------------
 //  Servir um pedido da fila
 // ---------------------------------------------------------------------------
 
@@ -618,6 +640,9 @@ static void ligacaoRemotaAtender(EstadoLigacaoRemota& d) {
         ligacaoRemotaAssociado = true;
         d.codigoDeEmparelhamento.semValor();
         d.emparelhamentoValidoAteEmMs.semValor();
+      } else if (tipo == TUNEL_REMOVIDO) {
+        ligacaoRemotaRemover(d);
+        return;
       }
       //  Outro tipo, ou com o bit da cifra (0x80): ainda não se conhece.
     }
@@ -692,6 +717,8 @@ static void ligacaoRemotaTarefa(void* /*parametro*/) {
       d.situacaoDoTunel.definir(TUNEL_SEM_CHAVE);
     } else if (!temEndereco) {
       d.situacaoDoTunel.definir(TUNEL_SEM_ENDERECO);
+    } else if (ligacaoRemotaRemovido) {
+      d.situacaoDoTunel.definir(TUNEL_REMOVIDO_DA_CONTA);
     } else if (vaiReiniciar()) {
       ligacaoRemotaFechar(d, FECHO_A_REINICIAR);
       d.situacaoDoTunel.definir(TUNEL_A_AGUARDAR);
@@ -736,6 +763,8 @@ static void ligacaoRemotaTarefa(void* /*parametro*/) {
       cadencia = LIGACAO_REMOTA_CADENCIA_COM_TUNEL_MS;
       if (ligacaoRemotaTunel != nullptr) {
         d.situacaoDoTunel.definir(ligacaoRemotaAssociado ? TUNEL_ABERTO : TUNEL_POR_ASSOCIAR);
+      } else if (ligacaoRemotaRemovido) {
+        d.situacaoDoTunel.definir(TUNEL_REMOVIDO_DA_CONTA);
       } else {
         //  Acabou de cair: volta a tentar depois da espera mínima.
         d.situacaoDoTunel.definir(TUNEL_A_AGUARDAR);
@@ -808,6 +837,14 @@ static ResultadoDaAtivacao ligacaoRemotaDesativar(bool autorizado, char* erro, s
   const ResultadoDaAtivacao r = ligacaoRemotaGravarChave("", erro, tamanhoDoErro);
   if (r == ATIVACAO_FEITA) registarLog(LOG_NOTA, LOG_CHAVE_DO_TUNEL_APAGADA, 0);
   return r;
+}
+
+//  A da remoção: sem autorização, porque a pediu o dono, no site.
+static bool ligacaoRemotaApagarChave() {
+  char erro[128] = "";
+  const bool feito = ligacaoRemotaGravarChave("", erro, sizeof(erro)) == ATIVACAO_FEITA;
+  if (feito) registarLog(LOG_NOTA, LOG_CHAVE_DO_TUNEL_APAGADA, 0);
+  return feito;
 }
 
 static const char LIGACAO_REMOTA_AVISO_DE_DESATIVAR[] =
@@ -991,6 +1028,7 @@ static void ligacaoRemotaTraduzirFecho(int32_t valor, char* destino, size_t tama
     case FECHO_PELO_SERVIDOR:  texto = "o servidor fechou"; break;
     case FECHO_SEM_STA:        texto = "a rede de casa caiu"; break;
     case FECHO_A_REINICIAR:    texto = "o produto vai reiniciar"; break;
+    case FECHO_REMOVIDO:       texto = "o servidor removeu-o da conta"; break;
   }
   snprintf(destino, tamanho, "%s", texto);
 }

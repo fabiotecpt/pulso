@@ -1,0 +1,36 @@
+// O Worker do Pulso, na conta da Cloudflare do fabiotec.pt.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pulso",
+  "main": "src/indice.js",
+  "compatibility_date": "2026-10-01",
+  "account_id": "1d27af4a02d70aaf1356d9b49f1c20f2",
+
+  // Só o domínio próprio: o *.workers.dev fica desligado.
+  "workers_dev": false,
+  "routes": [{ "pattern": "pulso.fabiotec.pt", "custom_domain": true }],
+
+  // O estilo, o script da entrada e as letras. O resto passa pelo Worker.
+  "assets": { "directory": "./publico", "binding": "ESTATICO" },
+
+  "d1_databases": [
+    {
+      "binding": "BD",
+      "database_name": "pulso",
+      "database_id": "4bfdae0b-4577-4292-8ce6-cd11ed85f8e8",
+      "migrations_dir": "migracoes"
+    }
+  ],
+
+  "durable_objects": { "bindings": [{ "name": "TUNEL", "class_name": "Tunel" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Tunel"] }],
+
+  "vars": {
+    "REMETENTE": "Pulso <nao-responder@mail.fabiotec.pt>"
+  },
+
+  // A limpeza dos códigos, das sessões e dos limites que já passaram.
+  "triggers": { "crons": ["17 3 * * *"] },
+
+  "observability": { "enabled": true }
+}

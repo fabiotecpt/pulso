@@ -9,6 +9,7 @@ Projeto ESP32 em Arduino: o firmware do Mostrador do Contador Inteligente, organ
 1.2. **`documentacao`**: a documentação de trabalho, uma pasta por tarefa, `NN_<tarefa>`, em que NN é o primeiro bloco da tarefa a dividir por 1000, e a `65_geral`, para o que não é de nenhuma tarefa.
 - 1.2.1. **`NN.1_tarefa.md`**: o que a tarefa faz e porquê. O primeiro ponto diz o que faz e porque existe; seguem-se os capítulos que a tarefa pedir, por assunto. Fica ao nível do comportamento; o como (nomes, números, tamanhos, funções) fica no código.
   - 1.2.1.1. **Um ficheiro parte-se quando junta assuntos que se leem em separado**, na mesma pasta, com os números seguintes (`NN.4_<assunto>.md`). Vale para todos, os do 65 incluídos. Os 15 KB são o sinal para olhar, e não a ordem de partir: um ficheiro lê-se sempre inteiro, e o que conta é não obrigar a ler um assunto de que a tarefa não precisa.
+  - 1.2.1.2. **Um assunto com pendências e medições próprias ganha uma subpasta** com a mesma estrutura de uma tarefa: `NN.4_<assunto>\` com o `NN.4.1_<assunto>.md`, o `NN.4.2_pendencias.md` e o `NN.4.3_medicoes.md`. Hoje: o servidor do Pulso, em `18_ligacao_remota\18.4_servidor`.
 - 1.2.2. **`NN.2_pendencias.md`**: o que falta. Uma lista simples, e cada pendência começa pelo tipo: **Por fazer**, **Por decidir** ou **Por validar** (os "por validar em bancada" são pendências). Diz onde se faz (a função e o ficheiro), quando já se souber. Uma pendência que se fecha sai. **Uma pendência registada confirma-se com o utilizador antes de se implementar.**
 - 1.2.3. **`NN.3_medicoes.md`**: o que já aconteceu. Uma lista simples, cada entrada com a data e o tipo: **Validado**, **Medido** ou **Falha encontrada** (com a causa e a correção, em poucas linhas). Quando uma pendência por validar se valida, sai do `.2` e entra aqui. As histórias dos defeitos corrigidos ficam aqui: o utilizador não lê o git.
   - 1.2.3.1. **Só entra o que muda o que se faz a seguir na tarefa**: uma medição, uma validação, um defeito do produto. Um erro de escrita na documentação corrige-se e não se regista.
@@ -19,6 +20,7 @@ Projeto ESP32 em Arduino: o firmware do Mostrador do Contador Inteligente, organ
 - 1.2.7. **`66_projeto_base`**: o que o Mostrador precisa que a Base faça, ou viu dela, e se resolve no projeto da Base. Fica só aí; quando o Mostrador também tem trabalho por causa disso, a pendência da tarefa diz só essa parte e aponta para o 66.
 
 1.3. **`ensaios`** e **`ferramentas`**: o que corre no PC sobre o código, lido tal como está em `mostrador`. O que é cada um e quando se usa está no `65.8_ferramentas.md`; como se corre, no `LEIAME.md` de cada ferramenta.
+1.3.1. **`servidor`**: o servidor do Pulso, o outro lado do túnel (um Worker da Cloudflare, em JavaScript, na conta do fabiotec.pt). A documentação é a da subpasta `18.4_servidor`; como se corre, se ensaia e se publica, no `LEIAME.md` dele. Publicar mexe no site em produção: pede-se ordem.
 1.4. **`base`**: o código da Base, o outro produto. **Só se consulta quando o utilizador o disser expressamente**; fora disso, não se lê nem se altera.
 
 ## 2. Dados técnicos

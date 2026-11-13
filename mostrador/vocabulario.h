@@ -731,6 +731,9 @@ enum : uint16_t {
   LOG_CHAVE_DO_TUNEL_CRIADA           = LOGS_DA_LIGACAO_REMOTA + 4,
   LOG_CHAVE_DO_TUNEL_APAGADA          = LOGS_DA_LIGACAO_REMOTA + 5,
   LOG_TUNEL_ASSOCIADO                 = LOGS_DA_LIGACAO_REMOTA + 6,
+  //  EVENTO, para a gravação ser imediata: a chave apaga-se logo a seguir, e o
+  //  produto reinicia sem mais nenhum sinal de que foi removido.
+  LOG_TUNEL_REMOVIDO                  = LOGS_DA_LIGACAO_REMOTA + 7,
 
   // --- o ecra ---------------------------------------------------------------
   LOG_ECRA_INICIADO                   = LOGS_DO_ECRA + 1,   // valor = largura do painel
@@ -881,6 +884,7 @@ static constexpr NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_CHAVE_DO_TUNEL_CRIADA,     "Chave do túnel criada"},
     {LOG_CHAVE_DO_TUNEL_APAGADA,    "Chave do túnel apagada"},
     {LOG_TUNEL_ASSOCIADO,           "Associado a uma conta"},
+    {LOG_TUNEL_REMOVIDO,            "Removido da conta pelo servidor"},
     {LOG_ECRA_INICIADO,             "Ecrã iniciado"},
     {LOG_PAINEL_DESCONFIGURADO,     "Painel desconfigurado"},
     {LOG_PAINEL_SEM_RESPOSTA,       "Painel sem resposta"},
