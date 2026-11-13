@@ -38,7 +38,7 @@ export function paginaEntrar({ email = "", erro = "", volta = null }) {
     titulo: "Entrar",
     corpo: `
 <h1>Entrar</h1>
-<p class="sub">Enviamos-lhe um código por email.</p>
+<p class="sub">Se já tem conta, introduza o seu email e receberá um código de utilização única.</p>
 <form class="painel" method="post" action="/entrar">
   ${volta ? `<input type="hidden" name="volta" value="${esc(volta)}">` : ""}
   <div class="campo">
@@ -48,7 +48,7 @@ export function paginaEntrar({ email = "", erro = "", volta = null }) {
   ${aviso(erro)}
   <button type="submit">Enviar código</button>
 </form>
-<p class="sub">Primeira vez? Tenha à mão o código que aparece no ecrã do seu Pulso, e <a href="/criar">crie a conta</a>.</p>`,
+<p class="sub">Primeira vez? <a href="/criar">Crie uma nova conta.</a></p>`,
   });
 }
 
