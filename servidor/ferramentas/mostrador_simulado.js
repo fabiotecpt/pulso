@@ -4,8 +4,9 @@
 // JSON que diz o que lhe pediram. Só usa o que vem com o Node.
 //
 // Uso:  node ferramentas/mostrador_simulado.js <ws://localhost:8787/tunel> [chave]
-// Sem chave, gera uma descartável e escreve-a. O protocolo: documentação da
-// ligacao_remota (18).
+// Sem chave, gera uma descartável e escreve-a. Escrever "desativar" + Enter
+// faz o que o Mostrador faz ao desativar em casa: manda o 14 e fecha. O
+// protocolo: documentação da ligacao_remota (18).
 
 import crypto from "node:crypto";
 import http from "node:http";
@@ -62,6 +63,12 @@ pedido.on("upgrade", (_r, socket) => {
   let acumulado = Buffer.alloc(0);
   const enviar = (b) => socket.write(b);
   setInterval(() => enviar(trama(0x9, Buffer.alloc(0))), 30000);
+  process.stdin.on("data", (linha) => {
+    if (linha.toString().trim() !== "desativar") return;
+    enviar(mensagem(0x14, 0));
+    console.log("desativado: mandou o 14");
+    setTimeout(() => { socket.end(trama(0x8, Buffer.alloc(0))); process.exit(0); }, 300);
+  });
 
   socket.on("data", (d) => {
     acumulado = Buffer.concat([acumulado, d]);

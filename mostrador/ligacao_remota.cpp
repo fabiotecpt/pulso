@@ -29,6 +29,7 @@
 //      04 FIM             [id]
 //      05 INTERROMPIDA    [id] a resposta não chegou inteira
 //      12 CODIGO          [0][validade em s, 4] os seis caracteres
+//      14 DESATIVADO      [0]   desativada em casa: o servidor esquece-a
 //
 //    O bit 0x80 do tipo fica reservado para a cifra ponta-a-ponta.
 //    Uma mensagem de um tipo que não se conhece ignora-se. O servidor não
@@ -115,6 +116,7 @@ static const uint8_t TUNEL_NAO_ASSOCIADO = 0x10;
 static const uint8_t TUNEL_ASSOCIADO     = 0x11;
 static const uint8_t TUNEL_CODIGO        = 0x12;
 static const uint8_t TUNEL_REMOVIDO      = 0x13;
+static const uint8_t TUNEL_DESATIVADO    = 0x14;
 
 //  Porque se fechou o túnel: o valor do LOG_TUNEL_FECHADO.
 enum RazaoDoFechoDoTunel : int32_t {
@@ -147,6 +149,10 @@ static bool    ligacaoRemotaFalhouEnvio = false;
 static bool    ligacaoRemotaAssociado   = false;
 //  O servidor removeu-a e a chave já se apagou: até ao reinício, não se liga.
 static bool    ligacaoRemotaRemovido    = false;
+//  Desativada em casa: antes de fechar para o reinício, diz-se ao servidor (o
+//  14), para a conta não ficar com um dispositivo morto. Escreve-a quem
+//  desativa (a rota ou a consola, noutra tarefa); lê-a só esta tarefa.
+static volatile bool ligacaoRemotaAvisarDesativacao = false;
 static int64_t ligacaoRemotaUltimoPingEmMs = 0;
 
 static uint8_t* ligacaoRemotaRececao = nullptr;   // PSRAM
@@ -720,6 +726,13 @@ static void ligacaoRemotaTarefa(void* /*parametro*/) {
     } else if (ligacaoRemotaRemovido) {
       d.situacaoDoTunel.definir(TUNEL_REMOVIDO_DA_CONTA);
     } else if (vaiReiniciar()) {
+      //  Com o túnel fechado, o aviso perde-se: o dono remove-o no site.
+      if (ligacaoRemotaAvisarDesativacao && ligacaoRemotaTunel != nullptr) {
+        uint8_t m[LIGACAO_REMOTA_ETIQUETA];
+        ligacaoRemotaEtiqueta(m, TUNEL_DESATIVADO, 0);
+        ligacaoRemotaEnviar(m, sizeof(m));
+        ligacaoRemotaAvisarDesativacao = false;
+      }
       ligacaoRemotaFechar(d, FECHO_A_REINICIAR);
       d.situacaoDoTunel.definir(TUNEL_A_AGUARDAR);
     } else if (!staLigada) {
@@ -834,8 +847,12 @@ static ResultadoDaAtivacao ligacaoRemotaDesativar(bool autorizado, char* erro, s
   ligacaoRemotaConsultar(ligacaoRemotaCopiarTemChave, &temChave);
   if (!temChave) return ATIVACAO_JA_ESTAVA;
   if (!autorizado) return ATIVACAO_POR_AUTORIZAR;
+  //  Antes da gravação: é ela que anuncia o reinício, e a tarefa avisa o
+  //  servidor ao vê-lo, durante a espera mínima dele.
+  ligacaoRemotaAvisarDesativacao = true;
   const ResultadoDaAtivacao r = ligacaoRemotaGravarChave("", erro, tamanhoDoErro);
   if (r == ATIVACAO_FEITA) registarLog(LOG_NOTA, LOG_CHAVE_DO_TUNEL_APAGADA, 0);
+  else                     ligacaoRemotaAvisarDesativacao = false;
   return r;
 }
 

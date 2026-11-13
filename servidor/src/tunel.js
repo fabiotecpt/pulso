@@ -12,7 +12,7 @@ import { DurableObject } from "cloudflare:workers";
 import { respostaJson } from "./util.js";
 
 const PEDIDO = 0x01, INICIO = 0x02, PEDACO = 0x03, FIM = 0x04, INTERROMPIDA = 0x05;
-const NAO_ASSOCIADO = 0x10, ASSOCIADO = 0x11, CODIGO = 0x12, REMOVIDO = 0x13;
+const NAO_ASSOCIADO = 0x10, ASSOCIADO = 0x11, CODIGO = 0x12, REMOVIDO = 0x13, DESATIVADO = 0x14;
 
 const LIMITE_DO_INICIO_MS = 20000;      // até o Mostrador começar a responder
 const LIMITE_ENTRE_PEDACOS_MS = 30000;  // entre dois pedaços da mesma resposta
@@ -114,6 +114,20 @@ export class Tunel extends DurableObject {
         this.env.BD.prepare(
           "INSERT OR REPLACE INTO codigos_ecra (codigo, hash_chave, versao, expira_em) VALUES (?, ?, ?, ?)",
         ).bind(codigo, a.hash, a.versao, expira),
+      ]);
+      return;
+    }
+
+    // Desativada em casa: a chave já não existe no Mostrador. O dispositivo
+    // passa a removido, como se o dono o tivesse removido no site, para a conta
+    // não ficar com um cartão morto; a chave, se voltasse, receberia o 13.
+    if (tipo === DESATIVADO) {
+      const a = ws.deserializeAttachment();
+      await this.env.BD.batch([
+        this.env.BD.prepare(
+          "UPDATE dispositivos SET estado = 'removido', removido_em = ? WHERE hash_chave = ? AND estado = 'associado'",
+        ).bind(Date.now(), a.hash),
+        this.env.BD.prepare("DELETE FROM codigos_ecra WHERE hash_chave = ?").bind(a.hash),
       ]);
       return;
     }
