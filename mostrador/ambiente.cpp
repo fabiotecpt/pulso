@@ -115,8 +115,8 @@ static EstadoAmbiente& ambTrabalho = reservarNaPsram<EstadoAmbiente>();
 static i2c_master_bus_handle_t ambBarramento = nullptr;
 static i2c_master_dev_handle_t ambSensor     = nullptr;
 
-static uint8_t   ambFalhasSeguidas     = 0;
-static esp_err_t ambUltimoErro         = ESP_OK;
+static uint32_t  ambFalhasSeguidas     = 0;
+static esp_err_t ambErroDoEpisodio     = ESP_OK;   // o da primeira falha seguida
 static bool      ambBarramentoFalhouDito = false;
 static uint8_t   ambLeiturasAteAoEstado = 0;
 static int64_t   ambEstadoLidoEmMs      = 0;
@@ -815,13 +815,17 @@ static esp_err_t ambLerEstadoDoSensor(uint16_t& estado) {
   return ambReceberPalavras(&estado, 1);
 }
 
-//  Um degrau da recuperação, pelo número das falhas seguidas. Sem o NRST, o
-//  degrau 3 salta para o 4.
+//  Um degrau da recuperação, pelo número das falhas seguidas. A escada só
+//  tem os degraus que existem: sem o NRST, 1, 2, 4, e volta ao 1.
 static void ambRecuperar() {
   if (ambFalhasSeguidas < AMB_FALHAS_ANTES_DA_RECUPERACAO) return;
-  const uint8_t volta = (uint8_t)(ambFalhasSeguidas - AMB_FALHAS_ANTES_DA_RECUPERACAO);
-  uint8_t       degrau = (uint8_t)(volta % AMB_DEGRAUS + 1);
-  if (degrau == 3 && PINO_DO_AMBIENTE_NRST < 0) degrau = 4;
+  static const uint8_t COM_NRST[] = {1, 2, 3, 4};
+  static const uint8_t SEM_NRST[] = {1, 2, 4};
+  const bool           comNrst    = PINO_DO_AMBIENTE_NRST >= 0;
+  const uint8_t*       escada     = comNrst ? COM_NRST : SEM_NRST;
+  const uint32_t       degraus    = comNrst ? sizeof(COM_NRST) : sizeof(SEM_NRST);
+  const uint32_t       volta      = ambFalhasSeguidas - AMB_FALHAS_ANTES_DA_RECUPERACAO;
+  const uint8_t        degrau     = escada[volta % degraus];
 
   EstadoAmbiente& d = ambTrabalho;
   switch (degrau) {
@@ -860,7 +864,7 @@ static void ambRecuperar() {
     }
   }
   //  Só na primeira volta de cada episódio; as seguintes contam-se.
-  if (volta < AMB_DEGRAUS) registarLog(LOG_NOTA, LOG_RECUPERACAO_DO_SENSOR, (int32_t)degrau);
+  if (volta < degraus) registarLog(LOG_NOTA, LOG_RECUPERACAO_DO_SENSOR, (int32_t)degrau);
 }
 
 static void ambMudarSituacaoDoSensor(SituacaoDoSensor nova) {
@@ -922,8 +926,10 @@ static void ambLer(bool emRegime) {
   const int64_t   agora = agoraEmMs();
 
   if (erro != ESP_OK) {
-    ambUltimoErro = erro;
-    if (ambFalhasSeguidas < UINT8_MAX) ambFalhasSeguidas++;
+    //  O erro que abriu o episódio: os seguintes já são efeito da
+    //  recuperação (um barramento desfeito dá ESP_ERR_INVALID_STATE).
+    if (ambFalhasSeguidas == 0) ambErroDoEpisodio = erro;
+    if (ambFalhasSeguidas < UINT32_MAX) ambFalhasSeguidas++;
     d.leiturasFalhadas.definir(d.leiturasFalhadas.valor + 1);
     ambRecuperar();
   } else {
@@ -969,7 +975,7 @@ static void ambLer(bool emRegime) {
   if (agora - ultima >= AMB_VALIDADE_MS) {
     ambSemValorAtual();
     if (d.situacaoDoSensor.valor != SENSOR_SEM_RESPOSTA) {
-      registarLog(LOG_AVISO, LOG_SENSOR_SEM_RESPOSTA, (int32_t)ambUltimoErro);
+      registarLog(LOG_AVISO, LOG_SENSOR_SEM_RESPOSTA, (int32_t)ambErroDoEpisodio);
       ambMudarSituacaoDoSensor(SENSOR_SEM_RESPOSTA);
     }
   }
