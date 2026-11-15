@@ -181,10 +181,12 @@ servidorDoTunel.on("upgrade", (pedido, socket, inicio) => {
     for (const f of [...tunel.pendentes.values()]) f(INTERROMPIDA, Buffer.alloc(0));
   };
   socket.on("close", caiu);
-  socket.on("error", caiu);
+  //  O motivo do fecho fica no registo: um ECONNRESET é a ligação que morreu
+  //  por baixo, e não o Mostrador a fechar.
+  socket.on("error", (e) => { registar(`erro no socket: ${e.code}`); caiu(); });
   //  Os sockets do http ficam meio abertos quando o outro lado fecha: sem isto,
   //  o "close" nunca chega.
-  socket.on("end", () => { socket.end(); caiu(); });
+  socket.on("end", () => { registar("o Mostrador fechou o socket"); socket.end(); caiu(); });
 });
 
 // ---------------------------------------------------------------------------

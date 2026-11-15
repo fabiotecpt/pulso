@@ -30,7 +30,7 @@
 
 5. **Os ensaios**:
    - 5.1. `tunel.sh` (re)arranca o servidor de ensaio e associa o túnel.
-   - 5.2. `carga.sh <segundos> tunel local logs rajada` faz a carga.
+   - 5.2. `carga.sh <segundos> tunel local logs rajada` faz a carga. Ao lado, faz sempre um ping por segundo ao Mostrador e diz, no fim, os intervalos sem resposta: se o túnel cair, mostra se a rede de casa falhou à mesma hora.
    - 5.3. `relatorio.js <.elf> <pasta> <etiqueta>` lê a rota, traduz os endereços com o `addr2line` e agrupa por chamador.
    - 5.4. `ensaio_ota.sh <segundos> <.elf> <pasta> <etiqueta> [limiar]` faz a descarga da ota no meio da carga.
 

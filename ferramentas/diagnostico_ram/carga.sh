@@ -2,7 +2,8 @@
 # Carga do ensaio da RAM: pedidos seguidos, por N segundos.
 #   carga.sh <segundos> <clientes...>
 # Clientes: tunel local logs rajada (cada um é um curl em ciclo), e keepalive:
-# a mesma "local", mas com a ligação reutilizada.
+# a mesma "local", mas com a ligação reutilizada. Corre sempre um ping ao
+# Mostrador ao lado (redeDeCasa).
 M=${MOSTRADOR:-192.168.1.200}
 S=${SERVIDOR:-localhost:8080}
 SEG=$1; shift
@@ -24,6 +25,25 @@ keepalive() {
   done
   echo "$nome: $n pedidos"
 }
+redeDeCasa() {
+  # Um ping por segundo ao Mostrador, sempre ao lado da carga: se o túnel cair,
+  # diz se a rede de casa (a powerline, o Wi-Fi) falhou à mesma hora. Escreve
+  # os segundos perdidos, juntos em intervalos, com a hora UTC.
+  local n=0 perdidos=0 inicio="" ultimo="" intervalos=""
+  while [ "$(date +%s)" -lt "$FIM" ]; do
+    agora=$(date -u +%T)
+    if ping -n 1 -w 1000 "$M" | grep -q "TTL="; then
+      [ -n "$inicio" ] && intervalos="$intervalos $inicio-$ultimo" && inicio=""
+      sleep 1
+    else
+      perdidos=$((perdidos+1)); [ -z "$inicio" ] && inicio=$agora; ultimo=$agora
+    fi
+    n=$((n+1))
+  done
+  [ -n "$inicio" ] && intervalos="$intervalos $inicio-$ultimo"
+  echo "ping: $n enviados, $perdidos perdidos${intervalos:+, sem resposta (UTC):$intervalos}"
+}
+redeDeCasa &
 for c in "$@"; do
   case $c in
     tunel)  cliente tunel  "http://$S/d/teste/api/estados" & ;;
