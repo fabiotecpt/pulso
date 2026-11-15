@@ -119,12 +119,14 @@ DADO(Texto, enderecoDoAp, BLOCO_DA_REDE + 3, 15, "192.168.5.1",
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ap", .ambito = REPOR_REDE,
      .ajuda = "Não pode estar em 192.168.4.x, que é a sub-rede da Base.")
 
-//  Vazio = sem mDNS.
+//  O de fábrica é o do AP (mostrXXXX), calculado pela rede no arranque; vazio
+//  volta a ele. O mDNS fica sempre no ar: é também por ele que se procura a
+//  Base.
 DADO(Texto, nomeMdnsDoMostrador, BLOCO_DA_REDE + 4, 32, "",
      .rotulo = "Nome na rede de casa", .restricao = comprimento(0, 32),
      .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
-     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ap", .ambito = REPOR_REDE,
-     .ajuda = "Nome pelo qual o Mostrador se encontra na rede de casa. Vazio desliga.")
+     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ap", .derivado = true, .ambito = REPOR_REDE,
+     .ajuda = "Nome pelo qual o Mostrador se encontra na rede de casa (nome.local). Vazio volta ao de fábrica.")
 
 //  Falso só se o AP não subiu.
 DADO(bool, apNoAr, BLOCO_DA_REDE + 5, 1, SEM_VALOR,

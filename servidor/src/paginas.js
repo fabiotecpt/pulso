@@ -223,6 +223,7 @@ const ROTAS = [
   ["api/estados?formato=texto", "Todos os estados, em texto"],
   ["api/estados", "Todos os estados, em JSON"],
   ["api/logs?formato=texto", "Os logs desta sessão, em texto"],
+  ["api/ficheiros?formato=texto", "Os ficheiros da flash, em texto"],
   ["api", "As rotas que se podem usar à distância"],
 ];
 

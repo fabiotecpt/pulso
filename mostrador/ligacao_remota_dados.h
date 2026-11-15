@@ -27,12 +27,13 @@ OPCOES_LISTA(SituacaoDoTunel,
 //  próprio Mostrador, no "remota ativar": ninguém a escreve à mão, e por isso a
 //  escrita é só pelo INTERNO. Nunca sai: lê-se ofuscada, para se ver se existe.
 //  No servidor fica só o hash dela. Vazia: a ligação remota está desligada.
-//  Sem REPOR_REDE: quem muda de operador está na mesma casa (a rever: pendente na ligacao_remota, 18).
+//  Só a reposição total a apaga: quem muda de operador, ou repõe a
+//  configuração, está na mesma casa e com a mesma conta.
 DADO(Texto, chaveDoTunel, BLOCO_DA_LIGACAO_REMOTA + 1, 64, "",
      .rotulo = "Chave do túnel",
      .restricao = comprimentoOuVazio(64, 64) + caracteres("0123456789abcdef"),
      .leitura = CANAIS_DE_PARAMETRO, .escrita = INTERNO,
-     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ligacao",
+     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ligacao", .ambito = REPOR_TUDO,
      .ajuda = "Gera-a o Mostrador ao ativar a ligação remota. Uma chave nova obriga a emparelhar de novo.",
      .ofuscar = CANAIS_DE_PARAMETRO)
 

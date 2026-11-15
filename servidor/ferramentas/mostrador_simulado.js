@@ -62,7 +62,8 @@ pedido.on("upgrade", (_r, socket) => {
   console.log("túnel aberto");
   let acumulado = Buffer.alloc(0);
   const enviar = (b) => socket.write(b);
-  setInterval(() => enviar(trama(0x9, Buffer.alloc(0))), 30000);
+  // O ping é o texto "p" (o servidor responde "o"), como no Mostrador.
+  setInterval(() => enviar(trama(0x1, Buffer.from("p"))), 30000);
   process.stdin.on("data", (linha) => {
     if (linha.toString().trim() !== "desativar") return;
     enviar(mensagem(0x14, 0));

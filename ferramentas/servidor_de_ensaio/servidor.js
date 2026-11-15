@@ -133,7 +133,10 @@ function lerTramas(acumulado, socket) {
     }
     acumulado = acumulado.subarray(fimDaMascara + n);
 
+    // O ping do Mostrador é o texto "p", e a resposta é "o", como no servidor do
+    // Pulso; o do protocolo continua a ter o pong.
     if (opcode === 0x9) enviarTrama(0xa, dados);
+    else if (opcode === 0x1 && dados.toString() === "p") enviarTrama(0x1, Buffer.from("o"));
     else if (opcode === 0x8) { registar("o Mostrador fechou o túnel"); socket.end(); }
     else if (opcode === 0x2) aoReceberMensagem(dados);
   }

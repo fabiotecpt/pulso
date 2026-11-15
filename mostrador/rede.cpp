@@ -303,6 +303,9 @@ static void redeDerivarNomeDoAp(char* destino, size_t capacidade) {
 
 static void redeCompletarParametros(EstadoRede& r) {
   if (r.nomeDoAp.valor[0] == '\0') redeDerivarNomeDoAp(r.nomeDoAp.valor, sizeof(r.nomeDoAp.valor));
+  if (r.nomeMdnsDoMostrador.valor[0] == '\0') {
+    redeDerivarNomeDoAp(r.nomeMdnsDoMostrador.valor, sizeof(r.nomeMdnsDoMostrador.valor));
+  }
 }
 
 // ---------------------------------------------------------------------------

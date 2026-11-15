@@ -1861,13 +1861,14 @@ void armazenamentoIniciar() {
   consolaRegistarComando("ficheiros", armazenamentoComandoFicheiros,
                          "os ficheiros da flash, o tamanho de cada um, e o espaço livre");
 
-  //  Só locais: os dados do cliente não saem pelo túnel sem se decidir.
-  rotasRegistar(ROTA_FICHEIROS, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, armazenamentoRotaFicheiros,
+  //  Também pelo túnel: sem elas não há gráficos à distância. Só leem; o da
+  //  configuração sai com as palavras-passe ofuscadas, como em casa.
+  rotasRegistar(ROTA_FICHEIROS, METODO_DA_ROTA_GET, ORIGEM_LOCAL | ORIGEM_REMOTA, false, armazenamentoRotaFicheiros,
                 "os ficheiros da flash, o tamanho de cada um, e o espaço livre", ARMAZENAMENTO_ARGUMENTOS_DE_FICHEIROS);
-  rotasRegistar(ROTA_DESCARREGAR, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, armazenamentoRotaDescarregar,
+  rotasRegistar(ROTA_DESCARREGAR, METODO_DA_ROTA_GET, ORIGEM_LOCAL | ORIGEM_REMOTA, false, armazenamentoRotaDescarregar,
                 "a única rota que descarrega ficheiros do produto: um ficheiro inteiro, com o tamanho à cabeça; o da configuração sai com as palavras-passe ofuscadas",
                 ARMAZENAMENTO_ARGUMENTOS_DE_DESCARREGAR);
-  rotasRegistar(ROTA_LER, METODO_DA_ROTA_GET, ORIGEM_LOCAL, false, armazenamentoRotaLer,
+  rotasRegistar(ROTA_LER, METODO_DA_ROTA_GET, ORIGEM_LOCAL | ORIGEM_REMOTA, false, armazenamentoRotaLer,
                 "os registos seguidos de uma família, crus, sem cabeçalho; o que não existe vem a 0xFF",
                 ARMAZENAMENTO_ARGUMENTOS_DE_LER);
 

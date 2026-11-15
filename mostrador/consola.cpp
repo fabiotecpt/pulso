@@ -346,7 +346,7 @@ static const ComandoDaConsola CONSOLA_COMANDOS[] = {
     {"repor", consolaComandoRepor, true,
      "repõe e reinicia\n"
      "repor ambito=rede           as credenciais da rede\n"
-     "repor ambito=configuracao   toda a configuração gravada\n"
+     "repor ambito=configuracao   a configuração gravada, menos a chave do túnel\n"
      "repor ambito=total          formata a flash"},
     {"logs", consolaComandoLogs, false,
      "o registo de eventos, do mais recente para trás\n"

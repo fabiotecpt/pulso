@@ -138,8 +138,9 @@ static const uint8_t  NUCLEO_DA_OTA                    = 0;
 
 //  A ligacao_remota: o túnel e as rotas que descem por ele correm na pilha
 //  dela, com o handshake do mbedTLS (os buffers do TLS e da resposta vão para
-//  a PSRAM). Prioridade baixa, como o servidor local.
-static const uint32_t PILHA_DA_LIGACAO_REMOTA          = 12288;
+//  a PSRAM). Prioridade baixa, como o servidor local. Com o wss:// do Pulso
+//  gasta perto de 4,9 KB; 8 KB deixam 3 KB de folga.
+static const uint32_t PILHA_DA_LIGACAO_REMOTA          = 8192;
 static const uint8_t  PRIORIDADE_DA_LIGACAO_REMOTA     = 1;
 static const uint8_t  NUCLEO_DA_LIGACAO_REMOTA         = 0;
 

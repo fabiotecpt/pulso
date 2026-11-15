@@ -28,7 +28,8 @@
 //    a flash está mal.
 //      REPOR_REDE          as chaves dos dados com ambito REPOR_REDE saem do
 //                          ficheiro quando a dona os vem carregar
-//      REPOR_CONFIGURACAO  o ficheiro apaga-se
+//      REPOR_CONFIGURACAO  o ficheiro apaga-se, menos as chaves dos dados com
+//                          ambito REPOR_TUDO (a chave do túnel)
 //      REPOR_TUDO          a flash é formatada pelo armazenamento
 //
 //  INICIALIZA o botão de reposição, porque a escada de âmbitos é desta tarefa.
@@ -154,6 +155,30 @@ static void configuracaoChave(const LinhaDado& linha, char* destino, size_t tama
   snprintf(destino, tamanho, "%u", (unsigned)linha.numero);
 }
 
+//  A reposição da configuração: só ficam as chaves dos dados que só a total
+//  repõe. Sem nenhuma, o ficheiro apaga-se, e com ele as chaves órfãs.
+static void configuracaoReporConfiguracao() {
+  JsonDocument antigo;
+  JsonDocument novo;
+  novo.to<JsonObject>();
+  if (configuracaoLerFicheiro(antigo)) {
+    for (uint8_t t = 0; t < registoQuantas(); t++) {
+      const RegistoDeTarefa* tarefa = registoPorIndice(t);
+      if (tarefa == nullptr) continue;
+      for (uint16_t i = 0; i < tarefa->numeroDeDados; i++) {
+        const LinhaDado& linha = tarefa->tabela[i];
+        if (linha.p.ficheiro != FICHEIRO_CONFIGURACAO || linha.p.ambito <= REPOR_CONFIGURACAO) continue;
+        char chave[8];
+        configuracaoChave(linha, chave, sizeof(chave));
+        if (!antigo[chave].isNull()) novo[chave] = antigo[chave];
+      }
+    }
+  }
+  if (novo.as<JsonObjectConst>().size() == 0 || !configuracaoGravarFicheiro(novo)) {
+    armazenamentoApagarFicheiro(FICHEIRO_DE_CONFIGURACAO);
+  }
+}
+
 // ============================================================================
 //  Carregar e gravar — correm na tarefa de quem chama
 // ============================================================================
@@ -270,24 +295,29 @@ void configuracaoDescarregar(const char* nome, uint8_t canal, RespostaDaRota& re
     return;
   }
 
-  //  Cada chave que é o número de um dado ofuscado neste canal: o mesmo que
-  //  a consola mostra. Uma chave que nenhuma tabela conhece fica como está.
-  for (JsonPair par : documento.as<JsonObject>()) {
+  //  As propriedades mandam, como em todos os canais: uma chave que este canal
+  //  não pode ler sai (pelo túnel, hoje, todas), e uma ofuscada neste canal
+  //  sai a asteriscos, como a consola a mostra. Uma chave que nenhuma tabela
+  //  conhece também sai: pode ser um segredo de uma versão antiga.
+  JsonDocument visivel;
+  visivel.to<JsonObject>();
+  for (JsonPairConst par : documento.as<JsonObjectConst>()) {
     const unsigned long    numero = strtoul(par.key().c_str(), nullptr, 10);
     const RegistoDeTarefa* dona   = (numero > 0 && numero <= 0xFFFF) ? registoPorNumero((uint16_t)numero) : nullptr;
     const LinhaDado*       linha  = (dona != nullptr) ? registoLinhaPorNumero(*dona, (uint16_t)numero) : nullptr;
-    if (linha == nullptr || (linha->p.ofuscar & canal) == 0) continue;
+    if (linha == nullptr || (linha->p.leitura & canal) == 0) continue;
     const bool vazio = par.value().is<const char*>() && par.value().as<const char*>()[0] == '\0';
-    if (!vazio) par.value().set(TEXTO_OFUSCADO);
+    if ((linha->p.ofuscar & canal) != 0 && !vazio) visivel[par.key()] = TEXTO_OFUSCADO;
+    else                                            visivel[par.key()] = par.value();
   }
 
-  const size_t n     = measureJsonPretty(documento);
+  const size_t n     = measureJsonPretty(visivel);
   char*        saida = configuracaoReservarBuffer(n + 1);
   if (saida == nullptr) {
     resposta.erro(503, "sem memória para o ficheiro");
     return;
   }
-  serializeJsonPretty(documento, saida, n + 1);
+  serializeJsonPretty(visivel, saida, n + 1);
   resposta.comecar(200, "application/json; charset=utf-8", (int64_t)n, nome);
   resposta.escrever(saida, n);
   heap_caps_free(saida);
@@ -296,7 +326,7 @@ void configuracaoDescarregar(const char* nome, uint8_t canal, RespostaDaRota& re
 //  /api/repor?ambito=rede|configuracao|total, só em desenvolvimento.
 //  Sem controlo de acesso ainda (pendente, documentação geral, 65).
 static const ArgumentoDaRota CONFIGURACAO_ARGUMENTOS_DE_REPOR[] = {
-    {"ambito", "rede|configuracao|total", "as credenciais da rede; toda a configuração gravada; a flash formatada"}};
+    {"ambito", "rede|configuracao|total", "as credenciais da rede; a configuração gravada, menos a chave do túnel; a flash formatada"}};
 
 static void configuracaoRotaRepor(const PedidoDaRota& pedido, RespostaDaRota& resposta) {
   const char* nome = pedido.parametro("ambito");
@@ -422,7 +452,7 @@ static void configuracaoTarefa(void* /*parametro*/) {
 
   if (configuracaoFlashMontada) {
     if (ambito == REPOR_CONFIGURACAO) {
-      armazenamentoApagarFicheiro(FICHEIRO_DE_CONFIGURACAO);
+      configuracaoReporConfiguracao();
       registarLog(LOG_AVISO, LOG_REPOSICAO_EXECUTADA, (int32_t)ambito);
     } else if (ambito == REPOR_TUDO && !armazenamentoFormatacaoDaReposicaoFalhou()) {
       //  Já correu: foi o armazenamento a formatar, antes de montar.

@@ -35,6 +35,11 @@
 //    Uma mensagem de um tipo que não se conhece ignora-se. O servidor não
 //    parte as mensagens em fragmentos.
 //
+//  O PING É UMA MENSAGEM DE TEXTO, "p", e a resposta é "o". O ping do
+//  protocolo responde-o a borda da Cloudflare, e o servidor nunca sabia se o
+//  Mostrador ainda lá estava; o "p" responde-o o objeto do túnel, que guarda a
+//  hora (o porquê: documentação do servidor, 18).
+//
 //  UM PEDIDO DE CADA VEZ, NESTA TAREFA, e uma fila de 4: o que chega com ela
 //  cheia recebe logo o 429. Os buffers são estáticos, na PSRAM.
 // ============================================================================
@@ -80,6 +85,8 @@ static const int64_t LIGACAO_REMOTA_ESPERA_MAXIMA_MS = 300000LL;
 //  resposta a dois pings seguidos (e uma folga), o túnel dá-se por morto.
 static const int64_t LIGACAO_REMOTA_PING_MS     = 30000LL;
 static const int64_t LIGACAO_REMOTA_SEM_PING_MS = 75000LL;
+static const char    LIGACAO_REMOTA_PING        = 'p';
+static const char    LIGACAO_REMOTA_PONG        = 'o';
 
 //  A ligação, um envio, e o resto de uma mensagem já começada.
 static const int LIGACAO_REMOTA_LIMITE_MS = 10000;
@@ -121,15 +128,20 @@ static const uint8_t TUNEL_REMOVIDO      = 0x13;
 static const uint8_t TUNEL_DESATIVADO    = 0x14;
 
 //  Porque se fechou o túnel: o valor do LOG_TUNEL_FECHADO.
+//  As três da receção levam também o erro do socket: o valor do log é
+//  razão + 100 × errno (o errno 0 é não haver).
 enum RazaoDoFechoDoTunel : int32_t {
-  FECHO_SEM_PING      = 1,
-  FECHO_ENVIO_FALHOU  = 2,
-  FECHO_RECECAO_FALHOU = 3,
-  FECHO_PELO_SERVIDOR = 4,
-  FECHO_SEM_STA       = 5,
-  FECHO_A_REINICIAR   = 6,
-  FECHO_REMOVIDO      = 7
+  FECHO_SEM_PING        = 1,
+  FECHO_ENVIO_FALHOU    = 2,
+  FECHO_ESPERA_FALHOU   = 3,   // o poll da leitura devolveu erro
+  FECHO_PELO_SERVIDOR   = 4,
+  FECHO_SEM_STA         = 5,
+  FECHO_A_REINICIAR     = 6,
+  FECHO_REMOVIDO        = 7,
+  FECHO_LEITURA_FALHOU  = 8,   // a leitura, no início ou a meio de uma mensagem
+  FECHO_SOCKET_SEM_NADA = 9    // pronto a ler, e sem bytes nem controlo: o outro lado fechou
 };
+static const int32_t FECHO_PESO_DO_ERRNO = 100;
 
 // ---------------------------------------------------------------------------
 //  O estado
@@ -415,7 +427,7 @@ static int32_t ligacaoRemotaAbrir(const EnderecoDoServidor& e, const char* chave
   return 0;
 }
 
-static void ligacaoRemotaFechar(EstadoLigacaoRemota& d, RazaoDoFechoDoTunel razao) {
+static void ligacaoRemotaFechar(EstadoLigacaoRemota& d, RazaoDoFechoDoTunel razao, int erroDoSocket = 0) {
   if (ligacaoRemotaTunel == nullptr) return;
   if (razao == FECHO_A_REINICIAR || razao == FECHO_SEM_STA) {
     uint8_t nada[1] = {0};
@@ -428,7 +440,8 @@ static void ligacaoRemotaFechar(EstadoLigacaoRemota& d, RazaoDoFechoDoTunel raza
   d.tunelAbertoDesdeEmMs.semValor();
   d.codigoDeEmparelhamento.semValor();
   d.emparelhamentoValidoAteEmMs.semValor();
-  registarLog(LOG_AVISO, LOG_TUNEL_FECHADO, (int32_t)razao);
+  const int32_t erro = (erroDoSocket > 0 && erroDoSocket < 1000000) ? (int32_t)erroDoSocket : 0;
+  registarLog(LOG_AVISO, LOG_TUNEL_FECHADO, (int32_t)razao + FECHO_PESO_DO_ERRNO * erro);
 }
 
 // ---------------------------------------------------------------------------
@@ -437,23 +450,36 @@ static void ligacaoRemotaFechar(EstadoLigacaoRemota& d, RazaoDoFechoDoTunel raza
 
 enum ResultadoDaRececao : int8_t { RECECAO_NADA = 0, RECECAO_MENSAGEM = 1, RECECAO_FALHOU = -1 };
 
+//  Porque falhou a receção, e o erro do socket nesse momento: lê-se aqui,
+//  antes de o fecho libertar o transporte.
+struct FalhaDaRececao {
+  RazaoDoFechoDoTunel razao;
+  int                 erroDoSocket;
+};
+
+static ResultadoDaRececao ligacaoRemotaFalhou(FalhaDaRececao& falha, RazaoDoFechoDoTunel razao) {
+  falha.razao        = razao;
+  falha.erroDoSocket = esp_transport_get_errno(ligacaoRemotaTunel);
+  return RECECAO_FALHOU;
+}
+
 //  Uma mensagem inteira, se houver. A que não couber lê-se até ao fim e deita
 //  -se fora (grandeDemais).
 static ResultadoDaRececao ligacaoRemotaReceber(int esperaMs, size_t& tamanho, ws_transport_opcodes_t& opcode,
-                                               bool& grandeDemais) {
+                                               bool& grandeDemais, FalhaDaRececao& falha) {
   const int disponivel = esp_transport_poll_read(ligacaoRemotaTunel, esperaMs);
-  if (disponivel < 0) return RECECAO_FALHOU;
+  if (disponivel < 0) return ligacaoRemotaFalhou(falha, FECHO_ESPERA_FALHOU);
   if (disponivel == 0) return RECECAO_NADA;
 
   const int n = esp_transport_read(ligacaoRemotaTunel, (char*)ligacaoRemotaRececao,
                                    (int)LIGACAO_REMOTA_TAMANHO_DA_RECECAO, LIGACAO_REMOTA_LIMITE_MS);
-  if (n < 0) return RECECAO_FALHOU;
+  if (n < 0) return ligacaoRemotaFalhou(falha, FECHO_LEITURA_FALHOU);
   opcode = (ws_transport_opcodes_t)(esp_transport_ws_get_read_opcode(ligacaoRemotaTunel) & 0x0F);
   const int total = esp_transport_ws_get_read_payload_len(ligacaoRemotaTunel);
   //  Pronto a ler e sem bytes nem controlo: o outro lado fechou o socket.
   if (n == 0 && opcode != WS_TRANSPORT_OPCODES_PING && opcode != WS_TRANSPORT_OPCODES_PONG &&
       opcode != WS_TRANSPORT_OPCODES_CLOSE) {
-    return RECECAO_FALHOU;
+    return ligacaoRemotaFalhou(falha, FECHO_SOCKET_SEM_NADA);
   }
 
   tamanho      = (size_t)n;
@@ -470,7 +496,7 @@ static ResultadoDaRececao ligacaoRemotaReceber(int esperaMs, size_t& tamanho, ws
       grandeDemais = true;
       m            = esp_transport_read(ligacaoRemotaTunel, lixo, sizeof(lixo), LIGACAO_REMOTA_LIMITE_MS);
     }
-    if (m <= 0) return RECECAO_FALHOU;
+    if (m <= 0) return ligacaoRemotaFalhou(falha, FECHO_LEITURA_FALHOU);
     lidos += (size_t)m;
   }
   return RECECAO_MENSAGEM;
@@ -620,19 +646,22 @@ static void ligacaoRemotaAtender(EstadoLigacaoRemota& d) {
     size_t                 tamanho      = 0;
     ws_transport_opcodes_t opcode       = WS_TRANSPORT_OPCODES_NONE;
     bool                   grandeDemais = false;
-    const ResultadoDaRececao r = ligacaoRemotaReceber(espera, tamanho, opcode, grandeDemais);
+    FalhaDaRececao         falha        = {FECHO_LEITURA_FALHOU, 0};
+    const ResultadoDaRececao r = ligacaoRemotaReceber(espera, tamanho, opcode, grandeDemais, falha);
     espera                     = 0;
     if (r == RECECAO_NADA) break;
     if (r == RECECAO_FALHOU) {
-      ligacaoRemotaFechar(d, FECHO_RECECAO_FALHOU);
+      ligacaoRemotaFechar(d, falha.razao, falha.erroDoSocket);
       return;
     }
 
     const int64_t agora = agoraEmMs();
     if (opcode == WS_TRANSPORT_OPCODES_PING) {
       ligacaoRemotaEnviarControlo(WS_TRANSPORT_OPCODES_PONG, ligacaoRemotaRececao, grandeDemais ? 0 : tamanho);
-    } else if (opcode == WS_TRANSPORT_OPCODES_PONG) {
-      d.ultimaRespostaAoPingEmMs.definir(agora);
+    } else if (opcode == WS_TRANSPORT_OPCODES_TEXT) {
+      if (tamanho == 1 && ligacaoRemotaRececao[0] == (uint8_t)LIGACAO_REMOTA_PONG) {
+        d.ultimaRespostaAoPingEmMs.definir(agora);
+      }
     } else if (opcode == WS_TRANSPORT_OPCODES_CLOSE) {
       ligacaoRemotaFechar(d, FECHO_PELO_SERVIDOR);
       return;
@@ -658,7 +687,7 @@ static void ligacaoRemotaAtender(EstadoLigacaoRemota& d) {
       }
       //  Outro tipo, ou com o bit da cifra (0x80): ainda não se conhece.
     }
-    //  Uma mensagem de texto não faz parte do protocolo: ignora-se.
+    //  Outra mensagem de texto não faz parte do protocolo: ignora-se.
     if (ligacaoRemotaFalhouEnvio) break;
   }
 
@@ -700,8 +729,8 @@ static void ligacaoRemotaAtender(EstadoLigacaoRemota& d) {
 
   if (agora - ligacaoRemotaUltimoPingEmMs >= LIGACAO_REMOTA_PING_MS) {
     ligacaoRemotaUltimoPingEmMs = agora;
-    uint8_t nada[1]             = {0};
-    ligacaoRemotaEnviarControlo(WS_TRANSPORT_OPCODES_PING, nada, 0);
+    uint8_t ping[1]             = {(uint8_t)LIGACAO_REMOTA_PING};
+    ligacaoRemotaEnviarControlo(WS_TRANSPORT_OPCODES_TEXT, ping, sizeof(ping));
   }
   const int64_t ultimaResposta = d.ultimaRespostaAoPingEmMs.valorJaExisteFuncao()
                                      ? d.ultimaRespostaAoPingEmMs.valor
@@ -1055,17 +1084,22 @@ static void ligacaoRemotaTraduzirFalha(int32_t valor, char* destino, size_t tama
 }
 
 static void ligacaoRemotaTraduzirFecho(int32_t valor, char* destino, size_t tamanho) {
+  const int32_t razao = valor % FECHO_PESO_DO_ERRNO;
+  const int32_t erro  = valor / FECHO_PESO_DO_ERRNO;
   const char* texto = "razão desconhecida";
-  switch (valor) {
-    case FECHO_SEM_PING:       texto = "o servidor não respondeu ao ping"; break;
-    case FECHO_ENVIO_FALHOU:   texto = "um envio falhou"; break;
-    case FECHO_RECECAO_FALHOU: texto = "a receção falhou, ou o servidor fechou o socket"; break;
-    case FECHO_PELO_SERVIDOR:  texto = "o servidor fechou"; break;
-    case FECHO_SEM_STA:        texto = "a rede de casa caiu"; break;
-    case FECHO_A_REINICIAR:    texto = "o produto vai reiniciar"; break;
-    case FECHO_REMOVIDO:       texto = "o servidor removeu-o da conta"; break;
+  switch (razao) {
+    case FECHO_SEM_PING:        texto = "o servidor não respondeu ao ping"; break;
+    case FECHO_ENVIO_FALHOU:    texto = "um envio falhou"; break;
+    case FECHO_ESPERA_FALHOU:   texto = "a espera pela leitura falhou"; break;
+    case FECHO_PELO_SERVIDOR:   texto = "o servidor fechou"; break;
+    case FECHO_SEM_STA:         texto = "a rede de casa caiu"; break;
+    case FECHO_A_REINICIAR:     texto = "o produto vai reiniciar"; break;
+    case FECHO_REMOVIDO:        texto = "o servidor removeu-o da conta"; break;
+    case FECHO_LEITURA_FALHOU:  texto = "a leitura falhou"; break;
+    case FECHO_SOCKET_SEM_NADA: texto = "o socket ficou pronto sem trazer nada: o outro lado fechou"; break;
   }
-  snprintf(destino, tamanho, "%s", texto);
+  if (erro > 0) snprintf(destino, tamanho, "%s (errno %ld, %s)", texto, (long)erro, strerror((int)erro));
+  else          snprintf(destino, tamanho, "%s", texto);
 }
 
 // ---------------------------------------------------------------------------

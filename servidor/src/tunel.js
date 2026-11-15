@@ -5,8 +5,11 @@
 // pedaços, tal como chega. O envelope é o da documentação da ligacao_remota
 // (18): cada mensagem é binária, com o tipo (1 byte) e o id (4, big endian).
 //
-// Usa a hibernação dos WebSockets: parado, o objeto dorme e não custa nada; o
-// ping de 30 em 30 s do Mostrador responde-o o próprio runtime, sem o acordar.
+// Usa a hibernação dos WebSockets: parado, o objeto dorme e não custa nada. O
+// ping de 30 em 30 s do Mostrador é a mensagem de texto "p", e a resposta "o"
+// dá-a o runtime sem o acordar, guardando a hora. É por essa hora que se sabe
+// se o Mostrador ainda lá está: o ping do protocolo respondia-o a borda da
+// Cloudflare, e um Mostrador sem energia continuava "Ligado".
 
 import { DurableObject } from "cloudflare:workers";
 import { respostaJson } from "./util.js";
@@ -17,6 +20,7 @@ const NAO_ASSOCIADO = 0x10, ASSOCIADO = 0x11, CODIGO = 0x12, REMOVIDO = 0x13, DE
 const LIMITE_DO_INICIO_MS = 20000;      // até o Mostrador começar a responder
 const LIMITE_ENTRE_PEDACOS_MS = 30000;  // entre dois pedaços da mesma resposta
 const A_ESPERA_NO_MAXIMO = 3;           // além do que está a correr: o resto leva 429
+const SEM_PING_MS = 75000;              // dois pings perdidos e uma folga, como no Mostrador
 
 // O que o browser pode receber do Mostrador. Outro tipo vai como binário para
 // descarregar: nada do que vem do aparelho corre nesta origem.
@@ -41,22 +45,50 @@ export class Tunel extends DurableObject {
     this.proximoId = 1;
     this.aCorrer = false;
     this.fila = [];               // quem espera pela vez
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("p", "o"));
   }
 
+  // Só os abertos: um que se fechou daqui (substituído, ou dado por morto)
+  // fica na lista até o runtime o largar.
   socket() {
-    const s = this.ctx.getWebSockets();
+    const s = this.ctx.getWebSockets().filter((w) => w.readyState === WebSocket.OPEN);
     return s.length > 0 ? s[s.length - 1] : null;
+  }
+
+  // A última resposta a um ping, ou a abertura, se ainda não houve nenhum.
+  ultimoContacto(ws) {
+    const t = this.ctx.getWebSocketAutoResponseTimestamp(ws);
+    return t ? t.getTime() : (ws.deserializeAttachment()?.desde ?? Date.now());
+  }
+
+  // Sem pings há mais de 75 s: o Mostrador perdeu a energia ou a rede, e
+  // ninguém fechou a ligação. Fecha-se daqui, e o último contacto é o do
+  // último ping. A marca no anexo impede o fim tardio de reescrever a hora.
+  async estado() {
+    const s = this.socket();
+    if (s && Date.now() - this.ultimoContacto(s) > SEM_PING_MS) {
+      const visto = this.ultimoContacto(s);
+      const a = s.deserializeAttachment();
+      s.serializeAttachment({ ...a, morto: true });
+      try { s.close(1001, "sem ping"); } catch {}
+      this.falharPendentes();
+      if (a) {
+        await this.env.BD.batch([
+          this.env.BD.prepare("DELETE FROM codigos_ecra WHERE hash_chave = ?").bind(a.hash),
+          this.env.BD.prepare("UPDATE dispositivos SET visto_em = ? WHERE hash_chave = ?").bind(visto, a.hash),
+        ]);
+      }
+      return respostaJson(200, { ligado: false, desde: null, versao: a?.versao ?? null });
+    }
+    const a = s ? s.deserializeAttachment() : null;
+    return respostaJson(200, { ligado: s !== null, desde: a?.desde ?? null, versao: a?.versao ?? null });
   }
 
   async fetch(pedido) {
     const caminho = new URL(pedido.url).pathname;
     if (caminho === "/ligar") return this.ligar(pedido);
     if (caminho === "/pedido") return this.encaminhar(pedido);
-    if (caminho === "/estado") {
-      const s = this.socket();
-      const a = s ? s.deserializeAttachment() : null;
-      return respostaJson(200, { ligado: s !== null, desde: a?.desde ?? null, versao: a?.versao ?? null });
-    }
+    if (caminho === "/estado") return this.estado();
     if (caminho === "/associado") return this.avisar(ASSOCIADO);
     if (caminho === "/removido") return this.avisar(REMOVIDO);
     return respostaJson(404, { erro: "caminho desconhecido" });
@@ -70,6 +102,7 @@ export class Tunel extends DurableObject {
 
     // Um túnel por chave: o anterior, se ficou meio aberto, sai.
     for (const antigo of this.ctx.getWebSockets()) {
+      try { antigo.serializeAttachment({ ...antigo.deserializeAttachment(), morto: true }); } catch {}
       try { antigo.close(1000, "substituído por uma ligação nova"); } catch {}
     }
     this.falharPendentes();
@@ -143,10 +176,15 @@ export class Tunel extends DurableObject {
     await this.caiu(ws);
   }
 
+  // O fim de uma ligação substituída, ou já dada por morta, pode chegar muito
+  // depois (uns 16 min, quando o Mostrador cai sem fechar): não mexe em nada,
+  // porque a base já é da ligação nova, ou já tem a hora certa.
   async caiu(ws) {
     const a = ws.deserializeAttachment();
-    if (this.socket() === null || this.socket() === ws) this.falharPendentes();
-    if (!a) return;
+    if (!a || a.morto) return;
+    const atual = this.socket();
+    if (atual !== null && atual !== ws) return;
+    this.falharPendentes();
     await this.env.BD.batch([
       this.env.BD.prepare("DELETE FROM codigos_ecra WHERE hash_chave = ?").bind(a.hash),
       this.env.BD.prepare("UPDATE dispositivos SET visto_em = ? WHERE hash_chave = ?").bind(Date.now(), a.hash),
