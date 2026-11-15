@@ -47,3 +47,19 @@
   OPCAO(PERIODO_SIMPLES,       11, "simples",       "Simples")
 
 OPCOES_PARTILHADAS(PeriodoHorario, LISTA_PERIODO_HORARIO)
+
+// ============================================================================
+//  OrigemDoValor — a agregacao_eletrica e o ambiente
+// ============================================================================
+//  De onde veio um extremo dos indicadores:
+//    medido        de uma leitura deste arranque, com o instante dela
+//    reconstruído  dos ficheiros, na reconstrução: um extremo gravado, com o
+//                  início do intervalo dele como instante
+//    adaptado      dos ficheiros, mas de um valor indireto: uma média no lugar
+//                  de um extremo (cada dona diz qual)
+#define LISTA_ORIGEM_DO_VALOR(OPCAO)                                        \
+  OPCAO(VALOR_MEDIDO,       0, "medido",       "Medido")                    \
+  OPCAO(VALOR_RECONSTRUIDO, 1, "reconstruido", "Reconstruído")              \
+  OPCAO(VALOR_ADAPTADO,     2, "adaptado",     "Reconstrução adaptada")
+
+OPCOES_PARTILHADAS(OrigemDoValor, LISTA_ORIGEM_DO_VALOR)

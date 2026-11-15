@@ -46,17 +46,10 @@ OPCOES_LISTA(ResultadoDaReconstrucaoEletrica,
              OPCAO(RECONSTRUCAO_ELETRICA_CONCLUIDA,      "concluida",      "Concluída"),
              OPCAO(RECONSTRUCAO_ELETRICA_LEITURA_FALHOU, "leitura_falhou", "A leitura falhou"))
 
-//  De onde veio um valor:
-//    medido        de uma leitura deste arranque
-//    reconstruído  dos ficheiros, na reconstrução: um extremo lido do
-//                  ficheiro dos extremos
-//    adaptado      dos ficheiros, mas de um valor indireto: a média de um
-//                  minuto no lugar de um extremo, ou, na potência mínima, a
-//                  aparente média no lugar da ativa (uma aproximação por cima)
-OPCOES_LISTA(OrigemDoValor,
-             OPCAO(VALOR_MEDIDO,       "medido",       "Medido"),
-             OPCAO(VALOR_RECONSTRUIDO, "reconstruido", "Reconstruído"),
-             OPCAO(VALOR_ADAPTADO,     "adaptado",     "Reconstrução adaptada"))
+//  A OrigemDoValor (de onde veio um valor) é partilhada com o ambiente: vive
+//  no opcoes_partilhadas.h. Aqui, o adaptado é a média de um minuto no lugar
+//  de um extremo, ou, na potência mínima, a aparente média no lugar da ativa
+//  (uma aproximação por cima).
 
 // ============================================================================
 //  Os parâmetros

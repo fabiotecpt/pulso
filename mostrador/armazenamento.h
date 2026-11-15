@@ -126,7 +126,7 @@ bool armazenamentoProcurarNumerados(const char* prefixo, uint32_t& menor, uint32
 //  mês do UTC. Os valores vão em big-endian, como o contador os dá, e o que
 //  não existe vai a REGISTO_SEM_VALOR: a ausência nos ficheiros é 0xFF.
 
-static const uint8_t  NUMERO_DE_FAMILIAS_DE_REGISTO       = 6;
+static const uint8_t  NUMERO_DE_FAMILIAS_DE_REGISTO       = 7;
 static const uint8_t  TAMANHO_DO_REGISTO_DE_ENERGIA       = 8;    // o A+ e o A− agregados
 static const uint8_t  TAMANHO_DO_REGISTO_DE_TRI_ENERGIA   = 24;   // o A+ e o A− das fases 1 a 3
 static const int64_t  INTERVALO_DOS_REGISTOS_DE_ENERGIA_S = 300LL;
@@ -147,6 +147,16 @@ static const uint8_t  TAMANHO_DO_REGISTO_TRI_EXTREMOS     = 28;
 static const int64_t  INTERVALO_DOS_REGISTOS_ELETRICOS_S  = 60LL;
 static const int64_t  INTERVALO_DOS_REGISTOS_DE_EXTREMOS_S = 300LL;
 static const uint16_t REGISTO_SEM_VALOR_16                = 0xFFFFU;
+
+//  O do ambiente, de 15 em 15 min: a média, a mínima e a máxima das leituras
+//  de cada quarto de hora. A temperatura vai em décimas de °C mais 32768, num
+//  uint16, para o 0xFFFF (+3276,7 °C) nunca ser um valor; a humidade em %
+//  inteiros, num uint8, sem valor a 0xFF (REGISTO_SEM_VALOR_8).
+//    ambiente   15 min   Tmédia, Tmín, Tmáx, Hmédia, Hmín, Hmáx          9 B
+static const uint8_t  TAMANHO_DO_REGISTO_DE_AMBIENTE      = 9;
+static const int64_t  INTERVALO_DOS_REGISTOS_DE_AMBIENTE_S = 900LL;
+static const uint16_t DESVIO_DA_TEMPERATURA_NO_REGISTO    = 32768U;
+static const uint8_t  REGISTO_SEM_VALOR_8                 = 0xFFU;
 
 //  Verdadeiro com a flash montada: há ficheiros de registos para ler e gravar.
 //  Falso enquanto a montagem não estiver decidida.

@@ -229,7 +229,9 @@ static constexpr ArmazenamentoFamilia ARMAZENAMENTO_FAMILIAS[] = {
     {FAMILIA_MONO_EXTREMOS, PREFIXO_MONO_EXTREMOS, INTERVALO_DOS_REGISTOS_DE_EXTREMOS_S,
      TAMANHO_DO_REGISTO_MONO_EXTREMOS, true},
     {FAMILIA_TRI_EXTREMOS, PREFIXO_TRI_EXTREMOS, INTERVALO_DOS_REGISTOS_DE_EXTREMOS_S,
-     TAMANHO_DO_REGISTO_TRI_EXTREMOS, true}};
+     TAMANHO_DO_REGISTO_TRI_EXTREMOS, true},
+    {FAMILIA_AMBIENTE, PREFIXO_AMBIENTE, INTERVALO_DOS_REGISTOS_DE_AMBIENTE_S,
+     TAMANHO_DO_REGISTO_DE_AMBIENTE, true}};
 
 static_assert(sizeof(ARMAZENAMENTO_FAMILIAS) / sizeof(ARMAZENAMENTO_FAMILIAS[0]) ==
                   NUMERO_DE_FAMILIAS_DE_REGISTO,
@@ -296,6 +298,9 @@ static DadosDaFamilia armazenamentoDadosDaFamilia(EstadoArmazenamento& d, uint8_
     case FAMILIA_TRI_EXTREMOS:
       return {&d.ultimoRegistoDeTriExtremosEmUtc, &d.ultimaGravacaoDeTriExtremosEmMs,
               &d.registosDeTriExtremosGravados, &d.mesesDeTriExtremos, &d.mesMaisAntigoDeTriExtremosEmUtc};
+    case FAMILIA_AMBIENTE:
+      return {&d.ultimoRegistoDeAmbienteEmUtc, &d.ultimaGravacaoDeAmbienteEmMs,
+              &d.registosDeAmbienteGravados, &d.mesesDeAmbiente, &d.mesMaisAntigoDeAmbienteEmUtc};
     default:
       return {&d.ultimoRegistoDeEnergiaEmUtc, &d.ultimaGravacaoDeEnergiaEmMs, &d.registosDeEnergiaGravados,
               &d.mesesDeEnergia, &d.mesMaisAntigoDeEnergiaEmUtc};

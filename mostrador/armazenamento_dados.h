@@ -46,7 +46,8 @@ OPCOES_LISTA(FamiliaDeRegisto,
              OPCAO_COM_VALOR(FAMILIA_MONO_ELETRICO, 2, "mono_eletrico", "Médias de 1 min, monofásico"),
              OPCAO_COM_VALOR(FAMILIA_TRI_ELETRICO,  3, "tri_eletrico",  "Médias de 1 min, trifásico"),
              OPCAO_COM_VALOR(FAMILIA_MONO_EXTREMOS, 4, "mono_extremos", "Extremos de 5 min, monofásico"),
-             OPCAO_COM_VALOR(FAMILIA_TRI_EXTREMOS,  5, "tri_extremos",  "Extremos de 5 min, trifásico"))
+             OPCAO_COM_VALOR(FAMILIA_TRI_EXTREMOS,  5, "tri_extremos",  "Extremos de 5 min, trifásico"),
+             OPCAO_COM_VALOR(FAMILIA_AMBIENTE,      6, "ambiente",      "Ambiente de 15 min"))
 
 //  Onde falhou a escrita de um registo.
 OPCOES_LISTA(EtapaDaEscrita,
@@ -307,6 +308,31 @@ DADO(uint32_t, registosRecusados, BLOCO_DO_ARMAZENAMENTO + 52, 1, 0,
 
 DADO(uint32_t, escritasFalhadas, BLOCO_DO_ARMAZENAMENTO + 53, 1, 0,
      .rotulo = "Escritas falhadas", .leitura = CANAIS_DE_CONSULTA, .grupo = "contadores")
+
+// ============================================================================
+//  A família do ambiente
+// ============================================================================
+//  Entrou depois dos contadores, e por isso tem os números a seguir aos
+//  comuns. Os mesmos cinco das outras famílias, nos mesmos grupos.
+
+DADO(uint16_t, mesesDeAmbiente, BLOCO_DO_ARMAZENAMENTO + 58, 1, SEM_VALOR,
+     .rotulo = "Meses de ambiente", .leitura = CANAIS_DE_CONSULTA, .grupo = "ficheiros")
+
+DADO(int64_t, mesMaisAntigoDeAmbienteEmUtc, BLOCO_DO_ARMAZENAMENTO + 59, 1, SEM_VALOR,
+     .rotulo = "Mês mais antigo de ambiente", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "ficheiros", .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(int64_t, ultimoRegistoDeAmbienteEmUtc, BLOCO_DO_ARMAZENAMENTO + 60, 1, SEM_VALOR,
+     .rotulo = "Último registo de ambiente", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "registos", .tempo = TEMPO_ISO_DE_UTC)
+
+DADO(int64_t, ultimaGravacaoDeAmbienteEmMs, BLOCO_DO_ARMAZENAMENTO + 61, 1, SEM_VALOR,
+     .rotulo = "Última gravação de ambiente", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "registos", .tempo = TEMPO_IDADE)
+
+DADO(uint32_t, registosDeAmbienteGravados, BLOCO_DO_ARMAZENAMENTO + 62, 1, SEM_VALOR,
+     .rotulo = "Registos de ambiente gravados", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "registos")
 
 // ============================================================================
 //  A tarefa

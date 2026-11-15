@@ -34,8 +34,11 @@ def numeroDaEnergia(a, s, c, k):
     return C["INICIO_DAS_GRANDEZAS_DA_ENERGIA"] + a * C["NUMEROS_POR_AMBITO_DA_ENERGIA"] + s * C["NUMEROS_POR_SERIE_DA_ENERGIA"] + c * C["NUMEROS_POR_CONTA_DA_ENERGIA"] + k
 def numeroDoIndicadorDaEnergia(a, s, i):
     return C["INICIO_DAS_GRANDEZAS_DA_ENERGIA"] + a * C["NUMEROS_POR_AMBITO_DA_ENERGIA"] + s * C["NUMEROS_POR_SERIE_DA_ENERGIA"] + i
+def numeroDoIndicadorDoAmbiente(a, i):
+    return C["INICIO_DOS_INDICADORES_DO_AMBIENTE"] + a * C["NUMEROS_POR_AMBITO_DO_AMBIENTE"] + i
 FUN = dict(numeroDoIndicadorEletrico=numeroDoIndicadorEletrico, numeroDaEnergia=numeroDaEnergia,
-           numeroDoIndicadorDaEnergia=numeroDoIndicadorDaEnergia)
+           numeroDoIndicadorDaEnergia=numeroDoIndicadorDaEnergia,
+           numeroDoIndicadorDoAmbiente=numeroDoIndicadorDoAmbiente)
 
 def avaliar(expr):
     expr = re.sub(r"\(\s*u?int\d+_t\s*\)", "", expr)

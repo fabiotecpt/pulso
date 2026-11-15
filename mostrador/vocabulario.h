@@ -150,6 +150,14 @@ static const uint32_t PILHA_DO_ECRA                    = 6144;
 static const uint8_t  PRIORIDADE_DO_ECRA               = 1;
 static const uint8_t  NUCLEO_DO_ECRA                   = 1;
 
+//  O ambiente: o I2C do sensor e as contas de vírgula flutuante da correção.
+//  A reconstrução lê os registos para um bloco na PSRAM, e os resumos dos
+//  dias também vivem lá. Prioridade das agregações: as leituras são de 15 em
+//  15 s, e cada transação do I2C tem prazo.
+static const uint32_t PILHA_DO_AMBIENTE                = 4096;
+static const uint8_t  PRIORIDADE_DO_AMBIENTE           = 2;
+static const uint8_t  NUCLEO_DO_AMBIENTE               = 1;
+
 // ============================================================================
 //  O ecrã
 // ============================================================================
@@ -182,6 +190,21 @@ static const int8_t PINO_DO_ECRA_LUZ  = 14;    // o BL do módulo, por PWM
 static const uint32_t IDENTIFICADOR_DO_PAINEL =
     (MODELO_DO_ECRA == ECRA_GC9A01_240) ? 0x009A01u : 0u;
 static const uint8_t  ESTADO_DO_PAINEL_A_FUNCIONAR = 0x9C;
+
+// ============================================================================
+//  O sensor do ambiente
+// ============================================================================
+//  O SHT30 do shield da Wemos (v2.1.0), por I2C, com os pull-ups de 4,7 kΩ
+//  no shield. Fora dos pinos que o N16R8 reserva (o arranque, o USB, a flash,
+//  a PSRAM octal, a UART da consola) e dos do ecrã. O endereço é o de origem
+//  do shield (o ADDR puxado para cima); com a ponte SJ1 fechada, 0x44.
+//  O NRST ainda não está ligado (pendente no ambiente, 20): vai para o GPIO 6,
+//  e até lá o reinício por hardware não existe.
+static const int8_t   PINO_DO_AMBIENTE_SDA  = 4;
+static const int8_t   PINO_DO_AMBIENTE_SCL  = 5;
+static const int8_t   PINO_DO_AMBIENTE_NRST = -1;     // -1 = por ligar
+static const uint8_t  ENDERECO_DO_SENSOR_DO_AMBIENTE = 0x45;
+static const uint32_t FREQUENCIA_DO_I2C_DO_AMBIENTE  = 100000;
 
 // ============================================================================
 //  Blocos de números dos dados
@@ -226,6 +249,11 @@ static const uint16_t BLOCO_DA_OTA           = 17000;
 static const uint16_t BLOCO_DA_LIGACAO_REMOTA = 18000;
 
 static const uint16_t BLOCO_DO_ECRA          = 19000;
+
+//  As tarefas novas ficam do 20000 para cima, pela ordem em que entram.
+//  O ambiente: os dados da tarefa nos primeiros 200 números, e os indicadores
+//  a seguir, pela fórmula de baixo.
+static const uint16_t BLOCO_DO_AMBIENTE      = 20000;
 
 //  O arranque não é uma tarefa nem tem dados. Fica com o último bloco, para os
 //  logs dele ficarem no fim e não parecerem do codec_mundo. Nenhuma tarefa usa
@@ -352,6 +380,37 @@ constexpr uint16_t numeroDoIndicadorEletrico(uint8_t ambito, uint8_t serie, uint
                     serie * NUMEROS_POR_SERIE_ELETRICA + indicador);
 }
 
+//  OS INDICADORES DO AMBIENTE, pela mesma ideia:
+//
+//    número = início do âmbito + indicador
+//
+//    âmbito     100 números cada, a partir de BLOCO + 200: hoje e os últimos
+//               30 dias, como na agregacao_eletrica (os AmbitoEletrico). O
+//               terceiro (20400 a 20499) fica reservado para os 365 dias
+//    indicador  INDICADOR_AMBIENTE_*: a temperatura, a humidade, e o tempo
+//               conhecido, que é um só, porque as duas saem da mesma leitura
+enum IndicadorDoAmbiente : uint8_t {
+  INDICADOR_TEMPERATURA_MINIMA         = 0,    // das leituras, em décimas de °C
+  INDICADOR_TEMPERATURA_MINIMA_ORIGEM  = 1,
+  INDICADOR_TEMPERATURA_MAXIMA         = 2,
+  INDICADOR_TEMPERATURA_MAXIMA_ORIGEM  = 3,
+  INDICADOR_TEMPERATURA_MEDIA          = 4,    // das médias de 15 min
+  INDICADOR_HUMIDADE_MINIMA            = 10,   // das leituras, em %
+  INDICADOR_HUMIDADE_MINIMA_ORIGEM     = 11,
+  INDICADOR_HUMIDADE_MAXIMA            = 12,
+  INDICADOR_HUMIDADE_MAXIMA_ORIGEM     = 13,
+  INDICADOR_HUMIDADE_MEDIA             = 14,   // das médias de 15 min
+  INDICADOR_TEMPO_CONHECIDO_DO_AMBIENTE = 20   // em décimas de %
+};
+
+static const uint16_t INICIO_DOS_INDICADORES_DO_AMBIENTE = BLOCO_DO_AMBIENTE + 200;
+static const uint16_t NUMEROS_POR_AMBITO_DO_AMBIENTE     = 100;
+static const uint8_t  NUMEROS_POR_INDICADOR_DO_AMBIENTE  = 21;   // do 0 ao 20
+
+constexpr uint16_t numeroDoIndicadorDoAmbiente(uint8_t ambito, uint8_t indicador) {
+  return (uint16_t)(INICIO_DOS_INDICADORES_DO_AMBIENTE + ambito * NUMEROS_POR_AMBITO_DO_AMBIENTE + indicador);
+}
+
 // ============================================================================
 //  A Base (contrato Base<->Mostrador)
 // ============================================================================
@@ -460,6 +519,7 @@ enum : uint16_t {
 #define PREFIXO_TRI_ELETRICO      "tri-eletrico"
 #define PREFIXO_MONO_EXTREMOS     "mono-extremos"
 #define PREFIXO_TRI_EXTREMOS      "tri-extremos"
+#define PREFIXO_AMBIENTE          "ambiente"
 
 //  Os logs não são mensais: são NUMERADOS, "/" + prefixo + "-NNNNNN.bin", e
 //  rodam por tamanho, porque sem hora não há mês. O formato é da logs, que é
@@ -522,6 +582,7 @@ static const uint16_t LOGS_DA_LIGACAO_LOCAL = BLOCO_DA_LIGACAO_LOCAL / 10;
 static const uint16_t LOGS_DA_OTA           = BLOCO_DA_OTA / 10;
 static const uint16_t LOGS_DA_LIGACAO_REMOTA = BLOCO_DA_LIGACAO_REMOTA / 10;
 static const uint16_t LOGS_DO_ECRA          = BLOCO_DO_ECRA / 10;
+static const uint16_t LOGS_DO_AMBIENTE      = BLOCO_DO_AMBIENTE / 10;
 static const uint16_t LOGS_DO_ARRANQUE      = BLOCO_DO_ARRANQUE / 10;
 
 enum : uint16_t {
@@ -743,6 +804,18 @@ enum : uint16_t {
   LOG_PAINEL_SEM_RESPOSTA             = LOGS_DO_ECRA + 3,   // valor = identificador lido (0x04)
   LOG_PAINEL_VOLTOU                   = LOGS_DO_ECRA + 4,
 
+  // --- o ambiente -----------------------------------------------------------
+  //  O sensor: só nas transições. Os degraus da recuperação saem só na
+  //  primeira volta de cada episódio; os seguintes contam-se nos dados.
+  LOG_SENSOR_SEM_RESPOSTA             = LOGS_DO_AMBIENTE + 1,   // valor = esp_err_t da última falha
+  LOG_SENSOR_VOLTOU                   = LOGS_DO_AMBIENTE + 2,   // valor = leituras falhadas seguidas
+  LOG_RECUPERACAO_DO_SENSOR           = LOGS_DO_AMBIENTE + 3,   // valor = degrau, de 1 a 4
+  LOG_AQUECEDOR_DO_SENSOR_LIGADO      = LOGS_DO_AMBIENTE + 4,
+  LOG_SENSOR_REINICIOU_SOZINHO        = LOGS_DO_AMBIENTE + 5,
+  LOG_RECONSTRUCAO_DO_AMBIENTE_CONCLUIDA = LOGS_DO_AMBIENTE + 6,   // valor = registos lidos
+  LOG_RECONSTRUCAO_DO_AMBIENTE_FALHOU = LOGS_DO_AMBIENTE + 7,
+  LOG_BARRAMENTO_DO_SENSOR_FALHOU     = LOGS_DO_AMBIENTE + 8,   // valor = esp_err_t
+
   // --- os logs --------------------------------------------------------------
   //  Saem todos da logs, que é a dona do conteúdo dos ficheiros dela; o
   //  armazenamento só lhe empresta as funções de ficheiro. O tradutor recusado
@@ -892,6 +965,15 @@ static constexpr NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_PAINEL_DESCONFIGURADO,     "Painel desconfigurado"},
     {LOG_PAINEL_SEM_RESPOSTA,       "Painel sem resposta"},
     {LOG_PAINEL_VOLTOU,             "Painel voltou a responder"},
+
+    {LOG_SENSOR_SEM_RESPOSTA,       "Sensor do ambiente sem resposta"},
+    {LOG_SENSOR_VOLTOU,             "Sensor do ambiente voltou a responder"},
+    {LOG_RECUPERACAO_DO_SENSOR,     "Recuperação do sensor do ambiente"},
+    {LOG_AQUECEDOR_DO_SENSOR_LIGADO, "Aquecedor do sensor encontrado ligado"},
+    {LOG_SENSOR_REINICIOU_SOZINHO,  "Sensor do ambiente reiniciou sozinho"},
+    {LOG_RECONSTRUCAO_DO_AMBIENTE_CONCLUIDA, "Reconstrução do ambiente concluída"},
+    {LOG_RECONSTRUCAO_DO_AMBIENTE_FALHOU, "Reconstrução do ambiente falhou"},
+    {LOG_BARRAMENTO_DO_SENSOR_FALHOU, "Barramento do sensor não iniciado"},
 
     {LOG_FICHEIRO_DE_LOGS_CRIADO,   "Ficheiro de logs criado"},
     {LOG_FICHEIRO_DE_LOGS_APAGADO,  "Ficheiro de logs apagado"},

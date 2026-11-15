@@ -25,3 +25,4 @@
 #include "ota_dados.h"
 #include "ligacao_remota_dados.h"
 #include "ecra_dados.h"
+#include "ambiente_dados.h"
