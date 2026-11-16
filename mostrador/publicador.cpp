@@ -67,7 +67,7 @@ static bool publicadorPedeTarefa(const FiltroDaPublicacao& f, const RegistoDeTar
 }
 
 static bool publicadorMostra(const FiltroDaPublicacao& f, const LinhaDado& linha, const uint8_t* estado) {
-  if ((linha.p.leitura & f.canal) == 0) return false;
+  if (valorSaidaNoCanal(linha, f.canal) == SAIDA_NENHUMA) return false;
   if (!publicadorPedeNumero(f, linha.numero)) return false;
   if (f.ocultarInexistentes && !registoExisteNoContador(linha, estado)) return false;
   if (f.grupo != nullptr && strncmp(linha.p.grupo, f.grupo, strlen(f.grupo)) != 0) return false;
@@ -316,7 +316,7 @@ static void publicadorDescreverDado(EscritorJson& json, const RegistoDeTarefa& t
   if (linha.elementos > 1) json.inteiro("elementos", linha.elementos);
   if (linha.p.unidade[0] != '\0') json.texto("unidade", linha.p.unidade);
   if (linha.p.decimais > 0) json.inteiro("decimais", linha.p.decimais);
-  if (linha.p.ofuscar) json.booleano("ofuscado", true);
+  if (valorSaidaNoCanal(linha, f.canal) == SAIDA_OFUSCADA) json.booleano("ofuscado", true);
   json.booleano("existe", registoExisteNoContador(linha, estado));
 
   publicadorValor(json, "valor", linha, estado, f.canal);

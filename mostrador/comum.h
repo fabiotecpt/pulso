@@ -721,7 +721,7 @@ constexpr RecusaDoValor recusaDoTexto(const Restricao& r, const char* texto,
   }
   if (r.formato == FORMATO_IP && !ipValido(texto)) return RECUSA_FORMATO;
   if (r.prefixo != nullptr) {
-    for (size_t i = 0; r.prefixo[i] != ' '; i++) {
+    for (size_t i = 0; r.prefixo[i] != '\0'; i++) {
       if (texto[i] != r.prefixo[i]) return RECUSA_PREFIXO;
     }
   }

@@ -112,7 +112,8 @@ bool escritaAcrescentarJson(LoteDeEscrita& lote, uint8_t canal, const char* chav
   const LinhaDado*       linha = nullptr;
   if (!escritaIdentificar(canal, nullptr, chave, dona, linha, erro, tamanhoDoErro)) return false;
 
-  if (linha->p.ofuscar && valor.is<const char*>() &&
+  //  O que este canal viu foi o TEXTO_OFUSCADO: devolvido tal e qual, não muda nada.
+  if (valorSaidaNoCanal(*linha, canal) == SAIDA_OFUSCADA && valor.is<const char*>() &&
       strcmp(valor.as<const char*>(), TEXTO_OFUSCADO) == 0) {
     return true;   // mantém o que está gravado
   }

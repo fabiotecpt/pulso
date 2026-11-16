@@ -252,7 +252,7 @@ bool configuracaoGravar(const ValorAGravar* valores, uint8_t quantos, char* erro
   for (uint8_t i = 0; i < quantos; i++) {
     char chave[8];
     configuracaoChave(*valores[i].linha, chave, sizeof(chave));
-    valorParaJson(*valores[i].linha, valores[i].valor, copia[chave].to<JsonVariant>());
+    valorParaJsonDoFicheiro(*valores[i].linha, valores[i].valor, copia[chave].to<JsonVariant>());
   }
 
   const bool gravou = configuracaoGravarFicheiro(copia);
@@ -305,10 +305,11 @@ void configuracaoDescarregar(const char* nome, uint8_t canal, RespostaDaRota& re
     const unsigned long    numero = strtoul(par.key().c_str(), nullptr, 10);
     const RegistoDeTarefa* dona   = (numero > 0 && numero <= 0xFFFF) ? registoPorNumero((uint16_t)numero) : nullptr;
     const LinhaDado*       linha  = (dona != nullptr) ? registoLinhaPorNumero(*dona, (uint16_t)numero) : nullptr;
-    if (linha == nullptr || (linha->p.leitura & canal) == 0) continue;
+    const SaidaNoCanal saida = (linha != nullptr) ? valorSaidaNoCanal(*linha, canal) : SAIDA_NENHUMA;
+    if (saida == SAIDA_NENHUMA) continue;
     const bool vazio = par.value().is<const char*>() && par.value().as<const char*>()[0] == '\0';
-    if (linha->p.ofuscar && !vazio) visivel[par.key()] = TEXTO_OFUSCADO;
-    else                                            visivel[par.key()] = par.value();
+    if (saida == SAIDA_OFUSCADA && !vazio) visivel[par.key()] = TEXTO_OFUSCADO;
+    else                                   visivel[par.key()] = par.value();
   }
 
   const size_t n     = measureJsonPretty(visivel);

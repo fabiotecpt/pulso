@@ -65,11 +65,20 @@ bool valorAceite(const LinhaDado& linha, const void* campo, char* erro, size_t t
 bool valorDeTexto(const LinhaDado& linha, const char* texto, void* destino, char* erro,
                   size_t tamanhoDoErro);
 
-//  O valor como se lê, sem o "—" da ausência, que é de quem mostra.
-void valorFormatar(const LinhaDado& linha, const void* campo, char* destino, size_t tamanho);
+// --- a porta única: o que sai em cada canal -----------------------------------
+//
+//  TUDO O QUE MOSTRA UM VALOR PARA FORA DO FIRMWARE PERGUNTA AQUI, e só aqui se
+//  decide: um dado que o canal não lê não sai; um ofuscado sai a
+//  TEXTO_OFUSCADO, em qualquer canal; o resto sai às claras. Por isso não há
+//  função pública que dê o valor às claras sem um canal: o valor como texto só
+//  existe por dentro do valorFormatarNoCanal, e o de JSON sem canal é só para
+//  gravar o ficheiro (valorParaJsonDoFicheiro).
+enum SaidaNoCanal : uint8_t { SAIDA_NENHUMA = 0, SAIDA_OFUSCADA = 1, SAIDA_AS_CLARAS = 2 };
+SaidaNoCanal valorSaidaNoCanal(const LinhaDado& linha, uint8_t canal);
 
-//  O mesmo, para um canal: se a linha manda ofuscar, sai TEXTO_OFUSCADO —
-//  ou nada, num texto vazio, para se ver que não está definido.
+//  O valor como se lê, sem o "—" da ausência, que é de quem mostra, pela
+//  porta: ofuscado sai TEXTO_OFUSCADO (ou nada, num texto vazio, para se ver
+//  que não está definido), e num canal que não o lê sai vazio.
 void valorFormatarNoCanal(const LinhaDado& linha, const void* campo, uint8_t canal, char* destino,
                           size_t tamanho);
 
@@ -80,11 +89,11 @@ void valorFormatarNoCanal(const LinhaDado& linha, const void* campo, uint8_t can
 bool valorDeJson(const LinhaDado& linha, JsonVariantConst valor, void* destino, char* erro,
                  size_t tamanhoDoErro);
 
-//  O valor como se guarda. A opção vai pelo texto, para o ficheiro continuar
-//  válido se as opções forem reordenadas.
-void valorParaJson(const LinhaDado& linha, const void* campo, JsonVariant destino);
+//  O valor como se guarda NO FICHEIRO, às claras: só para a gravação da
+//  configuração. A opção vai pelo texto, para o ficheiro continuar válido se
+//  as opções forem reordenadas. Para fora, o valorParaJsonNoCanal.
+void valorParaJsonDoFicheiro(const LinhaDado& linha, const void* campo, JsonVariant destino);
 
-//  O mesmo, para um canal, com a regra do valorFormatarNoCanal: se a linha
-//  manda ofuscar, sai TEXTO_OFUSCADO, ou o texto vazio num texto vazio. É o
-//  que a API e o descarregamento da configuração escrevem.
+//  O mesmo, pela porta, com a regra do valorFormatarNoCanal; num canal que
+//  não o lê, sai null. É o que a API escreve.
 void valorParaJsonNoCanal(const LinhaDado& linha, const void* campo, uint8_t canal, JsonVariant destino);
