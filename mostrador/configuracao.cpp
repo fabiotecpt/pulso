@@ -296,8 +296,8 @@ void configuracaoDescarregar(const char* nome, uint8_t canal, RespostaDaRota& re
   }
 
   //  As propriedades mandam, como em todos os canais: uma chave que este canal
-  //  não pode ler sai (pelo túnel, hoje, todas), e uma ofuscada neste canal
-  //  sai a asteriscos, como a consola a mostra. Uma chave que nenhuma tabela
+  //  não pode ler sai (pelo túnel, hoje, todas), e uma ofuscada sai a
+  //  asteriscos, como a consola a mostra. Uma chave que nenhuma tabela
   //  conhece também sai: pode ser um segredo de uma versão antiga.
   JsonDocument visivel;
   visivel.to<JsonObject>();
@@ -307,7 +307,7 @@ void configuracaoDescarregar(const char* nome, uint8_t canal, RespostaDaRota& re
     const LinhaDado*       linha  = (dona != nullptr) ? registoLinhaPorNumero(*dona, (uint16_t)numero) : nullptr;
     if (linha == nullptr || (linha->p.leitura & canal) == 0) continue;
     const bool vazio = par.value().is<const char*>() && par.value().as<const char*>()[0] == '\0';
-    if ((linha->p.ofuscar & canal) != 0 && !vazio) visivel[par.key()] = TEXTO_OFUSCADO;
+    if (linha->p.ofuscar && !vazio) visivel[par.key()] = TEXTO_OFUSCADO;
     else                                            visivel[par.key()] = par.value();
   }
 

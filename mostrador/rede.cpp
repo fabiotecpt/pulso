@@ -292,8 +292,8 @@ static bool redeRazaoEDefinitiva(uint8_t razao) {
 // ---------------------------------------------------------------------------
 //  Os parâmetros derivados
 // ---------------------------------------------------------------------------
-//  O nome do AP de fábrica é mostrXXXX, dos últimos dois bytes do MAC. Quando
-//  a regra do nome mudar, muda esta função e mais nada. Não precisa do Wi-Fi
+//  O nome do AP de fábrica é mostrXXXX, dos últimos dois bytes do MAC, e o do
+//  mDNS é o mesmo. Quando a regra do nome mudar, muda esta função e mais nada. Não precisa do Wi-Fi
 //  iniciado.
 static void redeDerivarNomeDoAp(char* destino, size_t capacidade) {
   uint8_t mac[6] = {0};
@@ -301,11 +301,13 @@ static void redeDerivarNomeDoAp(char* destino, size_t capacidade) {
   snprintf(destino, capacidade, "mostr%02X%02X", mac[4], mac[5]);
 }
 
+//  Só os que o ficheiro não trouxe. O nome do mDNS gravado vazio fica vazio, e
+//  desliga o mDNS; a reposição da rede apaga-o, e volta o de fábrica.
 static void redeCompletarParametros(EstadoRede& r) {
-  if (r.nomeDoAp.valor[0] == '\0') redeDerivarNomeDoAp(r.nomeDoAp.valor, sizeof(r.nomeDoAp.valor));
-  if (r.nomeMdnsDoMostrador.valor[0] == '\0') {
-    redeDerivarNomeDoAp(r.nomeMdnsDoMostrador.valor, sizeof(r.nomeMdnsDoMostrador.valor));
-  }
+  char nome[sizeof(r.nomeDoAp.valor)];
+  redeDerivarNomeDoAp(nome, sizeof(nome));
+  if (!r.nomeDoAp.valorJaExisteFuncao() || r.nomeDoAp.valor[0] == '\0') r.nomeDoAp.definir(nome);
+  if (!r.nomeMdnsDoMostrador.valorJaExisteFuncao()) r.nomeMdnsDoMostrador.definir(nome);
 }
 
 // ---------------------------------------------------------------------------

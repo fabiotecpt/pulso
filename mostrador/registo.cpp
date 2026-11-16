@@ -69,7 +69,9 @@ void registoAplicarIniciais(const LinhaDado* tabela, uint16_t numero, void* esta
     const LinhaDado& l     = tabela[i];
     uint8_t*         campo = base + l.posicao;
     memset(campo, 0, l.tamanho);
-    base[l.posicaoDoValorJaExiste]       = l.inicialComValor ? 1 : 0;
+    //  Um derivado arranca sem valor: se o ficheiro o trouxer, vale esse (mesmo
+    //  vazio); se não, calcula-o a dona.
+    base[l.posicaoDoValorJaExiste]       = (l.inicialComValor && !l.p.derivado) ? 1 : 0;
     base[l.posicaoDoNaoExisteNoContador] = 0;
     if (l.p.nascimento) memset(base + l.posicaoDoNascimento, 0, sizeof(int64_t));
     if (!l.inicialComValor) continue;

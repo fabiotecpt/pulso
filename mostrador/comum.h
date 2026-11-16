@@ -847,7 +847,8 @@ struct Propriedades {
   //  Só nos dados cujo valor é tempo: como esse valor se mostra.
   FormaDoTempo      tempo          = TEMPO_NENHUM;
 
-  //  Valor inicial vazio quer dizer "a dona calcula-o no arranque".
+  //  Valor inicial vazio quer dizer "a dona calcula-o no arranque", quando o
+  //  ficheiro não o traz. Gravado vazio, vale vazio.
   bool              derivado       = false;
 
   //  O âmbito de reposição mais estreito que repõe este dado.
@@ -859,10 +860,11 @@ struct Propriedades {
   //  Mostra o inteiro em hexadecimal (ver FormaHexadecimal).
   FormaHexadecimal  hexadecimal    = HEXADECIMAL_NAO;
 
-  //  Canais onde o dado aparece OFUSCADO: diz-se se tem valor, e não qual é.
-  //  Tem de estar contido na leitura — ofuscar onde o dado nem aparece não
-  //  quer dizer nada. Ver TEXTO_OFUSCADO.
-  uint8_t           ofuscar        = 0;
+  //  O dado sai OFUSCADO em todos os canais onde se lê: diz-se se tem valor,
+  //  e não qual é. Não há canais à escolha, de propósito: um canal novo, ou um
+  //  caminho que se esqueça da leitura, nunca o deixa à vista. Só a dona o
+  //  lê às claras, pela fotografia. Ver TEXTO_OFUSCADO.
+  bool              ofuscar        = false;
 
   //  O dado guarda o seu nascimento: o instante em que o valor foi obtido. Só
   //  quando nenhum outro dado da tarefa o diz (as grandezas do contador, que
@@ -945,7 +947,7 @@ inline void marcarExistenciaNoMundo(const LinhaDado* tabela, uint16_t numeroDeDa
 //        num texto)
 //     9  rótulo vazio: nullptr é que quer dizer "o nome"
 //    10  hexadecimal ou decimais fora de um inteiro
-//    11  ofuscar num canal que não está na leitura
+//    11  (deixou de existir: o ofuscar vale em todos os canais)
 //    12  .tempo que não serve ao tipo: IDADE e ISO só num int64_t simples;
 //        ISO_DE_UTC e DURACAO só num inteiro
 //    13  um dado guardado em ficheiro sem valor inicial: é o valor de fábrica
@@ -957,9 +959,7 @@ inline void marcarExistenciaNoMundo(const LinhaDado* tabela, uint16_t numeroDeDa
 //        INDEPENDENTE junto com opções
 //    18  .existeSe num dado guardado em ficheiro: um parâmetro vê-se e
 //        configura-se em qualquer mundo
-//    19  ofuscar só em parte da leitura: um dado que se ofusca, ofusca-se em
-//        todos os canais onde se lê, para um canal acrescentado à leitura não
-//        o deixar à vista por esquecimento
+//    19  (deixou de existir, pela mesma razão)
 static constexpr int32_t TABELA_COERENTE = -1;
 
 constexpr bool instanteSimples(const LinhaDado& l) {
@@ -1011,7 +1011,6 @@ constexpr int32_t primeiraLinhaDoente(const LinhaDado* tabela, uint16_t numero,
     if ((l.p.hexadecimal != HEXADECIMAL_NAO || l.p.decimais != 0) && l.tipo != TIPO_INTEIRO) {
       return e + 10;
     }
-    if ((l.p.ofuscar & ~l.p.leitura) != 0) return e + 11;
     if ((l.p.tempo == TEMPO_IDADE || l.p.tempo == TEMPO_ISO) && !instanteSimples(l)) return e + 12;
     if ((l.p.tempo == TEMPO_ISO_DE_UTC || l.p.tempo == TEMPO_DURACAO) &&
         (l.tipo != TIPO_INTEIRO || l.elementos != 1)) {
@@ -1024,7 +1023,6 @@ constexpr int32_t primeiraLinhaDoente(const LinhaDado* tabela, uint16_t numero,
     }
     if (!existeSeValido(l.p.existeSe)) return e + 17;
     if (l.p.ficheiro != FICHEIRO_NENHUM && l.p.existeSe != INDEPENDENTE) return e + 18;
-    if (l.p.ofuscar != 0 && l.p.ofuscar != l.p.leitura) return e + 19;
   }
   return TABELA_COERENTE;
 }

@@ -8,7 +8,7 @@
 //
 //  O QUE SE VÊ E O QUE SE ALTERA SAI DAS PROPRIEDADES
 //    Um dado aparece se tiver SERIE na leitura, e altera-se se tiver SERIE na
-//    escrita; sai ofuscado se tiver SERIE no ofuscar. Nenhum comando passa
+//    escrita; sai ofuscado se tiver o ofuscar. Nenhum comando passa
 //    por cima disso.
 //
 //  CADA DADO, NUMA LINHA

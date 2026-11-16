@@ -316,7 +316,7 @@ static void publicadorDescreverDado(EscritorJson& json, const RegistoDeTarefa& t
   if (linha.elementos > 1) json.inteiro("elementos", linha.elementos);
   if (linha.p.unidade[0] != '\0') json.texto("unidade", linha.p.unidade);
   if (linha.p.decimais > 0) json.inteiro("decimais", linha.p.decimais);
-  if ((linha.p.ofuscar & f.canal) != 0) json.booleano("ofuscado", true);
+  if (linha.p.ofuscar) json.booleano("ofuscado", true);
   json.booleano("existe", registoExisteNoContador(linha, estado));
 
   publicadorValor(json, "valor", linha, estado, f.canal);

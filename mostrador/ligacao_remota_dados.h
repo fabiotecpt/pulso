@@ -35,7 +35,7 @@ DADO(Texto, chaveDoTunel, BLOCO_DA_LIGACAO_REMOTA + 1, 64, "",
      .leitura = CANAIS_DE_PARAMETRO, .escrita = INTERNO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ligacao", .ambito = REPOR_TUDO,
      .ajuda = "Gera-a o Mostrador ao ativar a ligação remota. Uma chave nova obriga a emparelhar de novo.",
-     .ofuscar = CANAIS_DE_PARAMETRO)
+     .ofuscar = true)
 
 //  De fábrica, o do Pulso. Só se liga com a chave, que só existe depois do
 //  "remota ativar": o endereço sozinho não abre nada.

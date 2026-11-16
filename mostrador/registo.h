@@ -28,8 +28,8 @@ const LinhaDado* registoLinhaPorNumero(const RegistoDeTarefa& tarefa, uint16_t n
 const LinhaDado* registoLinhaPorNome(const RegistoDeTarefa& tarefa, const char* nome);
 
 //  Os valores iniciais de todas as linhas, num estado de trabalho. Uma linha
-//  com SEM_VALOR arranca sem valor; um texto derivado fica vazio, com valor:
-//  é a dona que o calcula.
+//  com SEM_VALOR arranca sem valor, e um texto derivado também: se o ficheiro
+//  não o trouxer, é a dona que o calcula.
 void registoAplicarIniciais(const LinhaDado* tabela, uint16_t numero, void* estado);
 
 //  Se o valor de um dado já existe, se o dado existe no contador em vigor, e

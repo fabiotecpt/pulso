@@ -58,7 +58,9 @@ static const uint32_t PILHA_DA_REDE              = 6144;   // mDNS e sockets
 static const uint8_t  PRIORIDADE_DA_REDE         = 3;
 static const uint8_t  NUCLEO_DA_REDE             = 0;
 
-static const uint32_t PILHA_DA_CONSOLA           = 8192;
+//  Com os comandos maiores (todos os estados, 300 logs, o anel de um dia) gasta
+//  3,3 KB; 6 KB deixam perto de 3 KB de folga.
+static const uint32_t PILHA_DA_CONSOLA           = 6144;
 static const uint8_t  PRIORIDADE_DA_CONSOLA      = 1;
 static const uint8_t  NUCLEO_DA_CONSOLA          = 0;
 

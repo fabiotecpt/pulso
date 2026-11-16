@@ -68,7 +68,7 @@ bool valorDeTexto(const LinhaDado& linha, const char* texto, void* destino, char
 //  O valor como se lê, sem o "—" da ausência, que é de quem mostra.
 void valorFormatar(const LinhaDado& linha, const void* campo, char* destino, size_t tamanho);
 
-//  O mesmo, para um canal: onde a linha manda ofuscar, sai TEXTO_OFUSCADO —
+//  O mesmo, para um canal: se a linha manda ofuscar, sai TEXTO_OFUSCADO —
 //  ou nada, num texto vazio, para se ver que não está definido.
 void valorFormatarNoCanal(const LinhaDado& linha, const void* campo, uint8_t canal, char* destino,
                           size_t tamanho);
@@ -84,7 +84,7 @@ bool valorDeJson(const LinhaDado& linha, JsonVariantConst valor, void* destino, 
 //  válido se as opções forem reordenadas.
 void valorParaJson(const LinhaDado& linha, const void* campo, JsonVariant destino);
 
-//  O mesmo, para um canal, com a regra do valorFormatarNoCanal: onde a linha
+//  O mesmo, para um canal, com a regra do valorFormatarNoCanal: se a linha
 //  manda ofuscar, sai TEXTO_OFUSCADO, ou o texto vazio num texto vazio. É o
 //  que a API e o descarregamento da configuração escrevem.
 void valorParaJsonNoCanal(const LinhaDado& linha, const void* campo, uint8_t canal, JsonVariant destino);
