@@ -1,0 +1,413 @@
+{
+  "versao_esquema": 3,
+  "tarifarios": [
+    {
+      "nome": "Fatura de janeiro|Simples|6,90 kVA",
+      "atual": true,
+      "data": "2026-01-01",
+      "nota": "",
+      "tipo": "fixo",
+      "opcao": "simples",
+      "fixo": {
+        "potencia": {
+          "kva": 6.9,
+          "separar_tar": true,
+          "tar": {
+            "valor": 0.127,
+            "iva_incluido": false,
+            "iva_pct": 23
+          },
+          "fornecedor": {
+            "valor": 0.0883,
+            "iva_incluido": false,
+            "iva_pct": 23
+          },
+          "total": {
+            "valor": 0,
+            "iva_incluido": false,
+            "iva_pct": 23
+          }
+        },
+        "energia_eur_kwh": {
+          "separar_tar": true,
+          "consumo": {
+            "tar": {
+              "valor": 0.0139,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 6
+            },
+            "fornecedor": {
+              "valor": 0.094,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 6
+            },
+            "total": {
+              "valor": 0,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 6
+            }
+          }
+        },
+        "iva_reduzido_kwh_30dias": 200,
+        "excedente_eur_kwh": {
+          "valor": 0,
+          "iva_incluido": false,
+          "iva_pct": 0,
+          "abater": false
+        },
+        "dgeg": {
+          "valor": 0.07,
+          "iva_incluido": false,
+          "iva_pct": 23,
+          "cobranca": "mes"
+        },
+        "cav": {
+          "valor": 0.0936345,
+          "iva_incluido": false,
+          "iva_pct": 6,
+          "cobranca": "dia"
+        },
+        "iec_eur_kwh": {
+          "valor": 0,
+          "iva_incluido": false,
+          "iva_pct": 23
+        },
+        "tarifa_social_eur_kwh": {
+          "valor": 0.0020666,
+          "iva_incluido": false,
+          "iva_pct": 23,
+          "iva_reduzido_pct": 6
+        },
+        "tarifa_social_eur_dia": {
+          "valor": 0,
+          "iva_incluido": false,
+          "iva_pct": 23
+        }
+      }
+    },
+    {
+      "nome": "Fatura de abril|Simples|20,70 kVA",
+      "atual": false,
+      "data": "2026-04-01",
+      "nota": "",
+      "tipo": "fixo",
+      "opcao": "simples",
+      "fixo": {
+        "potencia": {
+          "kva": 20.7,
+          "separar_tar": true,
+          "tar": {
+            "valor": 1.0309,
+            "iva_incluido": false,
+            "iva_pct": 23
+          },
+          "fornecedor": {
+            "valor": 1.474,
+            "iva_incluido": false,
+            "iva_pct": 23
+          },
+          "total": {
+            "valor": 0,
+            "iva_incluido": false,
+            "iva_pct": 23
+          }
+        },
+        "energia_eur_kwh": {
+          "separar_tar": false,
+          "consumo": {
+            "tar": {
+              "valor": 0,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 23
+            },
+            "fornecedor": {
+              "valor": 0,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 23
+            },
+            "total": {
+              "valor": 0.1505,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 23
+            }
+          }
+        },
+        "iva_reduzido_kwh_30dias": 0,
+        "excedente_eur_kwh": {
+          "valor": 0,
+          "iva_incluido": false,
+          "iva_pct": 0,
+          "abater": false
+        },
+        "dgeg": {
+          "valor": 0.35,
+          "iva_incluido": false,
+          "iva_pct": 23,
+          "cobranca": "mes"
+        },
+        "cav": {
+          "valor": 2.85,
+          "iva_incluido": false,
+          "iva_pct": 6,
+          "cobranca": "mes"
+        },
+        "iec_eur_kwh": {
+          "valor": 0.001,
+          "iva_incluido": false,
+          "iva_pct": 23
+        },
+        "tarifa_social_eur_kwh": {
+          "valor": 0.0020666,
+          "iva_incluido": false,
+          "iva_pct": 23,
+          "iva_reduzido_pct": 23
+        },
+        "tarifa_social_eur_dia": {
+          "valor": 0,
+          "iva_incluido": false,
+          "iva_pct": 23
+        }
+      }
+    },
+    {
+      "nome": "Exemplo|Bi-horário|6,90 kVA",
+      "atual": false,
+      "data": "exemplo",
+      "nota": "",
+      "tipo": "fixo",
+      "opcao": "bi_horario",
+      "fixo": {
+        "potencia": {
+          "kva": 6.9,
+          "separar_tar": false,
+          "tar": {
+            "valor": 0,
+            "iva_incluido": false,
+            "iva_pct": 23
+          },
+          "fornecedor": {
+            "valor": 0,
+            "iva_incluido": false,
+            "iva_pct": 23
+          },
+          "total": {
+            "valor": 0.204,
+            "iva_incluido": false,
+            "iva_pct": 23
+          }
+        },
+        "energia_eur_kwh": {
+          "separar_tar": false,
+          "vazio": {
+            "tar": {
+              "valor": 0,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 6
+            },
+            "fornecedor": {
+              "valor": 0,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 6
+            },
+            "total": {
+              "valor": 0.079,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 6
+            }
+          },
+          "fora_vazio": {
+            "tar": {
+              "valor": 0,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 6
+            },
+            "fornecedor": {
+              "valor": 0,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 6
+            },
+            "total": {
+              "valor": 0.135,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 6
+            }
+          }
+        },
+        "iva_reduzido_kwh_30dias": 200,
+        "excedente_eur_kwh": {
+          "valor": 0.04,
+          "iva_incluido": false,
+          "iva_pct": 0,
+          "abater": true
+        },
+        "dgeg": {
+          "valor": 0.07,
+          "iva_incluido": false,
+          "iva_pct": 23,
+          "cobranca": "mes"
+        },
+        "cav": {
+          "valor": 0.0936345,
+          "iva_incluido": false,
+          "iva_pct": 6,
+          "cobranca": "dia"
+        },
+        "iec_eur_kwh": {
+          "valor": 0.001,
+          "iva_incluido": false,
+          "iva_pct": 23
+        },
+        "tarifa_social_eur_kwh": {
+          "valor": 0.0020666,
+          "iva_incluido": false,
+          "iva_pct": 23,
+          "iva_reduzido_pct": 6
+        },
+        "tarifa_social_eur_dia": {
+          "valor": 0,
+          "iva_incluido": false,
+          "iva_pct": 23
+        }
+      }
+    },
+    {
+      "nome": "Exemplo|Tri-horário|6,90 kVA",
+      "atual": false,
+      "data": "exemplo",
+      "nota": "",
+      "tipo": "fixo",
+      "opcao": "tri_horario",
+      "fixo": {
+        "potencia": {
+          "kva": 6.9,
+          "separar_tar": false,
+          "tar": {
+            "valor": 0,
+            "iva_incluido": false,
+            "iva_pct": 23
+          },
+          "fornecedor": {
+            "valor": 0,
+            "iva_incluido": false,
+            "iva_pct": 23
+          },
+          "total": {
+            "valor": 0.204,
+            "iva_incluido": false,
+            "iva_pct": 23
+          }
+        },
+        "energia_eur_kwh": {
+          "separar_tar": false,
+          "vazio": {
+            "tar": {
+              "valor": 0,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 6
+            },
+            "fornecedor": {
+              "valor": 0,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 6
+            },
+            "total": {
+              "valor": 0.079,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 6
+            }
+          },
+          "ponta": {
+            "tar": {
+              "valor": 0,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 6
+            },
+            "fornecedor": {
+              "valor": 0,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 6
+            },
+            "total": {
+              "valor": 0.172,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 6
+            }
+          },
+          "cheia": {
+            "tar": {
+              "valor": 0,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 6
+            },
+            "fornecedor": {
+              "valor": 0,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 6
+            },
+            "total": {
+              "valor": 0.124,
+              "iva_incluido": false,
+              "iva_pct": 23,
+              "iva_reduzido_pct": 6
+            }
+          }
+        },
+        "iva_reduzido_kwh_30dias": 200,
+        "excedente_eur_kwh": {
+          "valor": 0.04,
+          "iva_incluido": false,
+          "iva_pct": 0,
+          "abater": true
+        },
+        "dgeg": {
+          "valor": 0.07,
+          "iva_incluido": false,
+          "iva_pct": 23,
+          "cobranca": "mes"
+        },
+        "cav": {
+          "valor": 0.0936345,
+          "iva_incluido": false,
+          "iva_pct": 6,
+          "cobranca": "dia"
+        },
+        "iec_eur_kwh": {
+          "valor": 0.001,
+          "iva_incluido": false,
+          "iva_pct": 23
+        },
+        "tarifa_social_eur_kwh": {
+          "valor": 0.0020666,
+          "iva_incluido": false,
+          "iva_pct": 23,
+          "iva_reduzido_pct": 6
+        },
+        "tarifa_social_eur_dia": {
+          "valor": 0,
+          "iva_incluido": false,
+          "iva_pct": 23
+        }
+      }
+    }
+  ]
+}
