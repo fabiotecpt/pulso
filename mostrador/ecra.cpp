@@ -297,21 +297,10 @@ static void ecraDesenharQuadro() {
   const float    escala = (float)centro / ECRA_RAIO_DE_REFERENCIA;
   const uint16_t fundo  = lgfx::color565(ECRA_FUNDO_R, ECRA_FUNDO_G, ECRA_FUNDO_B);
 
-  //  A hora legal, em texto: os dois pontos acesos nos segundos pares e
-  //  apagados nos ímpares (no texto, um espaço, só para comparar).
-  char    horas[3], minutos[3];
-  int64_t utc          = 0;
-  bool    pontosAcesos = true;
-  if (ecraTemHora) {
-    snprintf(horas, sizeof(horas), "%02u", ecraHora);
-    snprintf(minutos, sizeof(minutos), "%02u", ecraMinuto);
-    if (relogioAgora(utc)) pontosAcesos = (utc % 2) == 0;
-  } else {
-    snprintf(horas, sizeof(horas), "--");
-    snprintf(minutos, sizeof(minutos), "--");
-  }
+  //  A hora legal, em texto, para saber se mudou.
   char hora[6];
-  snprintf(hora, sizeof(hora), "%s%c%s", horas, pontosAcesos ? ':' : ' ', minutos);
+  if (ecraTemHora) snprintf(hora, sizeof(hora), "%02u:%02u", ecraHora, ecraMinuto);
+  else             snprintf(hora, sizeof(hora), "--:--");
 
   if (ecraZonaDaHora.largura == 0) {
     const int16_t largura = (int16_t)(ecraSprite.textWidth("00:00") + 4);
@@ -368,23 +357,13 @@ static void ecraDesenharQuadro() {
     }
   }
 
-  //  A hora, ao centro, em três partes, para os dois pontos piscarem sem a
-  //  hora mexer. A letra não tem espaço, e os algarismos têm todos o mesmo
-  //  avanço, por isso as horas encostam à direita dos dois pontos e os
-  //  minutos à esquerda.
+  //  A hora, ao centro.
   if (horaPorDesenhar) {
     const ZonaDoEcra& z = ecraZonaDaHora;
     ecraSprite.fillRect(z.x, z.y, z.largura, z.altura, fundo);
-    const int32_t meioDosPontos = ecraSprite.textWidth(":") / 2;
     ecraSprite.setTextColor(lgfx::color565(ECRA_HORA_R, ECRA_HORA_G, ECRA_HORA_B));
-    ecraSprite.setTextDatum(textdatum_t::middle_right);
-    ecraSprite.drawString(horas, centro - meioDosPontos, centro);
-    if (pontosAcesos) {
-      ecraSprite.setTextDatum(textdatum_t::middle_center);
-      ecraSprite.drawString(":", centro, centro);
-    }
-    ecraSprite.setTextDatum(textdatum_t::middle_left);
-    ecraSprite.drawString(minutos, centro + meioDosPontos, centro);
+    ecraSprite.setTextDatum(textdatum_t::middle_center);
+    ecraSprite.drawString(hora, centro, centro);
     strcpy(ecraHoraNoPainel, hora);
   }
 
