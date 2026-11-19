@@ -1,12 +1,12 @@
 // ============================================================================
 //  ecra.h — O contrato da tarefa ecra
 //
-//  A APRESENTAÇÃO LOCAL, num ecrã redondo por SPI (o GC9A01 de 240×240 na
-//  bancada, o GC9B72 de 360×360 no produto; o MODELO_DO_ECRA do vocabulario.h
+//  A APRESENTAÇÃO LOCAL, num ecrã redondo por SPI (o GC9B72 de 360×360, o do
+//  produto, ou o GC9A01 de 240×240; o MODELO_DO_ECRA do vocabulario.h
 //  escolhe). Só lê: não escreve nos dados de ninguém. Falhar não bloqueia
 //  nada: o produto fica só sem apresentação local.
 //
-//  O quadro inteiro desenha-se num sprite na PSRAM e envia-se de uma vez. As
+//  O quadro desenha-se num sprite na PSRAM, e só se envia o que mudou. As
 //  partículas que andam à volta são o sinal de vida: paradas, a tarefa
 //  encravou; aos soluços, o núcleo está ocupado ou a flash está a gravar.
 //

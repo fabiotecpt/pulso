@@ -2,8 +2,8 @@
 //  ecra.cpp — Apresentação local
 //
 //  PAPEL
-//    Nasce no arranque e nunca acaba. Desenha o quadro inteiro num sprite na
-//    PSRAM e envia-o ao painel, à cadência de ECRA_CADENCIA_MS. Lê o que há e
+//    Nasce no arranque e nunca acaba. Desenha num sprite na PSRAM e envia ao
+//    painel só o que mudou, à cadência de ECRA_CADENCIA_MS. Lê o que há e
 //    desenha o que dá: sem hora, a hora sai "--:--".
 //
 //  LÊ        a hora legal, pela relogio (relogioAgora, relogioParaHoraLegal)
@@ -12,8 +12,8 @@
 //  A MEMÓRIA
 //    O sprite tem o tamanho do ecrã a 16 bits (112,5 KB no 240, 253 KB no
 //    360), e vai para a PSRAM, pedido como tal: sem o setPsram, a LovyanGFX
-//    pedia-o à RAM interna com DMA, e não cabe. Na interna ficam só a pilha e
-//    os pequenos buffers com que a LovyanGFX passa o sprite ao DMA do SPI.
+//    pedia-o à RAM interna com DMA, e não cabe. Guarda o que o painel mostra:
+//    em cada quadro só se redesenha e envia o que mudou.
 //
 //  A FLASH PÁRA OS DOIS NÚCLEOS enquanto apaga um setor: o código desta
 //  tarefa e o sprite ficam inacessíveis, e as partículas param uns
@@ -23,7 +23,7 @@
 //  A PRIORIDADE É A MAIS BAIXA, no núcleo 1: o trabalho sobre os dados passa
 //  à frente, e as partículas aos soluços dizem que o núcleo está ocupado.
 //
-//  O PAINEL LÊ-SE PELO SDA, de 5 em 5 s, porque o módulo não tem MISO: o
+//  O PAINEL LÊ-SE de 5 em 5 s, pelo SDO ou, sem ele, pelo próprio SDA: o
 //  identificador, o estado, a orientação e o formato do pixel. Um painel
 //  desconfigurado, ou que volta depois de não responder, inicia-se de novo,
 //  sem reiniciar o produto.
@@ -61,6 +61,10 @@ static const int64_t ECRA_CADENCIA_MS = 33LL;
 
 //  A hora e o brilho não mudam a cada quadro: leem-se a esta cadência.
 static const int64_t ECRA_LEITURA_DA_HORA_MS = 250LL;
+
+//  O fundo branco e a hora quase preta.
+static const uint8_t ECRA_FUNDO_R = 255, ECRA_FUNDO_G = 255, ECRA_FUNDO_B = 255;
+static const uint8_t ECRA_HORA_R  = 20,  ECRA_HORA_G  = 20,  ECRA_HORA_B  = 20;
 
 //  O identificador e o estado do painel, pelo SDA.
 static const int64_t ECRA_LEITURA_DO_PAINEL_MS = 5000LL;
@@ -104,13 +108,13 @@ class PainelLgfx : public lgfx::LGFX_Device {
       cfg.spi_host    = SPI2_HOST;
       cfg.spi_mode    = 0;
       cfg.freq_write  = FREQUENCIA_DO_SPI_DO_ECRA;
-      cfg.freq_read   = 6000000;
-      cfg.spi_3wire   = true;    // a leitura volta pelo SDA: não há MISO
+      cfg.freq_read   = 1000000;
+      cfg.spi_3wire   = (PINO_DO_ECRA_MISO < 0);    // sem SDO, lê-se pelo SDA
       cfg.use_lock    = true;
       cfg.dma_channel = SPI_DMA_CH_AUTO;
       cfg.pin_sclk    = PINO_DO_ECRA_SCLK;
       cfg.pin_mosi    = PINO_DO_ECRA_MOSI;
-      cfg.pin_miso    = -1;
+      cfg.pin_miso    = PINO_DO_ECRA_MISO;
       cfg.pin_dc      = PINO_DO_ECRA_DC;
       barramento.config(cfg);
       painel.setBus(&barramento);
@@ -123,7 +127,9 @@ class PainelLgfx : public lgfx::LGFX_Device {
       cfg.panel_width  = LARGURA_DO_ECRA;
       cfg.panel_height = LARGURA_DO_ECRA;
       cfg.readable     = true;
-      cfg.invert       = true;
+      //  O GC9A01 mostra as cores trocadas de fábrica e precisa da inversão; o
+      //  GC9B72 já as mostra certas.
+      cfg.invert       = (MODELO_DO_ECRA == ECRA_GC9A01_240);
       cfg.rgb_order    = false;
       cfg.dlen_16bit   = false;
       cfg.bus_shared   = false;
@@ -236,24 +242,96 @@ static void ecraIniciarParticulas() {
   }
 }
 
-//  Uma cor de destaque, esbatida para o preto pela opacidade.
+//  Uma cor de destaque, esbatida para o fundo pela opacidade.
+static uint8_t ecraMistura(uint8_t cor, uint8_t fundo, float opacidade) {
+  return (uint8_t)(fundo + ((float)cor - (float)fundo) * opacidade);
+}
+
 static uint16_t ecraCorEsbatida(uint8_t r, uint8_t g, uint8_t b, float opacidade) {
   if (opacidade < 0.0f) opacidade = 0.0f;
   if (opacidade > 1.0f) opacidade = 1.0f;
-  return lgfx::color565((uint8_t)(r * opacidade), (uint8_t)(g * opacidade),
-                        (uint8_t)(b * opacidade));
+  return lgfx::color565(ecraMistura(r, ECRA_FUNDO_R, opacidade),
+                        ecraMistura(g, ECRA_FUNDO_G, opacidade),
+                        ecraMistura(b, ECRA_FUNDO_B, opacidade));
+}
+
+//  Um retângulo do ecrã, com largura 0 quando não há nada.
+struct ZonaDoEcra {
+  int16_t x, y, largura, altura;
+};
+
+static bool ecraZonasCruzam(const ZonaDoEcra& a, const ZonaDoEcra& b) {
+  if (a.largura <= 0 || b.largura <= 0) return false;
+  return a.x < b.x + b.largura && b.x < a.x + a.largura &&
+         a.y < b.y + b.altura && b.y < a.y + a.altura;
+}
+
+static ZonaDoEcra ecraUniao(const ZonaDoEcra& a, const ZonaDoEcra& b) {
+  if (a.largura <= 0) return b;
+  if (b.largura <= 0) return a;
+  const int16_t x0 = a.x < b.x ? a.x : b.x;
+  const int16_t y0 = a.y < b.y ? a.y : b.y;
+  const int16_t x1 = (a.x + a.largura > b.x + b.largura) ? a.x + a.largura : b.x + b.largura;
+  const int16_t y1 = (a.y + a.altura > b.y + b.altura) ? a.y + a.altura : b.y + b.altura;
+  return {x0, y0, (int16_t)(x1 - x0), (int16_t)(y1 - y0)};
+}
+
+//  O sprite guarda o que o painel mostra, e só se apaga, redesenha e envia o
+//  que mudou: onde cada partícula estava e onde está, e a hora quando muda
+//  (ou quando uma partícula lhe passa por cima). O quadro inteiro só depois
+//  de iniciar o painel.
+static ZonaDoEcra ecraZonaDaParticula[ECRA_NUMERO_DE_PARTICULAS] = {};
+static ZonaDoEcra ecraZonaDaHora      = {};
+static char       ecraHoraNoPainel[6] = "";
+static bool       ecraQuadroInteiro   = true;
+
+static void ecraEnviarZona(const ZonaDoEcra& zona) {
+  if (zona.largura <= 0) return;
+  ecraPainel.setClipRect(zona.x, zona.y, zona.largura, zona.altura);
+  ecraPainel.pushImage(0, 0, LARGURA_DO_ECRA, LARGURA_DO_ECRA,
+                       (const lgfx::swap565_t*)ecraSprite.getBuffer());
 }
 
 static void ecraDesenharQuadro() {
-  const int32_t centro = LARGURA_DO_ECRA / 2;
-  const float   escala = (float)centro / ECRA_RAIO_DE_REFERENCIA;
+  const int32_t  centro = LARGURA_DO_ECRA / 2;
+  const float    escala = (float)centro / ECRA_RAIO_DE_REFERENCIA;
+  const uint16_t fundo  = lgfx::color565(ECRA_FUNDO_R, ECRA_FUNDO_G, ECRA_FUNDO_B);
 
-  ecraSprite.fillSprite(TFT_BLACK);
+  //  A hora legal, em texto: os dois pontos acesos nos segundos pares e
+  //  apagados nos ímpares (no texto, um espaço, só para comparar).
+  char    horas[3], minutos[3];
+  int64_t utc          = 0;
+  bool    pontosAcesos = true;
+  if (ecraTemHora) {
+    snprintf(horas, sizeof(horas), "%02u", ecraHora);
+    snprintf(minutos, sizeof(minutos), "%02u", ecraMinuto);
+    if (relogioAgora(utc)) pontosAcesos = (utc % 2) == 0;
+  } else {
+    snprintf(horas, sizeof(horas), "--");
+    snprintf(minutos, sizeof(minutos), "--");
+  }
+  char hora[6];
+  snprintf(hora, sizeof(hora), "%s%c%s", horas, pontosAcesos ? ':' : ' ', minutos);
+
+  if (ecraZonaDaHora.largura == 0) {
+    const int16_t largura = (int16_t)(ecraSprite.textWidth("00:00") + 4);
+    const int16_t altura  = (int16_t)(ecraSprite.fontHeight() + 4);
+    ecraZonaDaHora = {(int16_t)(centro - largura / 2), (int16_t)(centro - altura / 2), largura,
+                      altura};
+  }
 
   //  As partículas: andam sempre, e é isso que diz que a tarefa está viva.
+  //  Primeiro onde vão estar; o desenho vem depois de apagar tudo o que
+  //  estava, para uma partícula não apagar outra que lhe passe perto.
+  //  Estáticas, e não na pilha (quase 900 B): só esta tarefa desenha.
+  static ZonaDoEcra nova[ECRA_NUMERO_DE_PARTICULAS];
+  static int16_t    px[ECRA_NUMERO_DE_PARTICULAS], py[ECRA_NUMERO_DE_PARTICULAS];
+  static int16_t    pt[ECRA_NUMERO_DE_PARTICULAS];
+  static uint16_t   pcor[ECRA_NUMERO_DE_PARTICULAS];
   for (uint8_t i = 0; i < ECRA_NUMERO_DE_PARTICULAS; i++) {
     Particula& p = ecraParticulas[i];
     p.angulo += p.velocidade;
+    nova[i] = {0, 0, 0, 0};
     const float oscilacao = sinf(ecraTempoDaAnimacao * 0.8f + p.fase) * 4.0f;
     const float raio      = (p.raioBase + oscilacao) * escala;
     const float brilho    = 0.45f + 0.55f * sinf(ecraTempoDaAnimacao * 1.5f + p.fase);
@@ -266,22 +344,70 @@ static void ecraDesenharQuadro() {
       ecraCorAleatoria(p);
       p.apagada = false;
     }
-    const int32_t x = (int32_t)(centro + cosf(p.angulo) * raio);
-    const int32_t y = (int32_t)(centro + sinf(p.angulo) * raio);
-    int32_t tamanho = (int32_t)(p.tamanho * escala + 0.5f);
+    px[i] = (int16_t)(centro + cosf(p.angulo) * raio);
+    py[i] = (int16_t)(centro + sinf(p.angulo) * raio);
+    int16_t tamanho = (int16_t)(p.tamanho * escala + 0.5f);
     if (tamanho < 1) tamanho = 1;
-    ecraSprite.fillCircle(x, y, tamanho, ecraCorEsbatida(p.vermelho, p.verde, p.azul, opacidade));
+    pt[i]   = tamanho;
+    pcor[i] = ecraCorEsbatida(p.vermelho, p.verde, p.azul, opacidade);
+    nova[i] = {(int16_t)(px[i] - tamanho - 1), (int16_t)(py[i] - tamanho - 1),
+               (int16_t)(2 * tamanho + 3), (int16_t)(2 * tamanho + 3)};
   }
 
-  //  A hora legal, ao centro.
-  char texto[6];
-  if (ecraTemHora) snprintf(texto, sizeof(texto), "%02u:%02u", ecraHora, ecraMinuto);
-  else             snprintf(texto, sizeof(texto), "--:--");
-  ecraSprite.setTextDatum(textdatum_t::middle_center);
-  ecraSprite.setTextColor(lgfx::color565(235, 235, 235));
-  ecraSprite.drawString(texto, centro, centro);
+  //  Apagar o que estava.
+  bool horaPorDesenhar = ecraQuadroInteiro || strcmp(hora, ecraHoraNoPainel) != 0;
+  if (ecraQuadroInteiro) {
+    ecraSprite.fillSprite(fundo);
+  } else {
+    for (uint8_t i = 0; i < ECRA_NUMERO_DE_PARTICULAS; i++) {
+      const ZonaDoEcra& z = ecraZonaDaParticula[i];
+      if (z.largura > 0) ecraSprite.fillRect(z.x, z.y, z.largura, z.altura, fundo);
+      if (ecraZonasCruzam(z, ecraZonaDaHora) || ecraZonasCruzam(nova[i], ecraZonaDaHora)) {
+        horaPorDesenhar = true;
+      }
+    }
+  }
 
-  ecraSprite.pushSprite(0, 0);
+  //  A hora, ao centro, em três partes, para os dois pontos piscarem sem a
+  //  hora mexer. A letra não tem espaço, e os algarismos têm todos o mesmo
+  //  avanço, por isso as horas encostam à direita dos dois pontos e os
+  //  minutos à esquerda.
+  if (horaPorDesenhar) {
+    const ZonaDoEcra& z = ecraZonaDaHora;
+    ecraSprite.fillRect(z.x, z.y, z.largura, z.altura, fundo);
+    const int32_t meioDosPontos = ecraSprite.textWidth(":") / 2;
+    ecraSprite.setTextColor(lgfx::color565(ECRA_HORA_R, ECRA_HORA_G, ECRA_HORA_B));
+    ecraSprite.setTextDatum(textdatum_t::middle_right);
+    ecraSprite.drawString(horas, centro - meioDosPontos, centro);
+    if (pontosAcesos) {
+      ecraSprite.setTextDatum(textdatum_t::middle_center);
+      ecraSprite.drawString(":", centro, centro);
+    }
+    ecraSprite.setTextDatum(textdatum_t::middle_left);
+    ecraSprite.drawString(minutos, centro + meioDosPontos, centro);
+    strcpy(ecraHoraNoPainel, hora);
+  }
+
+  //  As partículas por cima.
+  for (uint8_t i = 0; i < ECRA_NUMERO_DE_PARTICULAS; i++) {
+    if (nova[i].largura > 0) ecraSprite.fillCircle(px[i], py[i], pt[i], pcor[i]);
+  }
+
+  //  O envio: o quadro inteiro, ou só as zonas que mudaram.
+  ecraPainel.startWrite();
+  if (ecraQuadroInteiro) {
+    ecraEnviarZona({0, 0, (int16_t)LARGURA_DO_ECRA, (int16_t)LARGURA_DO_ECRA});
+  } else {
+    for (uint8_t i = 0; i < ECRA_NUMERO_DE_PARTICULAS; i++) {
+      ecraEnviarZona(ecraUniao(ecraZonaDaParticula[i], nova[i]));
+    }
+    if (horaPorDesenhar) ecraEnviarZona(ecraZonaDaHora);
+  }
+  ecraPainel.clearClipRect();
+  ecraPainel.endWrite();
+
+  for (uint8_t i = 0; i < ECRA_NUMERO_DE_PARTICULAS; i++) ecraZonaDaParticula[i] = nova[i];
+  ecraQuadroInteiro = false;
   ecraTempoDaAnimacao += 0.016f;
 }
 
@@ -353,12 +479,14 @@ static bool ecraIniciarPainel() {
   //  ficava como saída simples, a 0, e o ecrã preto para sempre. Solta-se
   //  antes.
   if (ecraPainelJaIniciado) ledcDetach(PINO_DO_ECRA_LUZ);
+  ecraPainel.waitDMA();
+  ecraQuadroInteiro = true;   // o painel novo não tem nada do que o sprite guarda
 
   if (!ecraPainel.init()) return false;
   ecraPainelJaIniciado = true;
-  ecraPainel.setRotation(0);
+  ecraPainel.setRotation(ROTACAO_DO_ECRA);
   ecraPainel.setBrightness(0);   // às escuras até ao primeiro quadro
-  ecraPainel.fillScreen(TFT_BLACK);
+  ecraPainel.fillScreen(lgfx::color565(ECRA_FUNDO_R, ECRA_FUNDO_G, ECRA_FUNDO_B));
   ecraBrilhoAplicado = 0;
 
   ecraPainel.waitDMA();

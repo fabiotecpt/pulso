@@ -164,14 +164,15 @@ static const uint8_t  NUCLEO_DO_AMBIENTE               = 1;
 // ============================================================================
 //  O ecrã
 // ============================================================================
-//  Redondo, por SPI de 4 fios (SCL, SDA, DC, CS), sem MISO e sem toque. Na
-//  bancada, o GC9A01 de 240×240; no produto, o GC9B72 de 360×360. Mudar de
-//  ecrã é mudar o MODELO_DO_ECRA: o desenho escala pelo raio.
+//  Redondo, por SPI de 4 fios (SCL, SDA, DC, CS), sem toque. O GC9A01 de
+//  240×240 não tem MISO e responde pelo próprio SDA; o GC9B72 de 360×360 traz
+//  o SDO à parte, e lê-se por ele. Mudar de ecrã é mudar o MODELO_DO_ECRA: o
+//  desenho escala pelo raio.
 enum ModeloDoEcra : uint8_t {
   ECRA_GC9A01_240 = 0,
   ECRA_GC9B72_360 = 1
 };
-static const ModeloDoEcra MODELO_DO_ECRA = ECRA_GC9A01_240;
+static const ModeloDoEcra MODELO_DO_ECRA = ECRA_GC9B72_360;
 static const uint16_t     LARGURA_DO_ECRA = (MODELO_DO_ECRA == ECRA_GC9B72_360) ? 360 : 240;
 
 //  A do power_gauge, que funciona com o GC9A01. A do GC9B72 confirma-se
@@ -184,6 +185,15 @@ static const int8_t PINO_DO_ECRA_RST  = 11;
 static const int8_t PINO_DO_ECRA_DC   = 12;
 static const int8_t PINO_DO_ECRA_CS   = 13;
 static const int8_t PINO_DO_ECRA_LUZ  = 14;    // o BL do módulo, por PWM
+//  A rotação da imagem, em quartos de volta (a da LovyanGFX): no GC9B72, meia
+//  volta, pela forma como o módulo fica montado.
+static const uint8_t ROTACAO_DO_ECRA = (MODELO_DO_ECRA == ECRA_GC9B72_360) ? 2 : 0;
+
+//  O SDO do módulo; sem ele (-1), a leitura volta pelo SDA (spi_3wire).
+static const int8_t PINO_DO_ECRA_MISO = (MODELO_DO_ECRA == ECRA_GC9B72_360) ? 15 : -1;
+//  O TE do módulo (o painel avisa quando pode receber o quadro sem corte).
+//  Ligado, mas ainda não se usa: só se o corte se vir a meio do quadro.
+static const int8_t PINO_DO_ECRA_TE   = (MODELO_DO_ECRA == ECRA_GC9B72_360) ? 16 : -1;
 
 //  O que o painel responde pelo SDA: o identificador
 //  (comando 0x04), pela ordem dos bytes, e o estado de funcionamento (comando
