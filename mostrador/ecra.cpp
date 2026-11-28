@@ -591,9 +591,11 @@ static void ecraVigiarPeloTe(EstadoEcra& d, int64_t agora) {
 
 //  A orientação e o formato do pixel (o setRotation manda os dois, com os
 //  valores da iniciação), a inversão, o modo normal e o ecrã ligado. Fora do
-//  sono não vai: pede 120 ms, e um painel adormecido já o apanha o TE. Depois,
-//  o quadro inteiro, porque um painel que esteve rodado guarda o que se
-//  desenhou no sítio errado.
+//  sono não vai: pede 120 ms, e um painel adormecido já o apanha o TE. O
+//  quadro inteiro também não: custava um salto nas partículas a cada minuto.
+//  O que um painel rodado desenhou no sítio errado fica nos anéis das
+//  partículas (meia volta leva um anel a ele próprio), e limpa-se quando elas
+//  lá passam.
 static void ecraReenviarConfiguracao() {
   ecraPainel.waitDMA();
   ecraPainel.setRotation(ROTACAO_DO_ECRA);
@@ -602,7 +604,6 @@ static void ecraReenviarConfiguracao() {
   ecraPainel.writeCommand(COMANDO_DO_MODO_NORMAL);
   ecraPainel.writeCommand(COMANDO_DO_ECRA_LIGADO);
   ecraPainel.endWrite();
-  ecraQuadroInteiro = true;
 }
 
 //  Os logs saem só nas transições.
