@@ -191,15 +191,18 @@ static const uint8_t ROTACAO_DO_ECRA = (MODELO_DO_ECRA == ECRA_GC9B72_360) ? 2 :
 
 //  O SDO do módulo; sem ele (-1), a leitura volta pelo SDA (spi_3wire).
 static const int8_t PINO_DO_ECRA_MISO = (MODELO_DO_ECRA == ECRA_GC9B72_360) ? 15 : -1;
-//  O TE do módulo (o painel avisa quando pode receber o quadro sem corte).
-//  Ligado, mas ainda não se usa: só se o corte se vir a meio do quadro.
+//  O TE do módulo: um impulso por cada quadro que o painel varre, perto de
+//  60 por segundo, enquanto está vivo e fora do sono.
 static const int8_t PINO_DO_ECRA_TE   = (MODELO_DO_ECRA == ECRA_GC9B72_360) ? 16 : -1;
 
-//  O que o painel responde pelo SDA: o identificador
+//  Se o painel deixa ler os registos. O GC9B72 deste vidro não deixa (o
+//  fabricante confirmou-o): vigia-se pelo TE, e a configuração reenvia-se de
+//  tempos a tempos, em vez de se ler.
+static const bool PAINEL_DO_ECRA_LE = (MODELO_DO_ECRA == ECRA_GC9A01_240);
+
+//  O que o painel responde pelo SDA, quando deixa ler: o identificador
 //  (comando 0x04), pela ordem dos bytes, e o estado de funcionamento (comando
-//  0x0A: booster ligado, fora do sono, modo normal, ecrã ligado). O do GC9B72
-//  confirma-se quando ele chegar (pendente no ecra, 19): até lá, 0 aceita qualquer
-//  identificador que não seja 0x000000 nem 0xFFFFFF.
+//  0x0A: booster ligado, fora do sono, modo normal, ecrã ligado).
 static const uint32_t IDENTIFICADOR_DO_PAINEL =
     (MODELO_DO_ECRA == ECRA_GC9A01_240) ? 0x009A01u : 0u;
 static const uint8_t  ESTADO_DO_PAINEL_A_FUNCIONAR = 0x9C;
@@ -563,7 +566,6 @@ enum : uint16_t {
 #define ROTA_OTA_INSTALAR         "/api/ota/instalar"   // ota: instalar a versão descarregada
 #define ROTA_REMOTA               "/api/remota"         // ligacao_remota: ativar ou desativar a ligação remota
 #define ROTA_ECRA_ADORMECER       "/api/ecra/adormecer" // ecra: simula um painel reiniciado; só em desenvolvimento
-
 // ============================================================================
 //  Códigos de log
 // ============================================================================
@@ -814,7 +816,7 @@ enum : uint16_t {
   // --- o ecra ---------------------------------------------------------------
   LOG_ECRA_INICIADO                   = LOGS_DO_ECRA + 1,   // valor = largura do painel
   LOG_PAINEL_DESCONFIGURADO           = LOGS_DO_ECRA + 2,   // valor = estado | orientação << 8 | pixel << 16
-  LOG_PAINEL_SEM_RESPOSTA             = LOGS_DO_ECRA + 3,   // valor = identificador lido (0x04)
+  LOG_PAINEL_SEM_RESPOSTA             = LOGS_DO_ECRA + 3,   // valor = identificador lido (0x04); sem leitura, 0 (o TE parou)
   LOG_PAINEL_VOLTOU                   = LOGS_DO_ECRA + 4,
 
   // --- o ambiente -----------------------------------------------------------

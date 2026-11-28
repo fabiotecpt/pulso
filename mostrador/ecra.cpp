@@ -66,8 +66,15 @@ static const int64_t ECRA_LEITURA_DA_HORA_MS = 250LL;
 static const uint8_t ECRA_FUNDO_R = 255, ECRA_FUNDO_G = 255, ECRA_FUNDO_B = 255;
 static const uint8_t ECRA_HORA_R  = 20,  ECRA_HORA_G  = 20,  ECRA_HORA_B  = 20;
 
-//  O identificador e o estado do painel, pelo SDA.
+//  A vigilância do painel, a esta cadência: a leitura do identificador e do
+//  estado, pelo SDA, ou, num painel que não deixa ler, os impulsos do TE.
 static const int64_t ECRA_LEITURA_DO_PAINEL_MS = 5000LL;
+//  Num painel que não deixa ler, a configuração reenvia-se a esta cadência:
+//  um painel desconfigurado (rodado, com as cores trocadas) fica assim até
+//  ao envio seguinte.
+static const int64_t ECRA_REENVIO_DA_CONFIGURACAO_MS = 60000LL;
+static const uint8_t COMANDO_DO_MODO_NORMAL    = 0x13;
+static const uint8_t COMANDO_DO_ECRA_LIGADO    = 0x29;
 static const uint8_t COMANDO_DO_IDENTIFICADOR  = 0x04;
 static const uint8_t COMANDO_DO_ESTADO         = 0x0A;
 static const uint8_t COMANDO_DA_ORIENTACAO     = 0x0B;
@@ -469,8 +476,10 @@ static bool ecraIniciarPainel() {
   ecraBrilhoAplicado = 0;
 
   ecraPainel.waitDMA();
-  ecraOrientacaoDeReferencia = ecraLerByte(COMANDO_DA_ORIENTACAO);
-  ecraFormatoDeReferencia    = ecraLerByte(COMANDO_DO_FORMATO_DO_PIXEL);
+  if (PAINEL_DO_ECRA_LE) {
+    ecraOrientacaoDeReferencia = ecraLerByte(COMANDO_DA_ORIENTACAO);
+    ecraFormatoDeReferencia    = ecraLerByte(COMANDO_DO_FORMATO_DO_PIXEL);
+  }
 
   if (ecraSprite.getBuffer() == nullptr) {
     ecraSprite.setPsram(true);
@@ -534,13 +543,74 @@ static void ecraIniciarDeNovo(EstadoEcra& d, int64_t agora) {
   d.reiniciosDoPainel.definir(d.reiniciosDoPainel.valor + 1);
   const bool    iniciado = ecraIniciarPainel();
   const int64_t depois   = agoraEmMs();
-  if (iniciado) ecraLerRegistosDoPainel(d);
+  if (iniciado && PAINEL_DO_ECRA_LE) ecraLerRegistosDoPainel(d);
   ecraMudarSituacao(d, iniciado ? PAINEL_A_FUNCIONAR : PAINEL_SEM_RESPOSTA, depois);
   d.situacaoDoPainelMudouEmMs.definir(depois);
 }
 
+// ---------------------------------------------------------------------------
+//  Sem leitura: o TE e o reenvio da configuração
+// ---------------------------------------------------------------------------
+//  Cada impulso do TE soma 1; a vigilância vê se o contador andou desde a
+//  vez anterior. O contador dá a volta, e só se usam diferenças.
+static volatile uint32_t ecraImpulsosDoTe        = 0;
+static uint32_t          ecraImpulsosNaVigilancia = 0;
+
+static void IRAM_ATTR ecraContarImpulsoDoTe() { ecraImpulsosDoTe = ecraImpulsosDoTe + 1; }
+
+static void ecraLigarTe() {
+  if (PAINEL_DO_ECRA_LE || PINO_DO_ECRA_TE < 0) return;
+  pinMode(PINO_DO_ECRA_TE, INPUT);
+  attachInterrupt(PINO_DO_ECRA_TE, ecraContarImpulsoDoTe, RISING);
+}
+
+//  A vigilância seguinte conta só os impulsos daqui para a frente.
+static void ecraRecomecarContagemDoTe() { ecraImpulsosNaVigilancia = ecraImpulsosDoTe; }
+
+//  Sem impulsos desde a vez anterior, o painel morreu ou adormeceu: inicia-se
+//  de novo, e fica Sem resposta até a vez seguinte ver o TE outra vez (a
+//  iniciação, sozinha, não o diz).
+static void ecraVigiarPeloTe(EstadoEcra& d, int64_t agora) {
+  const uint32_t contador = ecraImpulsosDoTe;
+  const uint32_t impulsos = contador - ecraImpulsosNaVigilancia;
+  ecraImpulsosNaVigilancia = contador;
+
+  if (impulsos > 0) {
+    if (d.situacaoDoPainel.valor == PAINEL_SEM_RESPOSTA) registarLog(LOG_NOTA, LOG_PAINEL_VOLTOU, 0);
+    ecraMudarSituacao(d, PAINEL_A_FUNCIONAR, agora);
+    return;
+  }
+
+  if (d.situacaoDoPainel.valor != PAINEL_SEM_RESPOSTA) {
+    registarLog(LOG_AVISO, LOG_PAINEL_SEM_RESPOSTA, 0);
+  }
+  ecraIniciarDeNovo(d, agora);
+  ecraMudarSituacao(d, PAINEL_SEM_RESPOSTA, agoraEmMs());
+  ecraRecomecarContagemDoTe();
+}
+
+//  A orientação e o formato do pixel (o setRotation manda os dois, com os
+//  valores da iniciação), a inversão, o modo normal e o ecrã ligado. Fora do
+//  sono não vai: pede 120 ms, e um painel adormecido já o apanha o TE. Depois,
+//  o quadro inteiro, porque um painel que esteve rodado guarda o que se
+//  desenhou no sítio errado.
+static void ecraReenviarConfiguracao() {
+  ecraPainel.waitDMA();
+  ecraPainel.setRotation(ROTACAO_DO_ECRA);
+  ecraPainel.invertDisplay(false);
+  ecraPainel.startWrite();
+  ecraPainel.writeCommand(COMANDO_DO_MODO_NORMAL);
+  ecraPainel.writeCommand(COMANDO_DO_ECRA_LIGADO);
+  ecraPainel.endWrite();
+  ecraQuadroInteiro = true;
+}
+
 //  Os logs saem só nas transições.
 static void ecraVigiarPainel(EstadoEcra& d, int64_t agora) {
+  if (!PAINEL_DO_ECRA_LE) {
+    ecraVigiarPeloTe(d, agora);
+    return;
+  }
   const uint32_t identificador = ecraLerRegistosDoPainel(d);
 
   if (!ecraIdentificadorCerto(identificador)) {
@@ -615,19 +685,50 @@ static void ecraRotaAdormecer(const PedidoDaRota& pedido, RespostaDaRota& respos
   json.fecharObjeto();
 }
 
+// ---------------------------------------------------------------------------
+//  O ensaio: desconfigurar o painel
+// ---------------------------------------------------------------------------
+//  Só em desenvolvimento, e só pela consola, para não gastar a última entrada
+//  da tabela das rotas.
+//  Manda ao painel a orientação sem rotação (0x36 a 0x08, só o BGR) e as
+//  cores invertidas (0x21), como faria uma descarga: o
+//  painel continua vivo, e num painel que não deixa ler só o reenvio da
+//  configuração o endireita. Num que deixa ler, a leitura seguinte dá com
+//  isso, com o log 1902.
+static std::atomic<bool> ecraPedidoDeDesconfigurar{false};
+
+static const uint8_t COMANDO_DA_ORIENTACAO_ESCRITA = 0x36;
+static const uint8_t ORIENTACAO_ERRADA             = 0x08;
+static const uint8_t COMANDO_DAS_CORES_INVERTIDAS  = 0x21;
+
+static void ecraDesconfigurarPainel() {
+  ecraPainel.waitDMA();
+  ecraPainel.startWrite();
+  ecraPainel.writeCommand(COMANDO_DA_ORIENTACAO_ESCRITA);
+  ecraPainel.writeData(ORIENTACAO_ERRADA);
+  ecraPainel.writeCommand(COMANDO_DAS_CORES_INVERTIDAS);
+  ecraPainel.endWrite();
+}
+
 static void ecraComando(char** argumentos, uint8_t quantos) {
   const char* acao       = (quantos > 0) ? argumentos[0] : "";
   const char* autorizado = consolaParametro(argumentos, quantos, "autorizado");
-  if (strcmp(acao, "adormecer") != 0) {
-    Serial.println(F("erro: ecra adormecer autorizado=1"));
+  const bool  adormecer  = strcmp(acao, "adormecer") == 0;
+  if (!adormecer && strcmp(acao, "desconfigurar") != 0) {
+    Serial.println(F("erro: ecra adormecer|desconfigurar autorizado=1"));
     return;
   }
   if (autorizado == nullptr || strcmp(autorizado, "1") != 0) {
     Serial.println(F("erro: falta o autorizado=1"));
     return;
   }
-  ecraPedidoDeAdormecer.store(true);
-  Serial.println(F("a adormecer o painel: o resultado sai no estados ecra e nos logs"));
+  if (adormecer) {
+    ecraPedidoDeAdormecer.store(true);
+    Serial.println(F("a adormecer o painel: o resultado sai no estados ecra e nos logs"));
+  } else {
+    ecraPedidoDeDesconfigurar.store(true);
+    Serial.println(F("a desconfigurar o painel: o resultado sai no estados ecra e nos logs"));
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -666,10 +767,14 @@ static void ecraTarefa(void* /*parametro*/) {
   }
 
   d.cadenciaMs.definir(ECRA_CADENCIA_MS);
+  ecraLigarTe();
 
+  //  A leitura vigia logo no primeiro quadro; o TE precisa de uma cadência
+  //  inteira de impulsos antes da primeira vez.
   bool       jaDisseIniciado       = false;
   int64_t    ultimaLeituraDaHora   = -ECRA_LEITURA_DA_HORA_MS;
-  int64_t    ultimaLeituraDoPainel = -ECRA_LEITURA_DO_PAINEL_MS;
+  int64_t    ultimaLeituraDoPainel = PAINEL_DO_ECRA_LE ? -ECRA_LEITURA_DO_PAINEL_MS : agoraEmMs();
+  int64_t    ultimoReenvio         = agoraEmMs();
   int64_t    inicioDoSegundo       = agoraEmMs();
   uint16_t   quadrosNoSegundo      = 0;
   int64_t    fimDoQuadroAnterior   = -1;
@@ -717,13 +822,22 @@ static void ecraTarefa(void* /*parametro*/) {
 
     if (ecraPedidoDeAdormecer.exchange(false)) {
       ecraAdormecerPainel();
+      ecraRecomecarContagemDoTe();
       ultimaLeituraDoPainel = fim - ECRA_LEITURA_DO_PAINEL_MS + ECRA_LEITURA_DEPOIS_DE_ADORMECER_MS;
+    }
+    if (ecraPedidoDeDesconfigurar.exchange(false)) {
+      ecraDesconfigurarPainel();
+      if (PAINEL_DO_ECRA_LE) ultimaLeituraDoPainel = fim - ECRA_LEITURA_DO_PAINEL_MS;
     }
 
     //  Fora da duração do quadro: é vigilância, e não desenho.
     if (fim - ultimaLeituraDoPainel >= ECRA_LEITURA_DO_PAINEL_MS) {
       ecraVigiarPainel(d, fim);
       ultimaLeituraDoPainel = agoraEmMs();
+    }
+    if (!PAINEL_DO_ECRA_LE && fim - ultimoReenvio >= ECRA_REENVIO_DA_CONFIGURACAO_MS) {
+      ecraReenviarConfiguracao();
+      ultimoReenvio = agoraEmMs();
     }
 
     ecraPublicar(d, agoraEmMs());
@@ -753,7 +867,12 @@ static void ecraTraduzirDesconfigurado(int32_t valor, char* destino, size_t tama
            (unsigned long)((v >> 16) & 0xFFu));
 }
 
+//  Num painel que não deixa ler, o que falta é o TE.
 static void ecraTraduzirIdentificador(int32_t valor, char* destino, size_t tamanho) {
+  if (!PAINEL_DO_ECRA_LE) {
+    snprintf(destino, tamanho, "o TE parou");
+    return;
+  }
   snprintf(destino, tamanho, "identificador 0x%06lX", (unsigned long)(valor & 0xFFFFFF));
 }
 
@@ -780,7 +899,8 @@ void ecraIniciar() {
   if (FIRMWARE_EM_DESENVOLVIMENTO) {
     consolaRegistarComando("ecra", ecraComando,
                            "o ecrã (só em desenvolvimento)\n"
-                           "ecra adormecer autorizado=1       adormece o painel: o ecrã tem de o iniciar de novo");
+                           "ecra adormecer autorizado=1       adormece o painel: o ecrã tem de o iniciar de novo\n"
+                           "ecra desconfigurar autorizado=1   roda a imagem e inverte as cores: o ecrã tem de o corrigir");
   }
 
   if (xTaskCreatePinnedToCore(ecraTarefa, "ecra", PILHA_DO_ECRA, nullptr, PRIORIDADE_DO_ECRA,
