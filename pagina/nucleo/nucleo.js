@@ -25,7 +25,10 @@ const Pulso = (() => {
 
   // ───────────── os ícones ─────────────
   const ICON = {
-    agora: '<path d="M2 12h4l2.5-6 4 12 3-9 2 3H22"/>',
+    agora: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    armazenamento: '<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.66 3.58 3 8 3s8-1.34 8-3v-13"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/>',
+    recolher: '<path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/>', expandir: '<path d="M13 17l5-5-5-5M6 17l5-5-5-5"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
     energia: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
     tensao: '<path d="M2 12c2.5-6 5-6 7.5 0s5 6 7.5 0 3.5-4 5-2"/>',
     potencia: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 4-5"/><circle cx="12" cy="17" r="1"/>',
@@ -115,21 +118,52 @@ const Pulso = (() => {
 
   // ───────────── o mundo em vigor ─────────────
   // O que o Mostrador sabe do contador: decide o que cada gráfico mostra (a página, nas gerais).
-  const M = { pronto: false, tri: false, exporta: true, kva: null, ciclo: 'diario', regiao: 'continente', opcao: null, versao: '' };
+  // A subscrição vem com ele: a subscricaoAtiva (18022), sem valor conta como inativa, e a
+  // subscricaoValidaAteEmUtc (18021), em ISO. É a mesma em casa e pelo servidor (a subscrição, nas gerais).
+  const M = { pronto: false, tri: false, exporta: true, kva: null, ciclo: 'diario', regiao: 'continente', opcao: null, versao: '',
+    subscricao: false, subscricaoAte: null };
   P.mundo = M;
-  const NUMEROS_DO_MUNDO = [9001, 9002, 9003, 9004, 9006, 3006, 10007, 8001];
+  const NUMEROS_DO_MUNDO = [9001, 9002, 9003, 9004, 9006, 3006, 10007, 8001, 18021, 18022];
   async function lerMundo() {
     await api.descrever(NUMEROS_DO_MUNDO);
     const { v } = await api.estados(NUMEROS_DO_MUNDO);
     Object.assign(M, { pronto: !!v[9001], tri: v[9002] === 'trifasico', exporta: !!v[9003], kva: v[9004] == null ? null : v[9004] / 1000,
-      ciclo: v[9006] || 'diario', regiao: v[3006] || 'continente', opcao: v[10007] || null, versao: v[8001] || '' });
+      ciclo: v[9006] || 'diario', regiao: v[3006] || 'continente', opcao: v[10007] || null, versao: v[8001] || '',
+      subscricao: v[18022] === true, subscricaoAte: v[18021] || null });
     return M;
   }
   P.lerMundo = lerMundo;
   // O fuso da região, para a hora legal no browser (a conversão provisória: a página, nas gerais).
   P.fuso = () => ({ madeira: 'Atlantic/Madeira', acores: 'Atlantic/Azores' })[M.regiao] || 'Europe/Lisbon';
 
-  // ───────────── só no PC: o simulador do abrir.js e a subscrição simulada ─────────────
+  // ───────────── a subscrição ─────────────
+  // O que a subscrição dá, num sítio só: o balão de cada marca lê esta lista.
+  P.FUNCIONALIDADES_DA_SUBSCRICAO = [
+    'A comparação com as ofertas do mercado',
+    'A potência contratada recomendada',
+    'Os intervalos de mais de 31 dias de uma vez',
+    'A cópia de segurança automática dos dados'
+  ];
+  // Só no PC, o simulador pode forçá-la ativa ou inativa, para ensaiar; de resto, manda o Mostrador.
+  P.subscricaoForcada = () => P.pc ? P.ler('sim.subscricao', 'mostrador') : 'mostrador';
+  P.subAtiva = () => { const f = P.subscricaoForcada(); return f === 'mostrador' ? M.subscricao : f === 'ativa'; };
+  // A marca: "Subscrição ativa até …" ou "Subscrição inativa", com o balão das funcionalidades.
+  P.marcaDaSubscricao = () => {
+    const ativa = P.subAtiva(), ate = ativa && P.subscricaoForcada() === 'mostrador' && M.subscricaoAte ? Date.parse(M.subscricaoAte) : null;
+    const texto = ativa ? 'Subscrição ativa' + (ate ? ' até ' + new Date(ate).toLocaleDateString('pt-PT', { timeZone: P.fuso() }) : '') : 'Subscrição inativa';
+    const balao = h('div', { class: 'balao', role: 'tooltip' },
+      h('b', {}, ativa ? 'Com a sua subscrição' : 'Com a subscrição'),
+      h('ul', {}, P.FUNCIONALIDADES_DA_SUBSCRICAO.map(f => h('li', {}, f))),
+      ativa ? null : h('span', {}, 'Subscreva em pulso.fabiotec.pt.'));
+    const b = h('button', { type: 'button', class: 'marca-sub' + (ativa ? ' ativa' : ''), 'aria-expanded': 'false',
+      onclick: e => { e.stopPropagation(); const aberto = b.getAttribute('aria-expanded') === 'true'; b.setAttribute('aria-expanded', String(!aberto)); } },
+      texto, P.svg('info', 15), balao);
+    return b;
+  };
+  // Um toque fora fecha o balão aberto (no telemóvel não há rato para o tirar).
+  document.addEventListener('click', () => document.querySelectorAll('.marca-sub[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false')));
+
+  // ───────────── só no PC: o simulador do abrir.js ─────────────
   P.pc = null;
   async function lerSimulador() {
     try { const r = await fetch('/simular', { cache: 'no-store' }); if (r.ok) P.pc = await r.json(); } catch (e) { P.pc = null; }
@@ -138,8 +172,6 @@ const Pulso = (() => {
     await fetch('/simular?mundo=' + encodeURIComponent(m), { method: 'POST' });
     await lerSimulador(); await lerMundo(); abrir(atual, true);
   };
-  // A subscrição ainda não existe no Mostrador (pendente na ligacao_remota): até lá, simula-se aqui.
-  P.subAtiva = () => P.ler('sim.subscricao', 'ativa') === 'ativa';
   P.MAX_DIAS_SEM_SUBSCRICAO = 31;
   // Ver como num telemóvel: a página abre-se dentro de si própria, numa moldura do tamanho de um
   // telemóvel, para as regras de largura do CSS valerem como lá. Só no PC, e guarda-se neste browser.
@@ -186,23 +218,35 @@ const Pulso = (() => {
   P.cada = (ms, fn) => { const id = setInterval(fn, ms); limpezas.push(() => clearInterval(id)); return id; };
   P.aoFechar = fn => limpezas.push(fn);
 
+  // A barra recolhida mostra só os ícones; por extenso, os ícones e os nomes. Fica guardada neste browser.
+  // No telemóvel abre por cima da secção, começa sempre recolhida e fecha ao escolher uma.
+  const larguraDeTelemovel = matchMedia('(max-width:640px)'), noTelemovel = () => larguraDeTelemovel.matches;
+  let abertaNoTelemovel = false;
+  P.barraAberta = () => noTelemovel() ? abertaNoTelemovel : P.ler('barra', true);
+  P.mudarBarra = aberta => { if (noTelemovel()) abertaNoTelemovel = aberta; else P.guardar('barra', aberta); desenharBarra(); };
+  larguraDeTelemovel.addEventListener('change', () => { abertaNoTelemovel = false; desenharBarra(); });
+  // No telemóvel, um toque na secção fecha a barra aberta por cima dela.
+  document.getElementById('main')?.addEventListener('click', () => { if (noTelemovel() && abertaNoTelemovel) P.mudarBarra(false); });
+  // Um botão da barra: o ícone e o nome; recolhida, o nome fica só na dica.
+  const itemDaBarra = (rotulo, icone, onclick, extra = {}) => h('button', { title: rotulo, 'aria-label': rotulo, onclick, ...extra },
+    P.svg(icone, 22), h('span', { class: 'lab' }, rotulo));
   function botao(s) {
-    return h('button', { 'aria-current': atual === s.id ? 'page' : null, title: s.rotulo, 'aria-label': s.rotulo,
-      onclick: () => { location.hash = s.id; } }, P.svg(s.icone, 22), h('span', { class: 'lab' }, s.curto || s.rotulo));
+    return itemDaBarra(s.rotulo, s.icone, () => { location.hash = s.id; if (noTelemovel()) P.mudarBarra(false); }, { 'aria-current': atual === s.id ? 'page' : null });
   }
   function desenharBarra() {
     const cima = SECCOES.filter(s => !s.fundo), baixo = SECCOES.filter(s => s.fundo);
     const [, rot, ico] = TEMAS.find(t => t[0] === P.tema());
-    const i = TEMAS.findIndex(t => t[0] === P.tema());
+    const i = TEMAS.findIndex(t => t[0] === P.tema()), aberta = P.barraAberta(), app = document.querySelector('.app');
+    if (!app) return;   // a moldura do telemóvel (só no PC) substituiu a página
+    app.classList.toggle('barra-aberta', aberta);
     troca(document.getElementById('rail'),
-      h('div', { class: 'marca', title: 'Pulso' }, P.svg('pulso', 26)),
+      h('div', { class: 'marca' }, h('span', { class: 'nome' }, 'Pulso'), P.svg('pulso', 24)),
+      itemDaBarra(aberta ? 'Recolher a barra' : 'Abrir a barra', aberta ? 'recolher' : 'expandir', () => P.mudarBarra(!aberta), { class: 'alternar', 'aria-expanded': String(aberta) }),
       cima.map(botao),
       h('div', { class: 'fundo' }, baixo.map(botao),
         // Só no PC: ver a página como num telemóvel, ou voltar ao ecrã inteiro.
-        P.pc ? h('button', { title: P.dentroDaMoldura ? 'Voltar ao ecrã inteiro' : 'Ver como num telemóvel', 'aria-label': P.dentroDaMoldura ? 'Voltar ao ecrã inteiro' : 'Ver como num telemóvel',
-          onclick: () => P.mudarTelemovel(P.dentroDaMoldura ? null : P.TAMANHOS_DE_TELEMOVEL[1]) }, P.svg('telemovel', 20), h('span', { class: 'lab' }, P.dentroDaMoldura ? 'Inteiro' : 'Telemóvel')) : null,
-        h('button', { title: 'Tema: ' + rot + ' (mudar)', 'aria-label': 'Tema: ' + rot, onclick: () => P.mudarTema(TEMAS[(i + 1) % 3][0]) },
-          P.svg(ico, 20), h('span', { class: 'lab' }, rot))));
+        P.pc ? itemDaBarra(P.dentroDaMoldura ? 'Ecrã inteiro' : 'Telemóvel', 'telemovel', () => P.mudarTelemovel(P.dentroDaMoldura ? null : P.TAMANHOS_DE_TELEMOVEL[1])) : null,
+        itemDaBarra('Tema: ' + rot, ico, () => P.mudarTema(TEMAS[(i + 1) % 3][0]))));
   }
 
   // O título de cada secção, com o aviso do mundo simulado.

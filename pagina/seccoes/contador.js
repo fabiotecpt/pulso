@@ -20,7 +20,8 @@ Pulso.seccao({
       cartao('Ciclo horário', t(9006), 'como se dividem os períodos ao longo da semana'),
       cartao('Opção tarifária', x[10007] == null ? 'Sem tarifário definido' : t(10007), x[10007] == null ? 'defina o atual nos Tarifários' : 'do seu tarifário atual'),
       cartao('Região', t(3006), 'a hora legal e as tarifas da região'),
-      cartao('Subscrição', sub ? 'Ativa' : 'Inativa', P.pc ? 'simulada no PC (Configuração)' : '', sub ? 'eur' : '')));
+      cartao('Subscrição', sub ? 'Ativa' : 'Inativa', P.subscricaoForcada() !== 'mostrador' ? 'forçada no PC (Configuração)'
+        : sub && M.subscricaoAte ? 'válida até ' + new Date(Date.parse(M.subscricaoAte)).toLocaleDateString('pt-PT', { timeZone: P.fuso() }) : '', sub ? 'eur' : '')));
     P.add(v, h('details', { class: 'pormenor panel' }, h('summary', {}, 'Mais sobre o contador'),
       h('div', {}, h('dl', { class: 'kv' }, OUTROS.filter(n => !inexistentes.has(n) && P.descricao(n)).map(n => [h('dt', {}, P.descricao(n).rotulo), h('dd', {}, n === 9010 && x[n] ? P.horaLegal(Date.parse(x[n]), { dateStyle: 'medium', timeStyle: 'short' }) : t(n))])))));
   }

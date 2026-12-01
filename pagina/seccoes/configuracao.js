@@ -1,10 +1,10 @@
 // A configuração do produto: os parâmetros, montados a partir das linhas deles (o rótulo, a ajuda,
 // a unidade, as casas, as opções e a restrição vêm do /api/configuracao), o tema, e o estado do
 // produto. Gravar é um lote, tudo ou nada, e o Mostrador reinicia.
-// Só no PC: a escolha do mundo simulado pelo abrir.js e a subscrição simulada.
+// Só no PC: a escolha do mundo simulado pelo abrir.js e a subscrição forçada, para ensaiar.
 'use strict';
 Pulso.seccao({
-  id: 'config', rotulo: 'Configuração', curto: 'Config.', icone: 'config', fundo: true,
+  id: 'config', rotulo: 'Configuração', icone: 'config', fundo: true,
   async abrir(v) {
     const P = Pulso, h = P.h, add = P.add;
     add(v, P.cabeca('Configuração', 'O produto, o aspeto da página e os parâmetros'));
@@ -17,8 +17,8 @@ Pulso.seccao({
       add(sim, h('div', { class: 'row between' }, h('h3', {}, 'Só no PC: simular'), h('span', { class: 'tag ex' }, 'abrir.js')),
         escolha('O mundo do contador', P.pc.mundos.map(m => [m, P.nomeDoMundo(m)]), P.pc.mundo, m => P.mudarMundo(m),
           'A bancada é monofásica com exportação, e passa tal como está. Os outros três inventam as fases e tiram a exportação a partir dela: servem para ver a página, e não provam nada sobre esses contadores.'),
-        escolha('A subscrição', [['ativa', 'Ativa'], ['inativa', 'Inativa']], P.subAtiva() ? 'ativa' : 'inativa', s => { P.guardar('sim.subscricao', s); P.reabrir(); },
-          'O estado da subscrição ainda não existe no Mostrador; até lá, escolhe-se aqui, e só neste browser.'),
+        escolha('A subscrição', [['mostrador', 'A do Mostrador'], ['ativa', 'Ativa'], ['inativa', 'Inativa']], P.subscricaoForcada(), s => { P.guardar('sim.subscricao', s); P.reabrir(); },
+          `Por omissão, a do Mostrador (agora ${P.mundo.subscricao ? 'ativa' : 'inativa'}). Ativa ou inativa forçam-na só nesta página e neste browser, para ensaiar: o Mostrador não muda.`),
         escolha('Ver como num telemóvel', [['', 'Não'], ...P.TAMANHOS_DE_TELEMOVEL.map(t => [String(t[0]), `${t[2]}, ${t[0]} × ${t[1]}`])], String((P.telemovel() || [''])[0]),
           k => P.mudarTelemovel(P.TAMANHOS_DE_TELEMOVEL.find(t => String(t[0]) === k) || null),
           'A página abre dentro de uma moldura com a largura e a altura de um telemóvel, e porta-se como lá. Também se liga e desliga pelo ícone do telemóvel, na barra.'),
