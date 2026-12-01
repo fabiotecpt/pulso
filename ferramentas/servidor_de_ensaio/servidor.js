@@ -9,8 +9,9 @@
 // Node aceite nas redes privadas. Recusa quem não venha do IP do Mostrador, a
 // parte do browser só ouve dentro do PC, e sai sozinho ao fim de 60 min.
 //
-// Não é o servidor verdadeiro: sem TLS, sem contas, e a associação vive em
-// memória.
+// Não é o servidor verdadeiro: sem TLS, sem contas, e a associação e a
+// subscrição vivem em memória. A subscrição muda-se pelo /subscricao?dias=N,
+// e desce logo (o 15), como desceria a cada ligação.
 
 "use strict";
 
@@ -22,7 +23,7 @@ const path = require("path");
 
 // O envelope: a etiqueta é o tipo (1 byte) e o id (4 bytes, big endian).
 const PEDIDO = 0x01, INICIO = 0x02, PEDACO = 0x03, FIM = 0x04, INTERROMPIDA = 0x05;
-const NAO_ASSOCIADO = 0x10, ASSOCIADO = 0x11, CODIGO = 0x12;
+const NAO_ASSOCIADO = 0x10, ASSOCIADO = 0x11, CODIGO = 0x12, REMOVIDO = 0x13, DESATIVADO = 0x14, SUBSCRICAO = 0x15;
 
 const GUID_DO_WEBSOCKET = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const LIMITE_DA_RESPOSTA_MS = 20000;
@@ -66,7 +67,9 @@ const tunel = {
   codigo: null,
   hashDaChave: null,
   versao: null,
+  serie: null,
   associadas: new Set(),  // os hashes das chaves associadas
+  subscricoes: new Map(), // hash da chave -> o último segundo em que vale (UTC), ou 0
 };
 
 function enviarTrama(opcode, dados = Buffer.alloc(0)) {
@@ -93,6 +96,21 @@ function mandar(tipo, id = 0, conteudo = Buffer.alloc(0)) {
   enviarTrama(0x2, Buffer.concat([etiqueta, conteudo]));
 }
 
+// Associado: diz-se, e a seguir a validade da subscrição, como o servidor do
+// Pulso faz a cada ligação.
+function mandarAssociado() {
+  mandar(ASSOCIADO);
+  mandarSubscricao();
+}
+
+function mandarSubscricao() {
+  const ate = tunel.subscricoes.get(tunel.hashDaChave) ?? 0;
+  const conteudo = Buffer.alloc(8);
+  conteudo.writeBigInt64BE(BigInt(ate));
+  mandar(SUBSCRICAO, 0, conteudo);
+  registar(`subscrição enviada: ${ate ? new Date(ate * 1000).toISOString() : "sem"}`);
+}
+
 function aoReceberMensagem(dados) {
   if (dados.length < 5) return;
   const tipo = dados[0];
@@ -102,6 +120,10 @@ function aoReceberMensagem(dados) {
     const validade = conteudo.readUInt32BE(0);
     tunel.codigo = conteudo.subarray(4).toString();
     registar(`código de emparelhamento: ${tunel.codigo} (vale ${validade} s)`);
+  } else if (tipo === DESATIVADO) {
+    // Como no servidor verdadeiro: a chave deixa de estar associada.
+    tunel.associadas.delete(tunel.hashDaChave);
+    registar("desativada em casa (o 14)");
   } else if (tunel.pendentes.has(id)) {
     tunel.pendentes.get(id)(tipo, conteudo);
   }
@@ -166,14 +188,16 @@ servidorDoTunel.on("upgrade", (pedido, socket, inicio) => {
   // Como no servidor verdadeiro: só se guarda o hash, e a chave não se escreve.
   tunel.hashDaChave = crypto.createHash("sha256").update(autorizacao.slice(7)).digest("hex");
   tunel.versao = pedido.headers["x-mostrador-versao"] || "?";
+  tunel.serie = pedido.headers["x-mostrador-serie"] || null;
   const aceite = crypto.createHash("sha1").update(chaveWs + GUID_DO_WEBSOCKET).digest("base64");
   socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
                `Sec-WebSocket-Accept: ${aceite}\r\n\r\n`);
 
   tunel.socket = socket;
   tunel.codigo = null;
-  registar(`túnel aberto: versão ${tunel.versao}, chave com o hash ${tunel.hashDaChave.slice(0, 12)}…`);
-  mandar(tunel.associadas.has(tunel.hashDaChave) ? ASSOCIADO : NAO_ASSOCIADO);
+  registar(`túnel aberto: versão ${tunel.versao}, série ${tunel.serie}, chave com o hash ${tunel.hashDaChave.slice(0, 12)}…`);
+  if (tunel.associadas.has(tunel.hashDaChave)) mandarAssociado();
+  else mandar(NAO_ASSOCIADO);
 
   let acumulado = Buffer.from(inicio);
   socket.on("data", (dados) => { acumulado = lerTramas(Buffer.concat([acumulado, dados]), socket); });
@@ -263,20 +287,38 @@ const servidorDoBrowser = http.createServer((pedido, resposta) => {
     const corpo = Buffer.concat(partes);
     const url = new URL(pedido.url, "http://localhost");
     if (url.pathname === "/estado") {
-      responderJson(resposta, 200, { aberto: tunel.socket !== null, versao: tunel.versao, codigo: tunel.codigo,
-                                     associada: tunel.associadas.has(tunel.hashDaChave) });
+      const ate = tunel.subscricoes.get(tunel.hashDaChave) ?? 0;
+      responderJson(resposta, 200, { aberto: tunel.socket !== null, versao: tunel.versao, serie: tunel.serie,
+                                     codigo: tunel.codigo, associada: tunel.associadas.has(tunel.hashDaChave),
+                                     subscricaoAte: ate ? new Date(ate * 1000).toISOString() : null });
     } else if (url.pathname === "/associar") {
       if (!tunel.socket || !tunel.codigo || (url.searchParams.get("codigo") || "").toUpperCase() !== tunel.codigo) {
         return responderJson(resposta, 400, { erro: "código errado" });
       }
       tunel.associadas.add(tunel.hashDaChave);
       tunel.codigo = null;   // serve uma só vez
-      mandar(ASSOCIADO);
+      mandarAssociado();
       responderJson(resposta, 200, { associada: true });
     } else if (url.pathname === "/desassociar") {
       tunel.associadas.delete(tunel.hashDaChave);
       if (tunel.socket) mandar(NAO_ASSOCIADO);
       responderJson(resposta, 200, { associada: false });
+    } else if (url.pathname === "/remover") {
+      // Como o dono a remover no site: o 13, e a chave nunca mais se associa.
+      tunel.associadas.delete(tunel.hashDaChave);
+      if (tunel.socket) mandar(REMOVIDO);
+      responderJson(resposta, 200, { removida: true, avisada: tunel.socket !== null });
+    } else if (url.pathname === "/subscricao") {
+      // dias=N: vale até daqui a N dias (aceita frações e negativos); 0: sem.
+      // É da chave que está ligada, como no servidor é do dispositivo.
+      if (!tunel.hashDaChave) return responderJson(resposta, 400, { erro: "ainda não se ligou nenhum Mostrador" });
+      const dias = Number(url.searchParams.get("dias"));
+      if (!Number.isFinite(dias)) return responderJson(resposta, 400, { erro: "dias=N, com N um número (0: sem subscrição)" });
+      const ate = dias === 0 ? 0 : Math.floor(Date.now() / 1000 + dias * 86400);
+      tunel.subscricoes.set(tunel.hashDaChave, ate);
+      const enviada = tunel.socket !== null && tunel.associadas.has(tunel.hashDaChave);
+      if (enviada) mandarSubscricao();
+      responderJson(resposta, 200, { subscricaoAte: ate ? new Date(ate * 1000).toISOString() : null, enviada });
     } else if (url.pathname === "/rajada") {
       rajada(resposta, Number(url.searchParams.get("n") || "8"));
     } else if (url.pathname === "/parar") {
@@ -285,7 +327,7 @@ const servidorDoBrowser = http.createServer((pedido, resposta) => {
     } else if (url.pathname.startsWith("/d/teste/")) {
       encaminhar(resposta, pedido.method === "POST" ? "P" : "G", pedido.url.slice("/d/teste".length), corpo);
     } else {
-      responderJson(resposta, 404, { erro: "caminhos: /d/teste/api/…, /estado, /associar?codigo=, /desassociar, /rajada?n=, /parar" });
+      responderJson(resposta, 404, { erro: "caminhos: /d/teste/api/…, /estado, /associar?codigo=, /desassociar, /remover, /subscricao?dias=, /rajada?n=, /parar" });
     }
   });
 });

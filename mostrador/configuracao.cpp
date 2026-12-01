@@ -252,7 +252,8 @@ bool configuracaoGravar(const ValorAGravar* valores, uint8_t quantos, char* erro
   for (uint8_t i = 0; i < quantos; i++) {
     char chave[8];
     configuracaoChave(*valores[i].linha, chave, sizeof(chave));
-    valorParaJsonDoFicheiro(*valores[i].linha, valores[i].valor, copia[chave].to<JsonVariant>());
+    if (valores[i].valor == nullptr) copia.remove(chave);   // volta o de fábrica
+    else valorParaJsonDoFicheiro(*valores[i].linha, valores[i].valor, copia[chave].to<JsonVariant>());
   }
 
   const bool gravou = configuracaoGravarFicheiro(copia);

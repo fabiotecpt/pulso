@@ -38,6 +38,7 @@
 #include "sondagem_mundo.h"
 #include "codec_mundo.h"
 #include "agregacao_energia.h"
+#include "ligacao_remota.h"
 #include "rotas.h"
 
 #include <ArduinoJson.h>
@@ -771,6 +772,20 @@ static bool dinExiste(uint8_t i) {
   return (i < dinLocais) || (i >= DIN_MAXIMO_DE_LOCAIS && i < DIN_MAXIMO_DE_LOCAIS + dinRemotos);
 }
 
+//  Os remotos (as ofertas do mercado) só entram nas contas com a subscrição
+//  ativa, que a ligacao_remota guarda (subscricaoAtiva, 18022). Sem valor (a
+//  hora ainda por estabelecer) conta como inativa. Lê-a a tarefa, a cada
+//  passagem; os locais entram sempre.
+static bool dinComSubscricao = false;
+
+static bool dinEntraNasContas(uint8_t i) {
+  return dinExiste(i) && (i < DIN_MAXIMO_DE_LOCAIS || dinComSubscricao);
+}
+
+static void dinCopiarSubscricao(const EstadoLigacaoRemota& estado, void* contexto) {
+  *static_cast<bool*>(contexto) = estado.subscricaoAtiva.valorJaExisteFuncao() && estado.subscricaoAtiva.valor;
+}
+
 //  Só é melhor uma alternativa que ganhe mais de um cêntimo (1e9 em 1e-11 €),
 //  como na página.
 static const int64_t DIN_GANHO_MINIMO = 1000000000LL;
@@ -804,7 +819,7 @@ static void dinContasDoAmbito(const BaldesDoAmbito& b, uint16_t dias, const Mund
   //  As opções do consumo e do excedente de todos os tarifários.
   uint16_t nc = 0, nx = 0;
   for (uint8_t i = 0; i < DIN_MAXIMO_DE_TARIFARIOS; i++) {
-    if (!dinExiste(i)) continue;
+    if (!dinEntraNasContas(i)) continue;
     const TarifarioDoDinheiro& t = dinTarifarios[i];
     if (t.temConsumo && !t.consumoIndexado) {
       //  O atual do consumo conta-se só no ciclo do contador, como no par
@@ -1084,6 +1099,14 @@ static void dinheiroTarefa(void* /*parametro*/) {
     if (mundo.apurado && !mundoMarcado) {
       marcarExistenciaNoMundo(TABELA_DE_DADOS, NUMERO_DE_DADOS, &dinTrabalho, mundo.mundo);
       mundoMarcado = true;
+    }
+
+    //  A subscrição mudou: as contas refazem-se já, sem esperar pelo minuto.
+    bool comSubscricao = false;
+    ligacaoRemotaConsultar(dinCopiarSubscricao, &comSubscricao);
+    if (comSubscricao != dinComSubscricao) {
+      dinComSubscricao = comSubscricao;
+      contasFeitas     = false;
     }
 
     EnergiaDoDinheiro energia = {};

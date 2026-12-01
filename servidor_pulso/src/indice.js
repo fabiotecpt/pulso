@@ -132,8 +132,21 @@ function normalizarCodigoDoEcra(texto) {
   return (texto || "").toUpperCase().replace(/[\s-]/g, "");
 }
 
+// A validade da subscrição como desce no túnel: o último segundo em que vale,
+// em UTC, ou 0 sem subscrição.
+function validadeEmSegundos(validaAte) {
+  return validaAte ? Math.floor(validaAte / 1000) : 0;
+}
+
 // Associa à conta o Mostrador que está a mostrar este código. Nulo se o código
 // não vale (errado ou expirado: não se distingue).
+//
+// O mesmo aparelho, com uma chave nova, na mesma conta (reconhece-se pelo
+// número de série): o cartão novo herda o nome e a subscrição. O antigo passa
+// a removido e fica assim, para a chave velha continuar a receber o 13. Noutra
+// conta não se herda nada: um aparelho vendido não leva a subscrição de quem
+// pagou. Não basta o número, que se pode copiar: é preciso a sessão da conta
+// e o código que está no ecrã.
 async function associar(env, contaId, codigoEcra, nome) {
   const agora = Date.now();
   const c = await env.BD.prepare("SELECT * FROM codigos_ecra WHERE codigo = ? AND expira_em > ?")
@@ -141,15 +154,35 @@ async function associar(env, contaId, codigoEcra, nome) {
   if (!c) return null;
   const jaExiste = await env.BD.prepare("SELECT id FROM dispositivos WHERE hash_chave = ?").bind(c.hash_chave).first();
   if (jaExiste) return null;
+  const antigo = c.numero_de_serie
+    ? await env.BD.prepare(
+      `SELECT id, nome, estado, hash_chave FROM dispositivos WHERE conta_id = ? AND numero_de_serie = ?
+       ORDER BY associado_em DESC LIMIT 1`,
+    ).bind(contaId, c.numero_de_serie).first()
+    : null;
   const id = idCurto(12);
-  await env.BD.batch([
+  const operacoes = [
     env.BD.prepare(
-      `INSERT INTO dispositivos (id, hash_chave, conta_id, nome, estado, versao, visto_em, associado_em)
-       VALUES (?, ?, ?, ?, 'associado', ?, ?, ?)`,
-    ).bind(id, c.hash_chave, contaId, nome, c.versao, agora, agora),
+      `INSERT INTO dispositivos (id, hash_chave, conta_id, nome, estado, versao, visto_em, associado_em, numero_de_serie)
+       VALUES (?, ?, ?, ?, 'associado', ?, ?, ?, ?)`,
+    ).bind(id, c.hash_chave, contaId, nome || antigo?.nome || "Mostrador", c.versao, agora, agora, c.numero_de_serie),
     env.BD.prepare("DELETE FROM codigos_ecra WHERE hash_chave = ?").bind(c.hash_chave),
-  ]);
-  await tunelDe(env, c.hash_chave).fetch("https://tunel/associado");
+  ];
+  if (antigo) {
+    operacoes.push(
+      env.BD.prepare("UPDATE dispositivos SET estado = 'removido', removido_em = ? WHERE id = ? AND estado = 'associado'")
+        .bind(agora, antigo.id),
+      env.BD.prepare("UPDATE subscricoes SET dispositivo_id = ?, alterada_em = ? WHERE dispositivo_id = ?")
+        .bind(id, agora, antigo.id),
+    );
+  }
+  await env.BD.batch(operacoes);
+  // A chave velha, se ainda estiver ligada, sai como numa remoção.
+  if (antigo?.estado === "associado") await tunelDe(env, antigo.hash_chave).fetch("https://tunel/removido");
+  const s = await env.BD.prepare("SELECT valida_ate FROM subscricoes WHERE dispositivo_id = ?").bind(id).first();
+  await tunelDe(env, c.hash_chave).fetch("https://tunel/associado", {
+    headers: { "X-Subscricao": String(validadeEmSegundos(s?.valida_ate)) },
+  });
   return id;
 }
 
@@ -175,13 +208,23 @@ async function abrirTunel(pedido, env) {
 
   const hash = await sha256(chave);
   const versao = (pedido.headers.get("X-Mostrador-Versao") || "").slice(0, 32) || null;
-  const d = await env.BD.prepare("SELECT id, estado FROM dispositivos WHERE hash_chave = ?").bind(hash).first();
+  const serieLida = (pedido.headers.get("X-Mostrador-Serie") || "").toLowerCase();
+  const serie = /^[0-9a-f]{12}$/.test(serieLida) ? serieLida : null;
+  // A subscrição vem na mesma leitura: a ligação não custa mais nada.
+  const d = await env.BD.prepare(
+    `SELECT d.id, d.estado, s.valida_ate FROM dispositivos d
+     LEFT JOIN subscricoes s ON s.dispositivo_id = d.id WHERE d.hash_chave = ?`,
+  ).bind(hash).first();
   const situacao = d ? d.estado : "livre";
   if (d && d.estado === "associado") {
-    await env.BD.prepare("UPDATE dispositivos SET versao = ?, visto_em = ? WHERE id = ?").bind(versao, Date.now(), d.id).run();
+    await env.BD.prepare("UPDATE dispositivos SET versao = ?, visto_em = ?, numero_de_serie = COALESCE(?, numero_de_serie) WHERE id = ?")
+      .bind(versao, Date.now(), serie, d.id).run();
   }
   return tunelDe(env, hash).fetch("https://tunel/ligar", {
-    headers: { Upgrade: "websocket", "X-Hash": hash, "X-Versao": versao || "", "X-Situacao": situacao },
+    headers: {
+      Upgrade: "websocket", "X-Hash": hash, "X-Versao": versao || "", "X-Serie": serie || "", "X-Situacao": situacao,
+      "X-Subscricao": String(validadeEmSegundos(d?.valida_ate)),
+    },
   });
 }
 
@@ -293,7 +336,7 @@ async function tratar(pedido, env) {
         contaId = idCurto(16);
         await env.BD.prepare("INSERT INTO contas (id, email, criada_em) VALUES (?, ?, ?)").bind(contaId, p.email, Date.now()).run();
       }
-      const id = await associar(env, contaId, p.codigo_ecra, "Mostrador");
+      const id = await associar(env, contaId, p.codigo_ecra, null);
       const s = await criarSessao(env, pedido, contaId);
       return redirecionar(id ? "/conta?msg=adicionado" : "/conta?msg=ecra_expirou", [s, APAGAR_O_PEDIDO]);
     }
@@ -371,7 +414,7 @@ async function tratarComSessao(pedido, env, url, sessao, doDispositivo) {
   if (caminho === "/conta/dispositivos" && metodo === "POST") {
     const f = await lerFormulario(pedido);
     const codigoEcra = normalizarCodigoDoEcra(f.get("codigo_ecra"));
-    const nome = nomeValido(f.get("nome"), "Mostrador");
+    const nome = nomeValido(f.get("nome"));
     if (!(await dentroDoLimite(env, `adicionar:${contaId}`, LIMITE_DE_ADICOES_POR_CONTA))) {
       return mostrarConta({ erroAdicionar: "Tentativas demais. Tente outra vez daqui a uma hora.", codigoAdicionar: codigoEcra,
                             nomeAdicionar: f.get("nome") || "" }, 429);

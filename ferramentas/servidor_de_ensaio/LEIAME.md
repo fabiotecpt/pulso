@@ -1,6 +1,6 @@
 # Servidor de ensaio da ligação remota
 
-1. **O que é**: o carteiro do túnel em ponto pequeno, no PC, para ensaiar a `ligacao_remota` sem o servidor verdadeiro (documentação da ligacao_remota, `documentacao/18_ligacao_remota`). Um só ficheiro, em Node, sem bibliotecas. Não tem TLS nem contas, e a associação vive em memória.
+1. **O que é**: o carteiro do túnel em ponto pequeno, no PC, para ensaiar a `ligacao_remota` sem o servidor verdadeiro (documentação da ligacao_remota, `documentacao/18_ligacao_remota`). Um só ficheiro, em Node, sem bibliotecas. Não tem TLS nem contas, e a associação e a subscrição vivem em memória.
 
 2. **Como se corre**, na pasta `Projeto`, sem ser administrador:
    ```
@@ -17,7 +17,7 @@
    curl -X POST http://<mostrador>/api/configuracao -d "{\"18002\": \"ws://<PC>:8765/tunel\"}"
    curl -X POST "http://<mostrador>/api/remota?acao=ativar"
    ```
-   Cada um reinicia o produto.
+   O primeiro reinicia o produto; o `ativar` liga logo, sem reiniciar.
 
 5. **No browser, ou com o curl** (só neste PC):
 
@@ -28,8 +28,10 @@
 | 5.3 | `http://localhost:8080/estado` | o túnel, a versão e o código de emparelhamento |
 | 5.4 | `http://localhost:8080/associar?codigo=XXXXXX` | associa, como o site faria |
 | 5.5 | `http://localhost:8080/desassociar` | desfaz a associação |
-| 5.6 | `http://localhost:8080/rajada?n=8` | `n` pedidos de uma vez: mostra a fila de 4 e o 429 |
-| 5.7 | `http://localhost:8080/parar` | sai |
+| 5.6 | `http://localhost:8080/remover` | remove-a, como o dono no site: manda o `13` |
+| 5.7 | `http://localhost:8080/rajada?n=8` | `n` pedidos de uma vez: mostra a fila de 4 e o 429 |
+| 5.8 | `http://localhost:8080/subscricao?dias=30` | a subscrição da chave ligada, até daqui a `dias` (frações e negativos aceites; `0`, sem). Desce logo, se estiver associada, e a cada ligação a seguir ao associado |
+| 5.9 | `http://localhost:8080/parar` | sai |
 
 6. **No fim**, apaga-se a chave e o endereço do Mostrador:
    ```

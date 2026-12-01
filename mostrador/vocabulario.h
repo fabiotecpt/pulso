@@ -826,10 +826,15 @@ enum : uint16_t {
   LOG_CHAVE_DO_TUNEL_APAGADA          = LOGS_DA_LIGACAO_REMOTA + 5,
   LOG_TUNEL_ASSOCIADO                 = LOGS_DA_LIGACAO_REMOTA + 6,
   //  EVENTO, para a gravação ser imediata: a chave apaga-se logo a seguir, e o
-  //  produto reinicia sem mais nenhum sinal de que foi removido.
+  //  produto volta ao estado de fábrica sem mais nenhum sinal de que foi removido.
   LOG_TUNEL_REMOVIDO                  = LOGS_DA_LIGACAO_REMOTA + 7,
   //  EVENTO, pela mesma razão: uma hora sem conta, e a chave apaga-se.
   LOG_EMPARELHAMENTO_EXPIROU          = LOGS_DA_LIGACAO_REMOTA + 8,
+  //  A validade da subscrição mudou, pelo servidor: valor = os dias desde 1970
+  //  (UTC) do último dia em que vale, ou 0 sem subscrição.
+  LOG_SUBSCRICAO_ALTERADA             = LOGS_DA_LIGACAO_REMOTA + 9,
+  //  A validade nova não se gravou: fica a antiga, e a ligação seguinte repete.
+  LOG_SUBSCRICAO_NAO_GRAVADA          = LOGS_DA_LIGACAO_REMOTA + 10,
 
   // --- o ecra ---------------------------------------------------------------
   LOG_ECRA_INICIADO                   = LOGS_DO_ECRA + 1,   // valor = largura do painel
@@ -1001,6 +1006,8 @@ static constexpr NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_TUNEL_ASSOCIADO,           "Associado a uma conta"},
     {LOG_TUNEL_REMOVIDO,            "Removido da conta pelo servidor"},
     {LOG_EMPARELHAMENTO_EXPIROU,    "Emparelhamento expirou: a ligação remota desativou-se"},
+    {LOG_SUBSCRICAO_ALTERADA,       "Subscrição alterada pelo servidor"},
+    {LOG_SUBSCRICAO_NAO_GRAVADA,    "Subscrição recebida e não gravada"},
     {LOG_ECRA_INICIADO,             "Ecrã iniciado"},
     {LOG_PAINEL_DESCONFIGURADO,     "Painel desconfigurado"},
     {LOG_PAINEL_SEM_RESPOSTA,       "Painel sem resposta"},

@@ -32,6 +32,13 @@
    npx wrangler deploy
    ```
 
+5.1. **A subscrição, à mão**, até haver pagamento (o porquê: `18.4_servidor`, a subscrição). Cada vez mexe na base de produção: só com ordem. O `id` do dispositivo vê-se na conta (o endereço `/d/<id>`); a data é o último instante em que vale, em ms:
+   ```
+   npx wrangler d1 execute pulso --remote --command "INSERT OR REPLACE INTO subscricoes (dispositivo_id, valida_ate, estado, alterada_em) VALUES ('<id>', 1798761599000, 'ativa', 1764600000000)"
+   npx wrangler d1 execute pulso --remote --command "DELETE FROM subscricoes WHERE dispositivo_id = '<id>'"
+   ```
+   O Mostrador recebe-a na ligação seguinte. Para descer já, reinicia-se o Mostrador; desativar e ativar não serve, porque muda a chave. Em local, o mesmo com `--local`, e o simulado aceita a série: `node ferramentas\mostrador_simulado.js ws://localhost:8787/tunel <chave> <série>`.
+
 6. **O segredo do Resend**: `RESEND_API_KEY`, uma chave só de envio e só para o `mail.fabiotec.pt`. Guarda-se com `npx wrangler secret put RESEND_API_KEY`, e nunca se escreve em ficheiros.
 
 7. **Os registos em produção**: `npx wrangler tail pulso`.

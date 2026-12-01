@@ -3,7 +3,7 @@
 // uma chave, mostra o código de emparelhamento e responde aos pedidos com um
 // JSON que diz o que lhe pediram. Só usa o que vem com o Node.
 //
-// Uso:  node ferramentas/mostrador_simulado.js <ws://localhost:8787/tunel> [chave]
+// Uso:  node ferramentas/mostrador_simulado.js <ws://localhost:8787/tunel> [chave] [série]
 // Sem chave, gera uma descartável e escreve-a. Escrever "desativar" + Enter
 // faz o que o Mostrador faz ao desativar em casa: manda o 14 e fecha. O
 // protocolo: documentação da ligacao_remota (18).
@@ -13,12 +13,15 @@ import http from "node:http";
 import https from "node:https";
 
 const PEDIDO = 0x01, INICIO = 0x02, PEDACO = 0x03, FIM = 0x04;
-const NAO_ASSOCIADO = 0x10, ASSOCIADO = 0x11, CODIGO = 0x12, REMOVIDO = 0x13;
+const NAO_ASSOCIADO = 0x10, ASSOCIADO = 0x11, CODIGO = 0x12, REMOVIDO = 0x13, SUBSCRICAO = 0x15;
 const ALFABETO = "ABCDEFGHJKMNPQRSTUVWXYZ2346789";
 
 const endereco = new URL(process.argv[2] || "ws://localhost:8787/tunel");
 const chave = process.argv[3] || crypto.randomBytes(32).toString("hex");
 if (!process.argv[3]) console.log(`chave descartável: ${chave}`);
+// O número de série (o MAC de fábrica): o mesmo com outra chave é o mesmo
+// aparelho emparelhado de novo.
+const serie = process.argv[4] || "a0b1c2d3e4f5";
 
 function trama(opcode, dados) {
   // Do cliente para o servidor, com máscara.
@@ -50,6 +53,7 @@ const pedido = modulo.request({
     "Sec-WebSocket-Key": crypto.randomBytes(16).toString("base64"),
     Authorization: `Bearer ${chave}`,
     "X-Mostrador-Versao": "simulado",
+    "X-Mostrador-Serie": serie,
   },
 });
 
@@ -92,8 +96,11 @@ pedido.on("upgrade", (_r, socket) => {
         console.log(`não associado: código de emparelhamento ${codigo}`);
       } else if (tipo === ASSOCIADO) {
         console.log("associado");
+      } else if (tipo === SUBSCRICAO && conteudo.length >= 8) {
+        const ate = Number(conteudo.readBigInt64BE(0));
+        console.log(`subscrição: ${ate ? `válida até ${new Date(ate * 1000).toISOString()}` : "sem"}`);
       } else if (tipo === REMOVIDO) {
-        console.log("removido: a chave apagar-se-ia, e o produto reiniciaria");
+        console.log("removido: a chave apagar-se-ia, e o túnel fechava");
         socket.end(trama(0x8, Buffer.alloc(0)));
         process.exit(0);
       } else if (tipo === PEDIDO) {

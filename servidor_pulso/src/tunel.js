@@ -4,6 +4,7 @@
 // um de cada vez, com uma fila curta. Não guarda dados: a resposta passa aos
 // pedaços, tal como chega. O envelope é o da documentação da ligacao_remota
 // (18): cada mensagem é binária, com o tipo (1 byte) e o id (4, big endian).
+// A seguir ao associado (o 11) vai sempre a validade da subscrição (o 15).
 //
 // Usa a hibernação dos WebSockets: parado, o objeto dorme e não custa nada. O
 // ping de 30 em 30 s do Mostrador é a mensagem de texto "p", e a resposta "o"
@@ -16,6 +17,7 @@ import { respostaJson } from "./util.js";
 
 const PEDIDO = 0x01, INICIO = 0x02, PEDACO = 0x03, FIM = 0x04, INTERROMPIDA = 0x05;
 const NAO_ASSOCIADO = 0x10, ASSOCIADO = 0x11, CODIGO = 0x12, REMOVIDO = 0x13, DESATIVADO = 0x14;
+const SUBSCRICAO = 0x15;
 
 const LIMITE_DO_INICIO_MS = 20000;      // até o Mostrador começar a responder
 const LIMITE_ENTRE_PEDACOS_MS = 30000;  // entre dois pedaços da mesma resposta
@@ -32,6 +34,14 @@ function etiqueta(tipo, id, conteudo = new Uint8Array(0)) {
   new DataView(m.buffer).setUint32(1, id >>> 0);
   m.set(conteudo, 5);
   return m;
+}
+
+// A validade da subscrição (o último segundo em que vale, em UTC; 0, sem),
+// que segue sempre o associado. O Worker já a leu na mesma consulta.
+function subscricao(segundos) {
+  const conteudo = new Uint8Array(8);
+  new DataView(conteudo.buffer).setBigInt64(0, BigInt(Math.max(0, Math.floor(Number(segundos) || 0))));
+  return etiqueta(SUBSCRICAO, 0, conteudo);
 }
 
 function textos(bytes) {
@@ -89,7 +99,7 @@ export class Tunel extends DurableObject {
     if (caminho === "/ligar") return this.ligar(pedido);
     if (caminho === "/pedido") return this.encaminhar(pedido);
     if (caminho === "/estado") return this.estado();
-    if (caminho === "/associado") return this.avisar(ASSOCIADO);
+    if (caminho === "/associado") return this.avisar(ASSOCIADO, pedido.headers.get("X-Subscricao"));
     if (caminho === "/removido") return this.avisar(REMOVIDO);
     return respostaJson(404, { erro: "caminho desconhecido" });
   }
@@ -98,6 +108,7 @@ export class Tunel extends DurableObject {
   async ligar(pedido) {
     const hash = pedido.headers.get("X-Hash");
     const versao = pedido.headers.get("X-Versao") || null;
+    const serie = pedido.headers.get("X-Serie") || null;
     const situacao = pedido.headers.get("X-Situacao");
 
     // Um túnel por chave: o anterior, se ficou meio aberto, sai.
@@ -110,19 +121,23 @@ export class Tunel extends DurableObject {
 
     const [cliente, servidor] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(servidor);
-    servidor.serializeAttachment({ hash, versao, desde: Date.now() });
+    servidor.serializeAttachment({ hash, versao, serie, desde: Date.now() });
 
     // Removida: diz-se, e fica-se à espera de que o Mostrador feche. Fechar
     // daqui faria um firmware antigo, que não conhece o 13, religar de 5 em 5 s.
     const tipo = situacao === "associado" ? ASSOCIADO : situacao === "removido" ? REMOVIDO : NAO_ASSOCIADO;
     servidor.send(etiqueta(tipo, 0));
+    if (tipo === ASSOCIADO) servidor.send(subscricao(pedido.headers.get("X-Subscricao")));
     return new Response(null, { status: 101, webSocket: cliente });
   }
 
-  avisar(tipo) {
+  avisar(tipo, segundosDaSubscricao = null) {
     const s = this.socket();
     if (s) {
-      try { s.send(etiqueta(tipo, 0)); } catch {}
+      try {
+        s.send(etiqueta(tipo, 0));
+        if (tipo === ASSOCIADO) s.send(subscricao(segundosDaSubscricao));
+      } catch {}
     }
     return respostaJson(200, { avisado: s !== null });
   }
@@ -145,8 +160,8 @@ export class Tunel extends DurableObject {
       await this.env.BD.batch([
         this.env.BD.prepare("DELETE FROM codigos_ecra WHERE hash_chave = ?").bind(a.hash),
         this.env.BD.prepare(
-          "INSERT OR REPLACE INTO codigos_ecra (codigo, hash_chave, versao, expira_em) VALUES (?, ?, ?, ?)",
-        ).bind(codigo, a.hash, a.versao, expira),
+          "INSERT OR REPLACE INTO codigos_ecra (codigo, hash_chave, versao, expira_em, numero_de_serie) VALUES (?, ?, ?, ?, ?)",
+        ).bind(codigo, a.hash, a.versao, expira, a.serie ?? null),
       ]);
       return;
     }

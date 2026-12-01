@@ -38,7 +38,7 @@ uint16_t configuracaoCarregar(const RegistoDeTarefa& tarefa, void* estado);
 //  Um valor a gravar: a linha do dado e os bytes do campo, já validados.
 struct ValorAGravar {
   const LinhaDado* linha;
-  const uint8_t*   valor;
+  const uint8_t*   valor;   // nullptr: sai do ficheiro, e volta o valor de fábrica
 };
 
 //  Grava os valores no ficheiro, todos ou nenhum. NÃO reinicia: é quem pede

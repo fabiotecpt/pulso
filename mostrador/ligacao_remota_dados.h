@@ -28,14 +28,15 @@ OPCOES_LISTA(SituacaoDoTunel,
 //  escrita é só pelo INTERNO. Nunca sai: lê-se ofuscada, para se ver se existe.
 //  No servidor fica só o hash dela. Vazia: a ligação remota está desligada.
 //  Só a reposição total a apaga: quem muda de operador, ou repõe a
-//  configuração, está na mesma casa e com a mesma conta.
+//  configuração, está na mesma casa e com a mesma conta. Grava-se sem
+//  reiniciar: é a própria tarefa que a gera ou apaga, e liga ou desliga logo.
 DADO(Texto, chaveDoTunel, BLOCO_DA_LIGACAO_REMOTA + 1, 64, "",
      .rotulo = "Chave do túnel",
      .restricao = comprimentoOuVazio(64, 64) + caracteres("0123456789abcdef"),
      .leitura = CANAIS_DE_PARAMETRO, .escrita = INTERNO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ligacao", .ambito = REPOR_TUDO,
      .ajuda = "Gera-a o Mostrador ao ativar a ligação remota. Uma chave nova obriga a emparelhar de novo.",
-     .ofuscar = true)
+     .ofuscar = true, .semReinicio = true)
 
 //  De fábrica, o do Pulso. Só se liga com a chave, que só existe depois do
 //  "remota ativar": o endereço sozinho não abre nada.
@@ -104,6 +105,26 @@ DADO(int64_t, emparelhamentoValidoAteEmMs, BLOCO_DA_LIGACAO_REMOTA + 10, 1, SEM_
 DADO(int64_t, emparelhamentoTerminaEmMs, BLOCO_DA_LIGACAO_REMOTA + 20, 1, SEM_VALOR,
      .rotulo = "Emparelhamento termina", .leitura = SERIE | API_LOCAL | CFG_LOCAL | ECRA,
      .grupo = "emparelhamento", .tempo = TEMPO_IDADE)
+
+// ============================================================================
+//  A subscrição
+// ============================================================================
+//  Dita pelo servidor, que manda a validade a cada ligação (o 15), e guardada
+//  aqui: igual em todos os canais, em casa e pelo servidor. Escreve-a só esta
+//  tarefa (INTERNO), por isso nenhuma configuração carregada a muda. Grava-se
+//  sem reiniciar, só quando muda. Não depende da chave: desativar, ou ser
+//  removido da conta, não apaga o que está pago. Só a reposição total a apaga.
+
+//  O último segundo em que a subscrição vale. Sem valor: sem subscrição.
+DADO(int64_t, subscricaoValidaAteEmUtc, BLOCO_DA_LIGACAO_REMOTA + 21, 1, SEM_VALOR,
+     .rotulo = "Subscrição válida até", .leitura = CANAIS_DE_CONSULTA | ECRA, .escrita = INTERNO,
+     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "subscricao", .tempo = TEMPO_ISO_DE_UTC,
+     .ambito = REPOR_TUDO, .semReinicio = true)
+
+//  Ativa enquanto a hora UTC não passou da validade; sem validade, inativa.
+//  Sem a hora estabelecida, sem valor: quem lê trata-o como inativa.
+DADO(bool, subscricaoAtiva, BLOCO_DA_LIGACAO_REMOTA + 22, 1, SEM_VALOR,
+     .rotulo = "Subscrição", .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "subscricao")
 
 // ============================================================================
 //  Os pedidos

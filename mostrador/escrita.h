@@ -11,7 +11,9 @@
 //  Nada é aplicado.
 //
 //  Os dados com ficheiro gravam-se, e o produto reinicia para os aplicar. O
-//  canal só muda o que se confere no passo 2.
+//  canal só muda o que se confere no passo 2. A exceção são os dados com
+//  .semReinicio, que só a dona escreve (INTERNO): já estão no estado dela, e
+//  um lote só com eles grava sem reiniciar.
 // ============================================================================
 
 #pragma once
@@ -28,6 +30,7 @@ struct ItemDeEscrita {
   const RegistoDeTarefa* tarefa;
   const LinhaDado*       linha;
   uint8_t                valor[TAMANHO_MAXIMO_DO_VALOR];
+  bool                   semValor;   // sai do ficheiro: volta o valor de fábrica
 };
 
 struct LoteDeEscrita {
@@ -63,5 +66,12 @@ bool escritaAcrescentar(LoteDeEscrita& lote, uint8_t canal, const char* tarefa,
 bool escritaAcrescentarJson(LoteDeEscrita& lote, uint8_t canal, const char* chave,
                             JsonVariantConst valor, char* erro, size_t tamanhoDoErro);
 
-//  Aplica o lote inteiro. Verdadeiro: gravado, e o reinício está pedido.
+//  O dado sai do ficheiro: no arranque seguinte fica com o valor inicial da
+//  linha (o de fábrica, ou sem valor). A mesma identificação e o mesmo canal
+//  que o escritaAcrescentar.
+bool escritaAcrescentarSemValor(LoteDeEscrita& lote, uint8_t canal, const char* tarefa,
+                                const char* chave, char* erro, size_t tamanhoDoErro);
+
+//  Aplica o lote inteiro. Verdadeiro: gravado, e o reinício está pedido; num
+//  lote só com dados .semReinicio, gravado e sem reinício.
 bool escritaAplicar(const LoteDeEscrita& lote, char* erro, size_t tamanhoDoErro);

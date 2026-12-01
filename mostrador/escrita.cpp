@@ -84,8 +84,21 @@ static void escritaGuardar(LoteDeEscrita& lote, ItemDeEscrita* item, const Regis
                            const LinhaDado* linha, const uint8_t* valor) {
   item->tarefa = dona;
   item->linha  = linha;
-  memcpy(item->valor, valor, TAMANHO_MAXIMO_DO_VALOR);
+  item->semValor = (valor == nullptr);
+  if (valor != nullptr) memcpy(item->valor, valor, TAMANHO_MAXIMO_DO_VALOR);
+  else                  memset(item->valor, 0, TAMANHO_MAXIMO_DO_VALOR);
   if (item == &lote.itens[lote.numero]) lote.numero++;
+}
+
+bool escritaAcrescentarSemValor(LoteDeEscrita& lote, uint8_t canal, const char* tarefa,
+                                const char* chave, char* erro, size_t tamanhoDoErro) {
+  const RegistoDeTarefa* dona  = nullptr;
+  const LinhaDado*       linha = nullptr;
+  if (!escritaIdentificar(canal, tarefa, chave, dona, linha, erro, tamanhoDoErro)) return false;
+  ItemDeEscrita* item = escritaLugar(lote, linha, erro, tamanhoDoErro);
+  if (item == nullptr) return false;
+  escritaGuardar(lote, item, dona, linha, nullptr);
+  return true;
 }
 
 bool escritaAcrescentar(LoteDeEscrita& lote, uint8_t canal, const char* tarefa,
@@ -150,6 +163,7 @@ bool escritaAplicar(const LoteDeEscrita& lote, char* erro, size_t tamanhoDoErro)
   }
 
   ValorAGravar aGravar[NUMERO_MAXIMO_DE_ITENS_POR_LOTE];
+  bool         reiniciar = false;
   for (uint8_t i = 0; i < lote.numero; i++) {
     const LinhaDado& linha = *lote.itens[i].linha;
     //  A escrita de um dado sem ficheiro ainda não existe: nenhum dado de hoje
@@ -160,13 +174,14 @@ bool escritaAplicar(const LoteDeEscrita& lote, char* erro, size_t tamanhoDoErro)
       return false;
     }
     aGravar[i].linha = &linha;
-    aGravar[i].valor = lote.itens[i].valor;
+    aGravar[i].valor = lote.itens[i].semValor ? nullptr : lote.itens[i].valor;
+    if (!linha.p.semReinicio) reiniciar = true;
   }
 
   if (!configuracaoGravar(aGravar, lote.numero, erro, tamanhoDoErro)) return false;
 
   //  Devolve de imediato: o reinício acontece depois da espera mínima, e
-  //  quem pediu tem tempo de responder.
-  pedirReinicio(REINICIO_POR_CONFIGURACAO);
+  //  quem pediu tem tempo de responder. Sem ele, a dona já tem o valor.
+  if (reiniciar) pedirReinicio(REINICIO_POR_CONFIGURACAO);
   return true;
 }

@@ -12,7 +12,12 @@
 //  SEM CHAVE, SEM ENDEREÇO OU SEM STA, NÃO HÁ TÚNEL. A tarefa nasce na mesma e
 //  dorme: o vazio não é caso especial. A chave gera-a o próprio Mostrador, por
 //  ordem ("remota ativar", ou a rota /api/remota), e grava-a pelo canal
-//  INTERNO; ninguém a escreve à mão.
+//  INTERNO; ninguém a escreve à mão. Quem gera e apaga a chave é esta tarefa,
+//  a pedido da rota ou da consola, e grava-a sem reiniciar: liga e desliga
+//  logo.
+//
+//  A SUBSCRIÇÃO: a validade desce a cada ligação (o 15) e guarda-se sem
+//  reiniciar, só quando muda. Ativa enquanto a hora UTC não passou dela.
 //
 //  O ENVELOPE: cada mensagem do WebSocket é
 //  binária, com uma etiqueta de 5 bytes — o tipo e o id do pedido, em big
@@ -22,7 +27,8 @@
 //      01 PEDIDO          [id][método 'G'|'P'] endereço \0 corpo
 //      10 NAO_ASSOCIADO   [0]   a chave não está associada a nenhuma conta
 //      11 ASSOCIADO       [0]   está
-//      13 REMOVIDO        [0]   foi removida da conta: apaga-se, e reinicia
+//      13 REMOVIDO        [0]   foi removida da conta: apaga-se
+//      15 SUBSCRICAO      [0][o último segundo em que vale, em UTC, 8]  0: sem subscrição
 //    Mostrador → servidor
 //      02 INICIO          [id][código 2][tamanho 8, -1 aos pedaços] tipo \0 ficheiro \0
 //      03 PEDACO          [id] bytes
@@ -53,9 +59,11 @@
 #include "consola.h"
 #include "escrita.h"
 #include "sistema.h"
+#include "relogio.h"
 
 #include <esp_heap_caps.h>
 #include <esp_random.h>
+#include <esp_mac.h>
 #include <esp_crt_bundle.h>
 #include <esp_transport.h>
 #include <esp_transport_ssl.h>
@@ -126,6 +134,7 @@ static const uint8_t TUNEL_ASSOCIADO     = 0x11;
 static const uint8_t TUNEL_CODIGO        = 0x12;
 static const uint8_t TUNEL_REMOVIDO      = 0x13;
 static const uint8_t TUNEL_DESATIVADO    = 0x14;
+static const uint8_t TUNEL_SUBSCRICAO    = 0x15;
 
 //  Porque se fechou o túnel: o valor do LOG_TUNEL_FECHADO.
 //  As três da receção levam também o erro do socket: o valor do log é
@@ -139,7 +148,9 @@ enum RazaoDoFechoDoTunel : int32_t {
   FECHO_A_REINICIAR     = 6,
   FECHO_REMOVIDO        = 7,
   FECHO_LEITURA_FALHOU  = 8,   // a leitura, no início ou a meio de uma mensagem
-  FECHO_SOCKET_SEM_NADA = 9    // pronto a ler, e sem bytes nem controlo: o outro lado fechou
+  FECHO_SOCKET_SEM_NADA = 9,   // pronto a ler, e sem bytes nem controlo: o outro lado fechou
+  FECHO_DESATIVADO      = 10,  // desativada em casa
+  FECHO_EXPIROU         = 11   // uma hora sem conta: o emparelhamento expirou
 };
 static const int32_t FECHO_PESO_DO_ERRNO = 100;
 
@@ -161,13 +172,15 @@ static esp_transport_handle_t ligacaoRemotaPai   = nullptr;   // o TLS, ou o TCP
 static esp_transport_handle_t ligacaoRemotaTunel = nullptr;   // o WebSocket por cima dele
 static bool    ligacaoRemotaFalhouEnvio = false;
 static bool    ligacaoRemotaAssociado   = false;
-//  O servidor removeu-a e a chave já se apagou: até ao reinício, não se liga.
+//  O servidor removeu-a e a chave já se apagou: a situação diz "removido" até
+//  se voltar a ativar.
 static bool    ligacaoRemotaRemovido    = false;
-//  Desativada em casa: antes de fechar para o reinício, diz-se ao servidor (o
-//  14), para a conta não ficar com um dispositivo morto. Escreve-a quem
-//  desativa (a rota ou a consola, noutra tarefa); lê-a só esta tarefa.
-static volatile bool ligacaoRemotaAvisarDesativacao = false;
 static int64_t ligacaoRemotaUltimoPingEmMs = 0;
+
+//  A versão e o número de série (o MAC de fábrica), na passagem a WebSocket.
+//  O número não prova nada: serve ao servidor para reconhecer o aparelho
+//  quando volta a ser emparelhado na mesma conta com uma chave nova.
+static char ligacaoRemotaCabecalhos[96] = "";
 
 static uint8_t* ligacaoRemotaRececao = nullptr;   // PSRAM
 static uint8_t* ligacaoRemotaEnvio   = nullptr;   // PSRAM: a etiqueta e um pedaço
@@ -406,7 +419,7 @@ static int32_t ligacaoRemotaAbrir(const EnderecoDoServidor& e, const char* chave
   esp_transport_ws_config_t configuracao = {};
   configuracao.ws_path                  = e.caminho;
   configuracao.user_agent               = "Mostrador/" VERSAO_DO_FIRMWARE;
-  configuracao.headers                  = "X-Mostrador-Versao: " VERSAO_DO_FIRMWARE "\r\n";
+  configuracao.headers                  = ligacaoRemotaCabecalhos;
   configuracao.auth                     = autorizacao;
   configuracao.propagate_control_frames = true;   // o ping e o pong são nossos
   const esp_err_t erroDaConfiguracao    = esp_transport_ws_set_config(ligacaoRemotaTunel, &configuracao);
@@ -429,7 +442,8 @@ static int32_t ligacaoRemotaAbrir(const EnderecoDoServidor& e, const char* chave
 
 static void ligacaoRemotaFechar(EstadoLigacaoRemota& d, RazaoDoFechoDoTunel razao, int erroDoSocket = 0) {
   if (ligacaoRemotaTunel == nullptr) return;
-  if (razao == FECHO_A_REINICIAR || razao == FECHO_SEM_STA) {
+  if (razao == FECHO_A_REINICIAR || razao == FECHO_SEM_STA || razao == FECHO_DESATIVADO ||
+      razao == FECHO_EXPIROU) {
     uint8_t nada[1] = {0};
     ligacaoRemotaEnviarControlo(WS_TRANSPORT_OPCODES_CLOSE, nada, 0);
   }
@@ -580,16 +594,86 @@ static void ligacaoRemotaNovoCodigo(EstadoLigacaoRemota& d, int64_t agora) {
 // ---------------------------------------------------------------------------
 //  O servidor nunca esquece uma chave removida e responde-lhe sempre 13: se a
 //  gravação falhar, ou a luz faltar antes dela, a ligação seguinte repete-o.
-//  Gravada a chave vazia, o produto reinicia e volta ao estado de fábrica;
-//  voltar a emparelhar é "remota ativar", em casa. O porquê: documentação da
+//  Gravada a chave vazia, volta ao estado de fábrica, sem reiniciar; voltar a
+//  emparelhar é "remota ativar", em casa. O porquê: documentação da
 //  ligacao_remota, 18.
 
-static bool ligacaoRemotaApagarChave();
+static bool ligacaoRemotaGravarChave(EstadoLigacaoRemota& d, const char* chave, char* erro, size_t tamanhoDoErro);
+
+static void ligacaoRemotaEsquecerEmparelhamento(EstadoLigacaoRemota& d) {
+  d.codigoDeEmparelhamento.semValor();
+  d.emparelhamentoValidoAteEmMs.semValor();
+  d.emparelhamentoTerminaEmMs.semValor();
+}
+
+//  A da remoção e a do prazo: sem autorização, porque a pediu o dono, no site,
+//  ou é o prazo que acabou.
+static bool ligacaoRemotaApagarChave(EstadoLigacaoRemota& d) {
+  char       erro[128] = "";
+  const bool feito     = ligacaoRemotaGravarChave(d, "", erro, sizeof(erro));
+  if (feito) registarLog(LOG_NOTA, LOG_CHAVE_DO_TUNEL_APAGADA, 0);
+  ligacaoRemotaEsquecerEmparelhamento(d);
+  d.proximaTentativaEmMs.semValor();
+  d.tentativasFalhadasSeguidas.definir(0);
+  return feito;
+}
 
 static void ligacaoRemotaRemover(EstadoLigacaoRemota& d) {
   registarLog(LOG_EVENTO, LOG_TUNEL_REMOVIDO, 0);
   ligacaoRemotaFechar(d, FECHO_REMOVIDO);
-  ligacaoRemotaRemovido = ligacaoRemotaApagarChave();
+  ligacaoRemotaRemovido = ligacaoRemotaApagarChave(d);
+}
+
+// ---------------------------------------------------------------------------
+//  A subscrição
+// ---------------------------------------------------------------------------
+//  O servidor manda sempre, enquanto associado: uma validade mais curta, ou
+//  nenhuma, também se aceita (um reembolso, uma subscrição cancelada). Só se
+//  grava quando muda. Se a gravação falhar, fica a antiga, e a ligação
+//  seguinte repete-a.
+
+static const int64_t LIGACAO_REMOTA_SEGUNDOS_POR_DIA = 86400LL;
+
+static void ligacaoRemotaGuardarSubscricao(EstadoLigacaoRemota& d, int64_t ate) {
+  const bool tinha = d.subscricaoValidaAteEmUtc.valorJaExisteFuncao();
+  if (ate <= 0) {
+    if (!tinha) return;
+  } else if (tinha && d.subscricaoValidaAteEmUtc.valor == ate) {
+    return;
+  }
+
+  char           erro[128] = "";
+  LoteDeEscrita* lote      = escritaNovoLote();
+  bool           gravou    = false;
+  if (lote != nullptr) {
+    char texto[24];
+    snprintf(texto, sizeof(texto), "%lld", (long long)ate);
+    gravou = (ate <= 0) ? escritaAcrescentarSemValor(*lote, INTERNO, REGISTO_DA_TAREFA.nome,
+                                                     "subscricaoValidaAteEmUtc", erro, sizeof(erro))
+                        : escritaAcrescentar(*lote, INTERNO, REGISTO_DA_TAREFA.nome, "subscricaoValidaAteEmUtc",
+                                             texto, erro, sizeof(erro));
+    if (gravou) gravou = escritaAplicar(*lote, erro, sizeof(erro));
+    escritaLibertarLote(lote);
+  }
+  if (!gravou) {
+    registarLog(LOG_AVISO, LOG_SUBSCRICAO_NAO_GRAVADA, 0);
+    return;
+  }
+  if (ate <= 0) d.subscricaoValidaAteEmUtc.semValor();
+  else          d.subscricaoValidaAteEmUtc.definir(ate);
+  registarLog(LOG_NOTA, LOG_SUBSCRICAO_ALTERADA,
+              (ate <= 0) ? 0 : (int32_t)(ate / LIGACAO_REMOTA_SEGUNDOS_POR_DIA));
+}
+
+//  A cada passagem: a hora anda, e a validade passa sem notícias do servidor.
+static void ligacaoRemotaAvaliarSubscricao(EstadoLigacaoRemota& d) {
+  if (!d.subscricaoValidaAteEmUtc.valorJaExisteFuncao()) {
+    d.subscricaoAtiva.definir(false);
+    return;
+  }
+  int64_t agoraUtc = 0;
+  if (relogioAgora(agoraUtc)) d.subscricaoAtiva.definir(agoraUtc <= d.subscricaoValidaAteEmUtc.valor);
+  else                        d.subscricaoAtiva.semValor();
 }
 
 // ---------------------------------------------------------------------------
@@ -678,9 +762,11 @@ static void ligacaoRemotaAtender(EstadoLigacaoRemota& d) {
       } else if (tipo == TUNEL_ASSOCIADO) {
         if (!ligacaoRemotaAssociado) registarLog(LOG_NOTA, LOG_TUNEL_ASSOCIADO, 0);
         ligacaoRemotaAssociado = true;
-        d.codigoDeEmparelhamento.semValor();
-        d.emparelhamentoValidoAteEmMs.semValor();
-        d.emparelhamentoTerminaEmMs.semValor();
+        ligacaoRemotaEsquecerEmparelhamento(d);
+      } else if (tipo == TUNEL_SUBSCRICAO && tamanho >= LIGACAO_REMOTA_ETIQUETA + 8) {
+        uint64_t ate = 0;
+        for (uint8_t i = 0; i < 8; i++) ate = (ate << 8) | ligacaoRemotaRececao[LIGACAO_REMOTA_ETIQUETA + i];
+        ligacaoRemotaGuardarSubscricao(d, (int64_t)ate);
       } else if (tipo == TUNEL_REMOVIDO) {
         ligacaoRemotaRemover(d);
         return;
@@ -715,10 +801,8 @@ static void ligacaoRemotaAtender(EstadoLigacaoRemota& d) {
   if (!ligacaoRemotaAssociado && d.emparelhamentoTerminaEmMs.valorJaExisteFuncao() &&
       agora >= d.emparelhamentoTerminaEmMs.valor) {
     registarLog(LOG_EVENTO, LOG_EMPARELHAMENTO_EXPIROU, 0);
-    d.emparelhamentoTerminaEmMs.semValor();
-    d.codigoDeEmparelhamento.semValor();
-    d.emparelhamentoValidoAteEmMs.semValor();
-    ligacaoRemotaApagarChave();
+    ligacaoRemotaFechar(d, FECHO_EXPIROU);
+    ligacaoRemotaApagarChave(d);
     return;
   }
   //  O código vale 10 min e serve uma vez: passado o prazo, outro.
@@ -740,6 +824,102 @@ static void ligacaoRemotaAtender(EstadoLigacaoRemota& d) {
 }
 
 // ---------------------------------------------------------------------------
+//  Ativar e desativar, nesta tarefa
+// ---------------------------------------------------------------------------
+//  Só a dona escreve no estado dela: a rota e a consola, noutras tarefas,
+//  deixam o pedido e esperam pela resposta. Esta tarefa gera ou apaga a chave,
+//  grava-a sem reiniciar (.semReinicio) e só depois a põe no estado: uma
+//  gravação que falha não muda nada, e a rota diz porquê.
+
+enum ResultadoDaAtivacao : uint8_t {
+  ATIVACAO_FEITA,          // gravada; o túnel liga, ou desligou-se
+  ATIVACAO_JA_ESTAVA,      // nada mudou
+  ATIVACAO_POR_AUTORIZAR,  // desativar sem autorizado=1
+  ATIVACAO_FALHOU          // o erro diz porquê
+};
+
+enum PedidoDaChave : uint8_t { PEDIDO_NENHUM = 0, PEDIDO_ATIVAR, PEDIDO_DESATIVAR };
+
+//  Quanto espera quem pede. Com o túnel aberto, a tarefa pode estar a servir
+//  uma resposta grande antes de ver o pedido.
+static const int64_t LIGACAO_REMOTA_LIMITE_DO_PEDIDO_MS = 30000LL;
+
+static portMUX_TYPE       ligacaoRemotaPedidoTrava = portMUX_INITIALIZER_UNLOCKED;
+static PedidoDaChave      ligacaoRemotaPedido      = PEDIDO_NENHUM;   // sob a trava
+static SemaphoreHandle_t  ligacaoRemotaUmPedido    = nullptr;   // um pedido de cada vez
+static SemaphoreHandle_t  ligacaoRemotaPedidoFeito = nullptr;   // a tarefa acabou-o
+static ResultadoDaAtivacao ligacaoRemotaResultadoDoPedido = ATIVACAO_FALHOU;
+static char               ligacaoRemotaErroDoPedido[128]  = "";
+
+static bool ligacaoRemotaGravarChave(EstadoLigacaoRemota& d, const char* chave, char* erro, size_t tamanhoDoErro) {
+  LoteDeEscrita* lote = escritaNovoLote();
+  if (lote == nullptr) {
+    snprintf(erro, tamanhoDoErro, "sem memória para o lote");
+    return false;
+  }
+  bool aceite = escritaAcrescentar(*lote, INTERNO, REGISTO_DA_TAREFA.nome, "chaveDoTunel", chave, erro, tamanhoDoErro);
+  if (aceite) aceite = escritaAplicar(*lote, erro, tamanhoDoErro);
+  escritaLibertarLote(lote);
+  if (aceite) d.chaveDoTunel.definir(chave);
+  return aceite;
+}
+
+static ResultadoDaAtivacao ligacaoRemotaAtivarAqui(EstadoLigacaoRemota& d, char* erro, size_t tamanhoDoErro) {
+  if (d.chaveDoTunel.valor[0] != '\0') return ATIVACAO_JA_ESTAVA;
+
+  //  O gerador de hardware é verdadeiramente aleatório com o rádio ligado.
+  uint8_t bytes[LIGACAO_REMOTA_BYTES_DA_CHAVE];
+  char    chave[2 * LIGACAO_REMOTA_BYTES_DA_CHAVE + 1];
+  esp_fill_random(bytes, sizeof(bytes));
+  for (uint8_t i = 0; i < sizeof(bytes); i++) snprintf(chave + 2 * i, 3, "%02x", bytes[i]);
+  const bool gravou = ligacaoRemotaGravarChave(d, chave, erro, tamanhoDoErro);
+  memset(bytes, 0, sizeof(bytes));
+  memset(chave, 0, sizeof(chave));
+  if (!gravou) return ATIVACAO_FALHOU;
+
+  registarLog(LOG_NOTA, LOG_CHAVE_DO_TUNEL_CRIADA, 0);
+  ligacaoRemotaRemovido = false;
+  d.tentativasFalhadasSeguidas.definir(0);
+  d.proximaTentativaEmMs.semValor();
+  return ATIVACAO_FEITA;
+}
+
+//  Grava primeiro: se falhar, o túnel continua como estava. Gravada, diz-se
+//  ao servidor (o 14), para a conta não ficar com um dispositivo morto; com o
+//  túnel fechado, o aviso perde-se, e o dono remove-o no site.
+static ResultadoDaAtivacao ligacaoRemotaDesativarAqui(EstadoLigacaoRemota& d, char* erro, size_t tamanhoDoErro) {
+  if (d.chaveDoTunel.valor[0] == '\0') return ATIVACAO_JA_ESTAVA;
+  if (!ligacaoRemotaGravarChave(d, "", erro, tamanhoDoErro)) return ATIVACAO_FALHOU;
+  registarLog(LOG_NOTA, LOG_CHAVE_DO_TUNEL_APAGADA, 0);
+  if (ligacaoRemotaTunel != nullptr) {
+    uint8_t m[LIGACAO_REMOTA_ETIQUETA];
+    ligacaoRemotaEtiqueta(m, TUNEL_DESATIVADO, 0);
+    ligacaoRemotaEnviar(m, sizeof(m));
+    ligacaoRemotaFechar(d, FECHO_DESATIVADO);
+  }
+  ligacaoRemotaRemovido = false;
+  ligacaoRemotaEsquecerEmparelhamento(d);
+  d.tentativasFalhadasSeguidas.definir(0);
+  d.proximaTentativaEmMs.semValor();
+  return ATIVACAO_FEITA;
+}
+
+static void ligacaoRemotaTratarPedido(EstadoLigacaoRemota& d) {
+  portENTER_CRITICAL(&ligacaoRemotaPedidoTrava);
+  const PedidoDaChave pedido = ligacaoRemotaPedido;
+  ligacaoRemotaPedido        = PEDIDO_NENHUM;
+  portEXIT_CRITICAL(&ligacaoRemotaPedidoTrava);
+  if (pedido == PEDIDO_NENHUM) return;
+
+  char erro[sizeof(ligacaoRemotaErroDoPedido)] = "";
+  const ResultadoDaAtivacao r = (pedido == PEDIDO_ATIVAR) ? ligacaoRemotaAtivarAqui(d, erro, sizeof(erro))
+                                                          : ligacaoRemotaDesativarAqui(d, erro, sizeof(erro));
+  ligacaoRemotaResultadoDoPedido = r;
+  snprintf(ligacaoRemotaErroDoPedido, sizeof(ligacaoRemotaErroDoPedido), "%s", erro);
+  xSemaphoreGive(ligacaoRemotaPedidoFeito);
+}
+
+// ---------------------------------------------------------------------------
 //  O corpo
 // ---------------------------------------------------------------------------
 
@@ -753,7 +933,6 @@ static void ligacaoRemotaTarefa(void* /*parametro*/) {
 
   //  Os parâmetros só mudam com um reinício: leem-se uma vez.
   EnderecoDoServidor servidor     = {};
-  const bool         temChave     = d.chaveDoTunel.valor[0] != '\0';
   const bool         temEndereco  = d.enderecoDoServidorRemoto.valor[0] != '\0' &&
                                     ligacaoRemotaPartirEndereco(d.enderecoDoServidorRemoto.valor, servidor);
   const bool         temMemoria   = ligacaoRemotaRececao != nullptr && ligacaoRemotaEnvio != nullptr &&
@@ -761,25 +940,19 @@ static void ligacaoRemotaTarefa(void* /*parametro*/) {
   bool               falhaDita    = false;
 
   for (;;) {
+    ligacaoRemotaTratarPedido(d);
+    const bool temChave = d.chaveDoTunel.valor[0] != '\0';
     bool staLigada = false;
     redeConsultar(ligacaoRemotaCopiarRede, &staLigada);
     int64_t agora    = agoraEmMs();
     int64_t cadencia = LIGACAO_REMOTA_CADENCIA_SEM_TUNEL_MS;
 
     if (!temChave) {
-      d.situacaoDoTunel.definir(TUNEL_SEM_CHAVE);
+      //  Removido pelo servidor: diz-se até se voltar a ativar.
+      d.situacaoDoTunel.definir(ligacaoRemotaRemovido ? TUNEL_REMOVIDO_DA_CONTA : TUNEL_SEM_CHAVE);
     } else if (!temEndereco) {
       d.situacaoDoTunel.definir(TUNEL_SEM_ENDERECO);
-    } else if (ligacaoRemotaRemovido) {
-      d.situacaoDoTunel.definir(TUNEL_REMOVIDO_DA_CONTA);
     } else if (vaiReiniciar()) {
-      //  Com o túnel fechado, o aviso perde-se: o dono remove-o no site.
-      if (ligacaoRemotaAvisarDesativacao && ligacaoRemotaTunel != nullptr) {
-        uint8_t m[LIGACAO_REMOTA_ETIQUETA];
-        ligacaoRemotaEtiqueta(m, TUNEL_DESATIVADO, 0);
-        ligacaoRemotaEnviar(m, sizeof(m));
-        ligacaoRemotaAvisarDesativacao = false;
-      }
       ligacaoRemotaFechar(d, FECHO_A_REINICIAR);
       d.situacaoDoTunel.definir(TUNEL_A_AGUARDAR);
     } else if (!staLigada) {
@@ -832,61 +1005,61 @@ static void ligacaoRemotaTarefa(void* /*parametro*/) {
       }
     }
 
+    ligacaoRemotaAvaliarSubscricao(d);
     d.pilhaMinimaLivre.definir(pilhaMinimaLivreDestaTarefa());
     d.cadenciaMs.definir(cadencia);
     d.estadoAtualizadoEmMs.definir(agoraEmMs());
     estadoDaTarefa.publicar(d);
 
-    //  Com o túnel aberto, a espera é a da receção.
-    if (ligacaoRemotaTunel == nullptr) vTaskDelay(pdMS_TO_TICKS(cadencia));
+    //  Com o túnel aberto, a espera é a da receção. Sem ele, um pedido de
+    //  ativar ou desativar acorda a tarefa antes do fim da espera.
+    if (ligacaoRemotaTunel == nullptr) ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(cadencia));
     else                               vTaskDelay(1);
   }
 }
 
 // ---------------------------------------------------------------------------
-//  Ativar e desativar
+//  Ativar e desativar, pedidos de fora
 // ---------------------------------------------------------------------------
-//  Gravam a chave pelo canal INTERNO, com o percurso de escrita de sempre: o
-//  lote, o ficheiro e o reinício.
-
-enum ResultadoDaAtivacao : uint8_t {
-  ATIVACAO_FEITA,          // gravado; o produto reinicia
-  ATIVACAO_JA_ESTAVA,      // nada mudou
-  ATIVACAO_POR_AUTORIZAR,  // desativar sem autorizado=1
-  ATIVACAO_FALHOU          // o erro diz porquê
-};
+//  A rota e a consola deixam o pedido à tarefa e esperam pela resposta: não
+//  há reinício, e o túnel liga ou desliga logo.
 
 static void ligacaoRemotaCopiarTemChave(const EstadoLigacaoRemota& estado, void* contexto) {
   *static_cast<bool*>(contexto) = estado.chaveDoTunel.valor[0] != '\0';
 }
 
-static ResultadoDaAtivacao ligacaoRemotaGravarChave(const char* chave, char* erro, size_t tamanhoDoErro) {
-  LoteDeEscrita* lote = escritaNovoLote();
-  if (lote == nullptr) {
-    snprintf(erro, tamanhoDoErro, "sem memória para o lote");
+static ResultadoDaAtivacao ligacaoRemotaPedir(PedidoDaChave pedido, char* erro, size_t tamanhoDoErro) {
+  if (ligacaoRemotaHandle == nullptr || ligacaoRemotaUmPedido == nullptr || ligacaoRemotaPedidoFeito == nullptr) {
+    snprintf(erro, tamanhoDoErro, "a tarefa da ligação remota não existe");
     return ATIVACAO_FALHOU;
   }
-  bool aceite = escritaAcrescentar(*lote, INTERNO, REGISTO_DA_TAREFA.nome, "chaveDoTunel", chave, erro, tamanhoDoErro);
-  if (aceite) aceite = escritaAplicar(*lote, erro, tamanhoDoErro);
-  escritaLibertarLote(lote);
-  return aceite ? ATIVACAO_FEITA : ATIVACAO_FALHOU;
+  if (xSemaphoreTake(ligacaoRemotaUmPedido, pdMS_TO_TICKS(LIGACAO_REMOTA_LIMITE_DO_PEDIDO_MS)) != pdTRUE) {
+    snprintf(erro, tamanhoDoErro, "outro pedido de ativar ou desativar ainda não acabou");
+    return ATIVACAO_FALHOU;
+  }
+  xSemaphoreTake(ligacaoRemotaPedidoFeito, 0);   // um "feito" antigo, de um pedido que desistiu
+  portENTER_CRITICAL(&ligacaoRemotaPedidoTrava);
+  ligacaoRemotaPedido = pedido;
+  portEXIT_CRITICAL(&ligacaoRemotaPedidoTrava);
+  xTaskNotifyGive(ligacaoRemotaHandle);
+
+  ResultadoDaAtivacao r = ATIVACAO_FALHOU;
+  if (xSemaphoreTake(ligacaoRemotaPedidoFeito, pdMS_TO_TICKS(LIGACAO_REMOTA_LIMITE_DO_PEDIDO_MS)) == pdTRUE) {
+    r = ligacaoRemotaResultadoDoPedido;
+    snprintf(erro, tamanhoDoErro, "%s", ligacaoRemotaErroDoPedido);
+  } else {
+    //  Se a tarefa ainda não lhe pegou, desiste-se dele.
+    portENTER_CRITICAL(&ligacaoRemotaPedidoTrava);
+    if (ligacaoRemotaPedido == pedido) ligacaoRemotaPedido = PEDIDO_NENHUM;
+    portEXIT_CRITICAL(&ligacaoRemotaPedidoTrava);
+    snprintf(erro, tamanhoDoErro, "a ligação remota não respondeu a tempo");
+  }
+  xSemaphoreGive(ligacaoRemotaUmPedido);
+  return r;
 }
 
 static ResultadoDaAtivacao ligacaoRemotaAtivar(char* erro, size_t tamanhoDoErro) {
-  bool temChave = false;
-  ligacaoRemotaConsultar(ligacaoRemotaCopiarTemChave, &temChave);
-  if (temChave) return ATIVACAO_JA_ESTAVA;
-
-  //  O gerador de hardware é verdadeiramente aleatório com o rádio ligado.
-  uint8_t bytes[LIGACAO_REMOTA_BYTES_DA_CHAVE];
-  char    chave[2 * LIGACAO_REMOTA_BYTES_DA_CHAVE + 1];
-  esp_fill_random(bytes, sizeof(bytes));
-  for (uint8_t i = 0; i < sizeof(bytes); i++) snprintf(chave + 2 * i, 3, "%02x", bytes[i]);
-  const ResultadoDaAtivacao r = ligacaoRemotaGravarChave(chave, erro, tamanhoDoErro);
-  memset(bytes, 0, sizeof(bytes));
-  memset(chave, 0, sizeof(chave));
-  if (r == ATIVACAO_FEITA) registarLog(LOG_NOTA, LOG_CHAVE_DO_TUNEL_CRIADA, 0);
-  return r;
+  return ligacaoRemotaPedir(PEDIDO_ATIVAR, erro, tamanhoDoErro);
 }
 
 static ResultadoDaAtivacao ligacaoRemotaDesativar(bool autorizado, char* erro, size_t tamanhoDoErro) {
@@ -894,21 +1067,7 @@ static ResultadoDaAtivacao ligacaoRemotaDesativar(bool autorizado, char* erro, s
   ligacaoRemotaConsultar(ligacaoRemotaCopiarTemChave, &temChave);
   if (!temChave) return ATIVACAO_JA_ESTAVA;
   if (!autorizado) return ATIVACAO_POR_AUTORIZAR;
-  //  Antes da gravação: é ela que anuncia o reinício, e a tarefa avisa o
-  //  servidor ao vê-lo, durante a espera mínima dele.
-  ligacaoRemotaAvisarDesativacao = true;
-  const ResultadoDaAtivacao r = ligacaoRemotaGravarChave("", erro, tamanhoDoErro);
-  if (r == ATIVACAO_FEITA) registarLog(LOG_NOTA, LOG_CHAVE_DO_TUNEL_APAGADA, 0);
-  else                     ligacaoRemotaAvisarDesativacao = false;
-  return r;
-}
-
-//  A da remoção: sem autorização, porque a pediu o dono, no site.
-static bool ligacaoRemotaApagarChave() {
-  char erro[128] = "";
-  const bool feito = ligacaoRemotaGravarChave("", erro, sizeof(erro)) == ATIVACAO_FEITA;
-  if (feito) registarLog(LOG_NOTA, LOG_CHAVE_DO_TUNEL_APAGADA, 0);
-  return feito;
+  return ligacaoRemotaPedir(PEDIDO_DESATIVAR, erro, tamanhoDoErro);
 }
 
 static const char LIGACAO_REMOTA_AVISO_DE_DESATIVAR[] =
@@ -976,7 +1135,7 @@ static void ligacaoRemotaRota(const PedidoDaRota& pedido, RespostaDaRota& respos
   if (r == ATIVACAO_JA_ESTAVA) {
     json.texto("nota", ativar ? "já estava ativa" : "já estava desativada");
   } else {
-    json.texto("nota", ativar ? "chave criada; a reiniciar" : "chave apagada; a reiniciar");
+    json.texto("nota", ativar ? "chave criada; o túnel liga a seguir" : "chave apagada; o túnel fechou");
   }
   json.fecharObjeto();
 }
@@ -1030,8 +1189,8 @@ static void ligacaoRemotaComando(char** argumentos, uint8_t quantos) {
         ativar ? ligacaoRemotaAtivar(erro, sizeof(erro))
                : ligacaoRemotaDesativar(autorizado != nullptr && strcmp(autorizado, "1") == 0, erro, sizeof(erro));
     if (r == ATIVACAO_FEITA) {
-      Serial.println(ativar ? F("chave criada. A reiniciar; depois, o código de emparelhamento sai em «estados ligacao_remota»")
-                            : F("chave apagada. A reiniciar"));
+      Serial.println(ativar ? F("chave criada. Com o túnel aberto, o código de emparelhamento sai em «estados ligacao_remota»")
+                            : F("chave apagada. O túnel fechou"));
     } else if (r == ATIVACAO_JA_ESTAVA) {
       Serial.println(ativar ? F("já estava ativa: nada mudou") : F("já estava desativada: nada mudou"));
     } else if (r == ATIVACAO_POR_AUTORIZAR) {
@@ -1097,9 +1256,20 @@ static void ligacaoRemotaTraduzirFecho(int32_t valor, char* destino, size_t tama
     case FECHO_REMOVIDO:        texto = "o servidor removeu-o da conta"; break;
     case FECHO_LEITURA_FALHOU:  texto = "a leitura falhou"; break;
     case FECHO_SOCKET_SEM_NADA: texto = "o socket ficou pronto sem trazer nada: o outro lado fechou"; break;
+    case FECHO_DESATIVADO:      texto = "a ligação remota foi desativada em casa"; break;
+    case FECHO_EXPIROU:         texto = "o emparelhamento expirou"; break;
   }
   if (erro > 0) snprintf(destino, tamanho, "%s (errno %ld, %s)", texto, (long)erro, strerror((int)erro));
   else          snprintf(destino, tamanho, "%s", texto);
+}
+
+//  O dia vem da relogio: só ela converte horas.
+static void ligacaoRemotaTraduzirSubscricao(int32_t valor, char* destino, size_t tamanho) {
+  char iso[32] = "";
+  if (valor <= 0) snprintf(destino, tamanho, "sem subscrição");
+  else if (relogioFormatarIsoUtc((int64_t)valor * LIGACAO_REMOTA_SEGUNDOS_POR_DIA, iso, sizeof(iso)))
+    snprintf(destino, tamanho, "válida até %.10s (UTC)", iso);
+  else snprintf(destino, tamanho, "válida até ao dia %ld desde 1970", (long)valor);
 }
 
 // ---------------------------------------------------------------------------
@@ -1122,13 +1292,14 @@ void ligacaoRemotaIniciar() {
   LOGS_REGISTAR_TRADUTOR(LOG_TUNEL_ABERTO,  ligacaoRemotaTraduzirTentativas);
   LOGS_REGISTAR_TRADUTOR(LOG_TUNEL_FALHOU,  ligacaoRemotaTraduzirFalha);
   LOGS_REGISTAR_TRADUTOR(LOG_TUNEL_FECHADO, ligacaoRemotaTraduzirFecho);
+  LOGS_REGISTAR_TRADUTOR(LOG_SUBSCRICAO_ALTERADA, ligacaoRemotaTraduzirSubscricao);
 
   rotasRegistar(ROTA_REMOTA, METODO_DA_ROTA_GET | METODO_DA_ROTA_POST, ORIGEM_LOCAL, false, ligacaoRemotaRota,
-                "serve uma rota como se viesse pelo túnel; por POST, ativa ou desativa a ligação remota, e reinicia",
+                "serve uma rota como se viesse pelo túnel; por POST, ativa ou desativa a ligação remota",
                 LIGACAO_REMOTA_ARGUMENTOS);
   consolaRegistarComando("remota", ligacaoRemotaComando,
                          "a ligação remota\n"
-                         "remota ativar                     gera a chave do túnel, e reinicia\n"
+                         "remota ativar                     gera a chave do túnel, e liga\n"
                          "remota desativar autorizado=1     apaga a chave: obriga a emparelhar de novo\n"
                          "remota caminho=/api/estados ...   uma rota como se viesse pelo túnel");
 
@@ -1136,6 +1307,15 @@ void ligacaoRemotaIniciar() {
   ligacaoRemotaRececao = (uint8_t*)ligacaoRemotaReservar(LIGACAO_REMOTA_TAMANHO_DA_RECECAO);
   ligacaoRemotaEnvio   = (uint8_t*)ligacaoRemotaReservar(LIGACAO_REMOTA_ETIQUETA + LIGACAO_REMOTA_PEDACO);
   ligacaoRemotaFila    = (PedidoNaFila*)ligacaoRemotaReservar(sizeof(PedidoNaFila) * LIGACAO_REMOTA_TAMANHO_DA_FILA);
+
+  ligacaoRemotaUmPedido    = xSemaphoreCreateMutex();
+  ligacaoRemotaPedidoFeito = xSemaphoreCreateBinary();
+
+  uint8_t mac[6] = {};
+  esp_efuse_mac_get_default(mac);
+  snprintf(ligacaoRemotaCabecalhos, sizeof(ligacaoRemotaCabecalhos),
+           "X-Mostrador-Versao: " VERSAO_DO_FIRMWARE "\r\nX-Mostrador-Serie: %02x%02x%02x%02x%02x%02x\r\n",
+           mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 
   estadoDaTarefa.publicar(ligacaoRemotaTrabalho);
 

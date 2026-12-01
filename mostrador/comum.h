@@ -880,6 +880,13 @@ struct Propriedades {
   //  Em que mundos o dado existe (ver MONO a HAN1). A dona marca-o com a
   //  marcarExistenciaNoMundo quando o mundo fica apurado.
   uint8_t           existeSe       = INDEPENDENTE;
+
+  //  Grava-se sem reiniciar o produto. Só num dado guardado em ficheiro que
+  //  apenas a dona escreve (.escrita = INTERNO): o valor já está no estado
+  //  dela, e falta só pô-lo no ficheiro. Um valor que chega de outro canal tem
+  //  de reiniciar para chegar à dona. Pode arrancar sem valor: a dona
+  //  apaga-o do ficheiro quando o perde.
+  bool              semReinicio    = false;
 };
 
 // ============================================================================
@@ -951,6 +958,7 @@ inline void marcarExistenciaNoMundo(const LinhaDado* tabela, uint16_t numeroDeDa
 //    12  .tempo que não serve ao tipo: IDADE e ISO só num int64_t simples;
 //        ISO_DE_UTC e DURACAO só num inteiro
 //    13  um dado guardado em ficheiro sem valor inicial: é o valor de fábrica
+//        (menos com .semReinicio, que a dona pode ter sem valor)
 //    14  (deixou de existir)
 //    15  HEXADECIMAL_SEPARADO num dado de um só elemento: não há o que separar
 //    16  .nascimentoComo numa linha sem .nascimento, ou noutra forma que não
@@ -960,6 +968,8 @@ inline void marcarExistenciaNoMundo(const LinhaDado* tabela, uint16_t numeroDeDa
 //    18  .existeSe num dado guardado em ficheiro: um parâmetro vê-se e
 //        configura-se em qualquer mundo
 //    19  (deixou de existir, pela mesma razão)
+//    20  .semReinicio num dado sem ficheiro, ou que outro canal além do
+//        INTERNO escreve: o valor de fora só chega à dona pelo reinício
 static constexpr int32_t TABELA_COERENTE = -1;
 
 constexpr bool instanteSimples(const LinhaDado& l) {
@@ -1016,7 +1026,8 @@ constexpr int32_t primeiraLinhaDoente(const LinhaDado* tabela, uint16_t numero,
         (l.tipo != TIPO_INTEIRO || l.elementos != 1)) {
       return e + 12;
     }
-    if (l.p.ficheiro != FICHEIRO_NENHUM && !l.inicialComValor) return e + 13;
+    if (l.p.ficheiro != FICHEIRO_NENHUM && !l.inicialComValor && !l.p.semReinicio) return e + 13;
+    if (l.p.semReinicio && (l.p.ficheiro == FICHEIRO_NENHUM || l.p.escrita != INTERNO)) return e + 20;
     if (l.p.hexadecimal == HEXADECIMAL_SEPARADO && l.elementos == 1) return e + 15;
     if (l.p.nascimentoComo != TEMPO_IDADE && (!l.p.nascimento || l.p.nascimentoComo != TEMPO_ISO)) {
       return e + 16;
