@@ -1,0 +1,123 @@
+// A configuração do produto: os parâmetros, montados a partir das linhas deles (o rótulo, a ajuda,
+// a unidade, as casas, as opções e a restrição vêm do /api/configuracao), o tema, e o estado do
+// produto. Gravar é um lote, tudo ou nada, e o Mostrador reinicia.
+// Só no PC: a escolha do mundo simulado pelo abrir.js e a subscrição simulada.
+'use strict';
+Pulso.seccao({
+  id: 'config', rotulo: 'Configuração', curto: 'Config.', icone: 'config', fundo: true,
+  async abrir(v) {
+    const P = Pulso, h = P.h, add = P.add;
+    add(v, P.cabeca('Configuração', 'O produto, o aspeto da página e os parâmetros'));
+
+    // ── só no PC
+    if (P.pc) {
+      const sim = h('div', { class: 'panel', style: 'border-style:dashed' });
+      const escolha = (rot, opcoes, atual, pick, nota) => h('div', { class: 'qa' }, h('p', { class: 'q' }, rot),
+        h('div', { class: 'choice' }, opcoes.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(atual === k), onclick: () => pick(k) }, l))), nota ? h('p', { class: 'note' }, nota) : null);
+      add(sim, h('div', { class: 'row between' }, h('h3', {}, 'Só no PC: simular'), h('span', { class: 'tag ex' }, 'abrir.js')),
+        escolha('O mundo do contador', P.pc.mundos.map(m => [m, P.nomeDoMundo(m)]), P.pc.mundo, m => P.mudarMundo(m),
+          'A bancada é monofásica com exportação, e passa tal como está. Os outros três inventam as fases e tiram a exportação a partir dela: servem para ver a página, e não provam nada sobre esses contadores.'),
+        escolha('A subscrição', [['ativa', 'Ativa'], ['inativa', 'Inativa']], P.subAtiva() ? 'ativa' : 'inativa', s => { P.guardar('sim.subscricao', s); P.reabrir(); },
+          'O estado da subscrição ainda não existe no Mostrador; até lá, escolhe-se aqui, e só neste browser.'),
+        h('p', { class: 'note' }, `O /api vai para ${P.pc.mostrador}.`));
+      add(v, sim);
+    }
+
+    // ── o aspeto
+    add(v, h('div', { class: 'panel' }, h('h3', {}, 'Aspeto'),
+      h('div', { class: 'qa' }, h('p', { class: 'q' }, 'Tema da página'),
+        h('div', { class: 'choice' }, P.TEMAS.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(P.tema() === k), onclick: () => { P.mudarTema(k); P.reabrir(); } }, l))),
+        h('p', { class: 'note' }, 'Automático segue o modo claro ou escuro do aparelho. Fica guardado neste browser, e cada aparelho tem o seu.'))));
+
+    // ── o produto
+    const prod = h('div', { class: 'panel' }, h('h3', {}, 'O produto'), P.carregar()); add(v, prod);
+    const NP = [8001, 8005, 8016, 8019, 7006, 4013, 2004, 3001];
+    P.api.descrever(NP).then(() => P.api.estados(NP)).then(({ v: x, inexistentes }) => {
+      const dur = s => { if (s == null) return '—'; const d = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + ' d ' : '') + hh + ' h ' + m + ' min'; };
+      const ROTULOS = { 8019: 'RAM interna livre', 7006: 'Flash livre', 3001: 'Hora', 2004: 'Leitura do contador' };
+      const linhas = NP.filter(n => !inexistentes.has(n) && P.descricao(n)).map(n => [h('dt', {}, ROTULOS[n] || P.descricao(n).rotulo),
+        h('dd', {}, n === 8005 ? dur(typeof x[n] === 'number' ? x[n] / 1000 : null) : P.textoDe(n, x[n]))]);
+      P.troca(prod, h('h3', {}, 'O produto'), h('dl', { class: 'kv' }, linhas));
+    }).catch(e => P.troca(prod, h('h3', {}, 'O produto'), P.falha(e)));
+
+    // ── os parâmetros
+    const NOMES = { rede: 'Rede', relogio: 'Hora', sondagem_mundo: 'Contador', agregacao_energia: 'Energia', agregacao_eletrica: 'Potência e tensão',
+      ota: 'Atualizações', ligacao_remota: 'Ligação remota', ecra: 'Ecrã', ambiente: 'Ambiente', dinheiro: 'Dinheiro', erse: 'Tarifas' };
+    const params = h('div', { style: 'display:flex;flex-direction:column;gap:14px' }, P.carregar('A ler os parâmetros…')); add(v, params);
+    let dados;
+    try { dados = (await P.api.json('/api/configuracao?forma=descritiva&ocultar=1')).dados.filter(d => d.existe !== false); }
+    catch (e) { P.troca(params, P.falha(e)); return; }
+
+    const mudancas = new Map();       // número → valor novo, já na escala do dado
+    const barra = h('div', { class: 'barra-gravar', hidden: true });
+    const escala = d => Math.pow(10, d.decimais || 0);
+    function campo(d) {
+      const ro = d.alteravel === false, mudou = (valor, ok = true) => {
+        if (!ok) { mudancas.set(d.numero, undefined); }
+        else if (valor === d.valor || (d.ofuscado && valor === '')) mudancas.delete(d.numero);
+        else mudancas.set(d.numero, valor);
+        linha.classList.toggle('mudou', mudancas.has(d.numero)); atualizarBarra();
+      };
+      let el;
+      if (d.tipo === 'opcao') {
+        el = h('select', { disabled: ro }, (d.opcoes || []).map(o => h('option', { value: o.texto, selected: o.texto === d.valor ? true : null }, o.rotulo)));
+        el.onchange = () => mudou(el.value);
+      } else if (d.tipo === 'booleano') {
+        el = h('select', { disabled: ro }, h('option', { value: '1', selected: d.valor ? true : null }, 'Sim'), h('option', { value: '0', selected: !d.valor ? true : null }, 'Não'));
+        el.onchange = () => mudou(el.value === '1');
+      } else if (d.tipo === 'inteiro') {
+        const casas = d.decimais || 0, r = d.restricao || {};
+        el = h('input', { type: 'text', inputmode: 'decimal', disabled: ro, value: d.valor == null ? '' : P.num(d.valor / escala(d), casas, casas).replace(/\s/g, '') });
+        el.oninput = () => {
+          const s = el.value.replace(/\./g, ',').replace(/[^0-9,]/g, ''); if (s !== el.value) el.value = s;
+          const x = s === '' ? NaN : Math.round(Number(s.replace(',', '.')) * escala(d));
+          const ok = isFinite(x) && (r.minimo == null || x >= r.minimo) && (r.maximo == null || x <= r.maximo);
+          el.classList.toggle('bad', !ok); mudou(x, ok);
+        };
+      } else {
+        const r = d.restricao || {};
+        el = h('input', { type: d.ofuscado ? 'password' : 'text', disabled: ro, value: d.ofuscado ? '' : (d.valor ?? ''), placeholder: d.ofuscado ? 'sem alteração' : '', autocomplete: 'off' });
+        el.oninput = () => {
+          const n = el.value.length, ok = (d.ofuscado && n === 0) || ((r.comprimentoMinimo == null || n >= r.comprimentoMinimo) && (r.comprimentoMaximo == null || n <= r.comprimentoMaximo));
+          el.classList.toggle('bad', !ok); mudou(el.value, ok);
+        };
+      }
+      const r = d.restricao || {}, limites = d.tipo === 'inteiro' && (r.minimo != null || r.maximo != null)
+        ? `De ${P.num(r.minimo / escala(d), d.decimais || 0)} a ${P.num(r.maximo / escala(d), d.decimais || 0)}${d.unidade ? ' ' + d.unidade : ''}.` : '';
+      const linha = h('div', { class: 'param' }, h('label', { class: 'lbl' }, d.rotulo || d.nome, d.unidade && d.tipo === 'inteiro' ? h('span', { class: 'note' }, ' (' + d.unidade + ')') : null,
+        d.ajuda || limites ? h('small', {}, [d.ajuda, limites].filter(Boolean).join(' ')) : null), el);
+      return linha;
+    }
+    // Agrupados pela tarefa dona, pela ordem do bloco.
+    const porTarefa = new Map();
+    for (const d of dados.sort((a, b) => a.numero - b.numero)) { if (!porTarefa.has(d.tarefa)) porTarefa.set(d.tarefa, []); porTarefa.get(d.tarefa).push(d); }
+    P.troca(params, [...porTarefa].map(([t, ds]) => h('details', { class: 'pormenor panel' }, h('summary', {}, NOMES[t] || t, h('span', { class: 'note', style: 'font-weight:400;margin-left:6px' }, `${ds.length} parâmetro${ds.length > 1 ? 's' : ''}`)),
+      h('div', {}, ds.map(campo)))), barra);
+
+    function atualizarBarra() {
+      const invalidos = [...mudancas.values()].filter(x => x === undefined).length, n = mudancas.size;
+      barra.hidden = n === 0;
+      P.troca(barra, h('span', {}, invalidos ? `${invalidos} valor${invalidos > 1 ? 'es' : ''} por corrigir` : `${n} alteraç${n > 1 ? 'ões' : 'ão'} por gravar. Gravar reinicia o Mostrador.`),
+        h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => P.reabrir() }, 'Desfazer'),
+          h('button', { class: 'btn sm pri', disabled: !!invalidos, onclick: confirmar }, 'Gravar e reiniciar')));
+    }
+    function confirmar() {
+      P.troca(barra, h('span', {}, 'O Mostrador grava e reinicia: fica uns segundos sem responder. Continuar?'),
+        h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: atualizarBarra }, 'Cancelar'), h('button', { class: 'btn sm pri', onclick: gravar }, 'Sim, gravar')));
+    }
+    async function gravar() {
+      const corpo = {}; for (const [n, x] of mudancas) corpo[n] = x;
+      P.troca(barra, P.carregar('A gravar…'));
+      try { await P.api.post('/api/configuracao', JSON.stringify(corpo)); }
+      catch (e) { P.troca(barra, h('span', {}, 'O Mostrador recusou: ' + e.message), h('button', { class: 'btn sm', onclick: atualizarBarra }, 'Voltar')); return; }
+      P.troca(barra, P.carregar('Gravado. À espera de que o Mostrador volte…'));
+      const t0 = Date.now();
+      const espera = async () => {
+        await new Promise(r => setTimeout(r, 3000));
+        try { await P.api.estados([8001]); location.reload(); }
+        catch (e) { if (Date.now() - t0 < 90000) espera(); else P.troca(barra, h('span', {}, 'O Mostrador não voltou em 90 s. Recarregue a página mais tarde.')); }
+      };
+      espera();
+    }
+  }
+});

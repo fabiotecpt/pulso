@@ -1,27 +1,41 @@
 # A página
 
-A página do produto, servida pela flash do Mostrador e, pelo túnel, pelo `servidor_pulso`. Faz-se no PC, uma secção de cada vez, e só no fim de cada uma vai para o firmware (documentação geral, a página).
+1. **O que é**: a página do produto, servida pela flash do Mostrador e, pelo túnel, pelo `servidor_pulso`. Faz-se no PC, uma secção de cada vez, e só no fim de cada uma vai para o firmware (documentação geral, a página).
 
-Hoje é ainda o protótipo dos custos: o formato dos tarifários, os passos para os escrever, a comparação e as contas, como ficaram validados com o utilizador (documentação do dinheiro, 21). É a referência para as contas do firmware; não lê o código de `mostrador`.
+2. **Como se abre**, nesta pasta:
+   ```
+   node abrir.js
+   ```
+   e abre-se `http://localhost:8080`.
+   - 2.1. O `abrir.js` serve os ficheiros soltos da pasta e passa o `/api` ao Mostrador verdadeiro (`192.168.1.200`). Para o browser é tudo a mesma origem, e o firmware não precisa de CORS. Passa um pedido de cada vez, como o Mostrador atende. Um GET sem resposta em 15 s tenta-se outra vez, porque o Mostrador às vezes deixa um pedido sem resposta.
+   - 2.2. As opções: `--porta=8080`, `--mostrador=192.168.1.200` e `--mundo=mono_exp`.
+   - 2.3. Precisa de internet: no PC, as letras e o ECharts (5.6.0) vêm de fora. Na flash, vão dentro do ficheiro único.
 
-## Como se abre
+3. **Os quatro mundos**: a bancada é monofásica com exportação. Os outros três simula-os o `abrir.js`, que transforma as respostas do Mostrador sem lhe mexer, e escolhem-se na página, na Configuração, em "Só no PC".
+   - 3.1. `mono_exp` passa tudo tal como vem.
+   - 3.2. `mono` tira a exportação: o A− fica parado nos registos, e os dados da exportação deixam de existir.
+   - 3.3. `tri` e `tri_exp` fazem as fases a partir do total: a energia e a aparente repartem-se por pesos fixos, e as tensões das fases 2 e 3 são a da fase 1 com um desvio. As famílias trifásicas dos registos fazem-se das monofásicas.
+   - 3.4. Servem para ver a página, e não provam nada sobre esses contadores.
+   - 3.5. Na mesma zona escolhe-se a subscrição, que ainda não existe no Mostrador. Fica só nesse browser.
 
-Abre-se o `index.html` no browser, com um duplo clique. Corre só no browser: os tarifários guardam-se no armazenamento local dele, e a zona "Só no protótipo" da Configuração simula a subscrição, a internet, a exportação e o relógio.
+4. **Os ficheiros**: scripts simples, sem módulos nem compilação, para a junção num ficheiro só ser pô-los uns a seguir aos outros, pela ordem do `index.html`.
+   - 4.1. `index.html`, `estilo.css`: a moldura e o aspeto (o tema claro e o escuro, as cores dos períodos e das fases).
+   - 4.2. `nucleo\nucleo.js`: a barra de ícones, o tema, o acesso à API, o mundo em vigor e as peças comuns. Cada secção regista-se nele.
+   - 4.3. `nucleo\registos.js`: a leitura dos registos pelo `/api/ler`, a hora legal e a energia por período. Esta parte é provisória, até os motores correrem no browser.
+   - 4.4. `nucleo\graficos.js`: o ECharts com as cores do tema, e o seletor do intervalo (até 31 dias sem a subscrição).
+   - 4.5. `nucleo\dinheiro.js`: o formato dos tarifários e as contas validadas no protótipo dos custos, e os tarifários e os consumos do Mostrador.
+   - 4.6. `seccoes\*.js`: uma secção por ficheiro (Agora, Energia, Tensão, Potência, Custos, Tarifários, Ambiente, Contador e Configuração). Nenhuma chama outra.
 
-A versão publicada, para ver sem o ficheiro: https://claude.ai/artifact/9Uswsh3Dch9nZKeMhjDoJk
+5. **O ensaio das faturas**:
+   ```
+   node ensaio.js
+   ```
+   Refaz as duas faturas com as contas do `nucleo\dinheiro.js` e sai com erro se alguma não bater: a de janeiro ao cêntimo, a de abril com até 2 cêntimos (ela arredonda linha a linha). Corre-se depois de mexer nas contas, e as contas do firmware ensaiam-se contra os mesmos números.
 
-## O ensaio das faturas
+6. **Os ficheiros de exemplo**:
+   ```
+   node gerar_exemplos.js
+   ```
+   Gera, a partir do `nucleo\dinheiro.js`, os dois ficheiros no formato que o firmware lê: o `tarifarios_local.json` (só com os tarifários do cliente) e o `tarifarios_remoto.json` (o que o servidor manda, com as regiões de cada tarifário e um indexado, que ainda não se calcula). Voltam a gerar-se depois de mexer no formato.
 
-```
-node ensaio.js
-```
-
-Refaz as duas faturas com as contas do `index.html` e sai com erro se alguma não bater: a de janeiro ao cêntimo, a de abril com até 2 cêntimos (ela arredonda linha a linha). Corre-se depois de mexer nas contas do protótipo, e as contas do firmware ensaiam-se contra os mesmos números.
-
-## Os ficheiros de exemplo
-
-```
-node gerar_exemplos.js
-```
-
-Gera, a partir do `index.html`, os dois ficheiros no formato que o firmware vai ler: o `tarifarios_local.json` (o ficheiro local, só com os tarifários do cliente; o modelo fica no firmware) e o `tarifarios_remoto.json` (o que o servidor manda, com as regiões de cada tarifário e um indexado, que ainda não se calcula). São os exemplos para o firmware validar e calcular. Voltam a gerar-se depois de mexer no formato do protótipo.
+7. **O protótipo antigo**, num ficheiro só, que corria sem o Mostrador: https://claude.ai/artifact/9Uswsh3Dch9nZKeMhjDoJk
