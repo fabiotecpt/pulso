@@ -38,7 +38,8 @@ const Pulso = (() => {
     lua: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
     auto: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>',
     antes: '<path d="m15 18-6-6 6-6"/>', depois: '<path d="m9 18 6-6-6-6"/>',
-    pulso: '<path d="M2 12h4l2.5-6 4 12 3-9 2 3H22"/>'
+    pulso: '<path d="M2 12h4l2.5-6 4 12 3-9 2 3H22"/>',
+    telemovel: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>'
   };
   P.svg = (n, tam = 20) => {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -140,6 +141,28 @@ const Pulso = (() => {
   // A subscrição ainda não existe no Mostrador (pendente na ligacao_remota): até lá, simula-se aqui.
   P.subAtiva = () => P.ler('sim.subscricao', 'ativa') === 'ativa';
   P.MAX_DIAS_SEM_SUBSCRICAO = 31;
+  // Ver como num telemóvel: a página abre-se dentro de si própria, numa moldura do tamanho de um
+  // telemóvel, para as regras de largura do CSS valerem como lá. Só no PC, e guarda-se neste browser.
+  P.TAMANHOS_DE_TELEMOVEL = [[360, 780, 'Pequeno'], [390, 844, 'Médio'], [430, 932, 'Grande']];
+  P.telemovel = () => P.ler('sim.telemovel', null);
+  P.dentroDaMoldura = window.top !== window;
+  P.mudarTelemovel = (tam) => { P.guardar('sim.telemovel', tam); window.top.location.reload(); };
+  function montarMoldura(tam) {
+    const [l, a] = tam;
+    const ir = h('iframe', { src: location.pathname + location.search + location.hash, title: 'A página num telemóvel', class: 'telemovel-ecra', style: `width:${l}px;height:${a}px` });
+    // A secção aberta lá dentro fica no endereço de fora, para um recarregar voltar a ela.
+    ir.addEventListener('load', () => { try { ir.contentWindow.addEventListener('hashchange', () => history.replaceState(null, '', ir.contentWindow.location.hash)); } catch (e) {} });
+    document.body.replaceChildren(h('div', { class: 'telemovel-fundo' },
+      h('div', { class: 'telemovel-barra' }, P.svg('telemovel', 18), h('b', {}, 'Como num telemóvel'),
+        h('div', { class: 'choice' }, P.TAMANHOS_DE_TELEMOVEL.map(t => h('button', { type: 'button', 'aria-pressed': String(t[0] === l), onclick: () => P.mudarTelemovel(t) }, `${t[2]}, ${t[0]} × ${t[1]}`))),
+        h('button', { class: 'btn sm', onclick: () => P.mudarTelemovel(null) }, 'Voltar ao ecrã inteiro')),
+      h('div', { class: 'telemovel-caixa' }, ir)));
+    // Num ecrã mais baixo do que o telemóvel, a moldura encolhe para caber inteira; lá dentro, as medidas não mudam.
+    const caixa = document.querySelector('.telemovel-caixa'), barra = document.querySelector('.telemovel-barra');
+    const caber = () => { const k = Math.min(1, (innerHeight - barra.offsetHeight - 52) / (a + 24));
+      caixa.style.transform = `scale(${k})`; caixa.style.transformOrigin = 'top center'; caixa.style.marginBottom = `${(a + 24) * (k - 1)}px`; };
+    addEventListener('resize', caber); caber();
+  }
 
   // ───────────── o tema ─────────────
   const TEMAS = [['auto', 'Automático', 'auto'], ['light', 'Claro', 'sol'], ['dark', 'Escuro', 'lua']];
@@ -175,6 +198,9 @@ const Pulso = (() => {
       h('div', { class: 'marca', title: 'Pulso' }, P.svg('pulso', 26)),
       cima.map(botao),
       h('div', { class: 'fundo' }, baixo.map(botao),
+        // Só no PC: ver a página como num telemóvel, ou voltar ao ecrã inteiro.
+        P.pc ? h('button', { title: P.dentroDaMoldura ? 'Voltar ao ecrã inteiro' : 'Ver como num telemóvel', 'aria-label': P.dentroDaMoldura ? 'Voltar ao ecrã inteiro' : 'Ver como num telemóvel',
+          onclick: () => P.mudarTelemovel(P.dentroDaMoldura ? null : P.TAMANHOS_DE_TELEMOVEL[1]) }, P.svg('telemovel', 20), h('span', { class: 'lab' }, P.dentroDaMoldura ? 'Inteiro' : 'Telemóvel')) : null,
         h('button', { title: 'Tema: ' + rot + ' (mudar)', 'aria-label': 'Tema: ' + rot, onclick: () => P.mudarTema(TEMAS[(i + 1) % 3][0]) },
           P.svg(ico, 20), h('span', { class: 'lab' }, rot))));
   }
@@ -204,6 +230,8 @@ const Pulso = (() => {
     aplicarTema(); desenharBarra();
     const v = document.getElementById('view'); troca(v, P.carregar());
     await lerSimulador();
+    if (P.pc && P.telemovel() && !P.dentroDaMoldura) { aplicarTema(); return montarMoldura(P.telemovel()); }
+    if (P.pc) desenharBarra();
     try { await lerMundo(); } catch (e) { troca(v, P.falha(e)); }
     // O mundo relê-se de minuto a minuto: a opção tarifária muda quando muda o tarifário atual.
     setInterval(() => lerMundo().catch(() => {}), 60000);

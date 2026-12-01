@@ -232,4 +232,9 @@ pre{font-family:var(--f-mono);font-size:.76rem;background:var(--sunk);border:1px
 .barra-gravar{position:sticky;bottom:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;
   background:var(--fg);color:var(--bg);border-radius:14px;padding:10px 14px;box-shadow:0 8px 30px rgba(0,0,0,.25)}
 .barra-gravar .btn{border-color:transparent}
+/* só no PC: a página numa moldura do tamanho de um telemóvel */
+.telemovel-fundo{min-height:100%;display:flex;flex-direction:column;align-items:center;gap:14px;padding:14px;background:var(--sunk)}
+.telemovel-barra{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 14px;color:var(--fg)}
+.telemovel-caixa{padding:12px;border-radius:44px;background:#0b0b0c;box-shadow:0 20px 60px rgba(0,0,0,.35),inset 0 0 0 2px #2a2b2e}
+.telemovel-ecra{display:block;border:0;border-radius:32px;background:var(--bg)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

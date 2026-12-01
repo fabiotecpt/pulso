@@ -19,6 +19,9 @@ Pulso.seccao({
           'A bancada é monofásica com exportação, e passa tal como está. Os outros três inventam as fases e tiram a exportação a partir dela: servem para ver a página, e não provam nada sobre esses contadores.'),
         escolha('A subscrição', [['ativa', 'Ativa'], ['inativa', 'Inativa']], P.subAtiva() ? 'ativa' : 'inativa', s => { P.guardar('sim.subscricao', s); P.reabrir(); },
           'O estado da subscrição ainda não existe no Mostrador; até lá, escolhe-se aqui, e só neste browser.'),
+        escolha('Ver como num telemóvel', [['', 'Não'], ...P.TAMANHOS_DE_TELEMOVEL.map(t => [String(t[0]), `${t[2]}, ${t[0]} × ${t[1]}`])], String((P.telemovel() || [''])[0]),
+          k => P.mudarTelemovel(P.TAMANHOS_DE_TELEMOVEL.find(t => String(t[0]) === k) || null),
+          'A página abre dentro de uma moldura com a largura e a altura de um telemóvel, e porta-se como lá. Também se liga e desliga pelo ícone do telemóvel, na barra.'),
         h('p', { class: 'note' }, `O /api vai para ${P.pc.mostrador}.`));
       add(v, sim);
     }
