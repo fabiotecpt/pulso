@@ -11,8 +11,9 @@
 //    bi que a tabela ainda traz.
 //
 //  LÊ        a região (3006) e a hora, da relogio; o ciclo do contador (9006),
-//            da sondagem_mundo; o período do contador (11), do codec_mundo,
-//            só para a comparação.
+//            da sondagem_mundo; a opção do tarifário atual do consumo, do
+//            dinheiro; o período do contador (11), do codec_mundo, só para a
+//            comparação.
 //  CHAMA     relogioAgora, relogioUtcDe e relogioParaHoraLegal: a conversão de
 //            horas é da relogio.
 //
@@ -80,7 +81,7 @@
 #include "sondagem_mundo.h"
 #include "codec_mundo.h"
 #include "armazenamento.h"
-#include "configuracao.h"
+#include "dinheiro.h"
 #include "registo.h"
 #include "logs.h"
 #include "tabela_erse.h"
@@ -160,6 +161,10 @@ static EstadoErse erseTrabalho;
 
 void erseLer(EstadoErse& destino) { estadoDaTarefa.ler(destino); }
 
+void erseAvisarOpcao() {
+  if (erseHandle != nullptr) xTaskNotifyGive(erseHandle);
+}
+
 void erseConsultar(void (*funcao)(const EstadoErse& estado, void* contexto), void* contexto) {
   estadoDaTarefa.consultar([&](const EstadoErse& estado) { funcao(estado, contexto); });
 }
@@ -181,9 +186,11 @@ static bool            erseTriPorMeses[ERSE_NUMERO_DE_CICLOS] = {false, false};
 static uint16_t        erseMesesDeVerao   = 0;   // bit m = o mês m é verão
 static FolhasDeUmCiclo erseFolhas[ERSE_NUMERO_DE_CICLOS];
 
-//  O ciclo do contador (9006), e a opção tarifária, já carregada.
+//  O ciclo do contador (9006), e a opção tarifária: a do tarifário atual do
+//  consumo, que o dinheiro dá a cada passagem. Sem ele, não há opção.
 static bool            erseTemCiclo = false;
 static CicloHorario    erseCiclo    = CICLO_DESCONHECIDO;
+static bool            erseTemOpcao = false;
 static OpcaoTarifaria  erseOpcao    = OPCAO_SIMPLES;
 
 //  A tabela em uso: a do código até a tarefa decidir.
@@ -736,7 +743,8 @@ static bool erseClassificarPelaHora(bool temUtc, int64_t utc, bool temHoraLegal,
       r.periodoNoCicloDiario    = diario;
       r.periodoNoCicloSemanal   = semanal;
       r.periodoNoCicloEmVigor   = emVigor;
-      r.periodoNaOpcaoTarifaria = ersePeriodoDaOpcao(erseOpcao, emVigor);
+      r.temOpcaoTarifaria       = erseTemOpcao;
+      r.periodoNaOpcaoTarifaria = erseTemOpcao ? ersePeriodoDaOpcao(erseOpcao, emVigor) : PERIODO_SIMPLES;
       r.situacao                = ERSE_PRONTA;
     } else {
       //  As folhas foram validadas: uma letra fora daqui só sai de uma hora
@@ -894,11 +902,17 @@ static int64_t ersePassagem() {
 
   CicloPublicado ciclo = {};
   sondagemMundoConsultar(erseCopiarCiclo, &ciclo);
+  OpcaoTarifaria opcao    = OPCAO_SIMPLES;
+  const bool     temOpcao = dinheiroOpcaoDoAtualDoConsumo(opcao);
   if (erseTrancar()) {
     erseTemCiclo = ciclo.tem;
     erseCiclo    = ciclo.tem ? ciclo.ciclo : CICLO_DESCONHECIDO;
+    erseTemOpcao = temOpcao;
+    erseOpcao    = opcao;
     erseDestrancar();
   }
+  if (temOpcao) d.opcaoTarifaria.definir(opcao);
+  else          d.opcaoTarifaria.semValor();
 
   int64_t                utc    = 0;
   const bool             temUtc = relogioAgora(utc);
@@ -915,7 +929,8 @@ static int64_t ersePassagem() {
     d.periodoNoCicloDiario.definir(agora.periodoNoCicloDiario);
     d.periodoNoCicloSemanal.definir(agora.periodoNoCicloSemanal);
     d.periodoNoCicloEmVigor.definir(agora.periodoNoCicloEmVigor);
-    d.periodoNaOpcaoTarifaria.definir(agora.periodoNaOpcaoTarifaria);
+    if (agora.temOpcaoTarifaria) d.periodoNaOpcaoTarifaria.definir(agora.periodoNaOpcaoTarifaria);
+    else                         d.periodoNaOpcaoTarifaria.semValor();
     d.inicioDoQuartoEmUtc.definir(agora.inicioDoQuartoEmUtc);
   } else {
     d.periodoNoCicloDiario.semValor();
@@ -948,20 +963,14 @@ static int64_t ersePassagem() {
 }
 
 static void erseTarefa(void* /*parametro*/) {
-  //  A opção tarifária, gravada, por cima do valor inicial. Entra na
-  //  classificação, e por isso vem antes da primeira.
-  configuracaoCarregar(REGISTO_DA_TAREFA, &erseTrabalho);
-  if (erseTrancar()) {
-    erseOpcao = erseTrabalho.opcaoTarifaria.valor;
-    erseDestrancar();
-  }
-
   //  A tabela em uso, decidida e validada antes de haver região ou mundo.
   erseEscolherTabela();
 
   for (;;) {
+    //  O dinheiro acorda-a quando o tarifário atual muda, para a opção não
+    //  esperar pelo quarto de hora seguinte.
     const int64_t esperaMs = ersePassagem();
-    vTaskDelay(pdMS_TO_TICKS(esperaMs));
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(esperaMs));
   }
 }
 

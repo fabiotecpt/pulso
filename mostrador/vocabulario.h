@@ -161,6 +161,13 @@ static const uint32_t PILHA_DO_AMBIENTE                = 4096;
 static const uint8_t  PRIORIDADE_DO_AMBIENTE           = 2;
 static const uint8_t  NUCLEO_DO_AMBIENTE               = 1;
 
+//  O dinheiro: as contas são de inteiros e pequenas; a leitura dos ficheiros
+//  dos tarifários usa o ArduinoJson, que reserva no heap (a PSRAM), e não na
+//  pilha. No núcleo 0, longe do ecrã, para as contas não lhe tirarem tempo.
+static const uint32_t PILHA_DO_DINHEIRO                = 4608;   // medidos 2820 B usados, com os dois ficheiros lidos
+static const uint8_t  PRIORIDADE_DO_DINHEIRO           = 1;
+static const uint8_t  NUCLEO_DO_DINHEIRO               = 0;
+
 // ============================================================================
 //  O ecrã
 // ============================================================================
@@ -270,6 +277,10 @@ static const uint16_t BLOCO_DO_ECRA          = 19000;
 //  O ambiente: os dados da tarefa nos primeiros 200 números, e os indicadores
 //  a seguir, pela fórmula de baixo.
 static const uint16_t BLOCO_DO_AMBIENTE      = 20000;
+
+//  O dinheiro: os dados da tarefa até ao 21099, o mês até hoje do 21100 e a
+//  estimativa do 21200, com os mesmos campos (DIN_PERIODO, no dinheiro_dados.h).
+static const uint16_t BLOCO_DO_DINHEIRO      = 21000;
 
 //  O arranque não é uma tarefa nem tem dados. Fica com o último bloco, para os
 //  logs dele ficarem no fim e não parecerem do codec_mundo. Nenhuma tarefa usa
@@ -518,6 +529,9 @@ enum : uint16_t {
 //  A ota: a versão a instalar, a que falhou e quantas vezes, e de onde veio a
 //  que corre. Tamanho fixo: só a última versão interessa.
 #define FICHEIRO_DA_OTA           "/ota.json"
+//  Os tarifários do dinheiro: os do cliente, que ele escreve, e os do servidor.
+#define FICHEIRO_DOS_TARIFARIOS_LOCAIS  "/tarifarios_local.json"
+#define FICHEIRO_DOS_TARIFARIOS_REMOTOS "/tarifarios_remoto.json"
 
 //  A gravação atómica escreve primeiro aqui, e troca no fim.
 #define SUFIXO_DO_TEMPORARIO      ".tmp"
@@ -566,6 +580,9 @@ enum : uint16_t {
 #define ROTA_OTA_INSTALAR         "/api/ota/instalar"   // ota: instalar a versão descarregada
 #define ROTA_REMOTA               "/api/remota"         // ligacao_remota: ativar ou desativar a ligação remota
 #define ROTA_ECRA_ADORMECER       "/api/ecra/adormecer" // ecra: simula um painel reiniciado; só em desenvolvimento
+#define ROTA_DINHEIRO_MODELO      "/api/dinheiro/modelo"      // dinheiro: os valores de partida de um tarifário novo
+#define ROTA_DINHEIRO_TARIFARIOS  "/api/dinheiro/tarifarios"  // dinheiro: gravar os tarifários do cliente
+#define ROTA_DINHEIRO_REMOTOS     "/api/dinheiro/remotos"     // dinheiro: os do servidor; só em desenvolvimento
 // ============================================================================
 //  Códigos de log
 // ============================================================================
@@ -598,6 +615,7 @@ static const uint16_t LOGS_DA_OTA           = BLOCO_DA_OTA / 10;
 static const uint16_t LOGS_DA_LIGACAO_REMOTA = BLOCO_DA_LIGACAO_REMOTA / 10;
 static const uint16_t LOGS_DO_ECRA          = BLOCO_DO_ECRA / 10;
 static const uint16_t LOGS_DO_AMBIENTE      = BLOCO_DO_AMBIENTE / 10;
+static const uint16_t LOGS_DO_DINHEIRO      = BLOCO_DO_DINHEIRO / 10;
 static const uint16_t LOGS_DO_ARRANQUE      = BLOCO_DO_ARRANQUE / 10;
 
 enum : uint16_t {
@@ -831,6 +849,13 @@ enum : uint16_t {
   LOG_RECONSTRUCAO_DO_AMBIENTE_FALHOU = LOGS_DO_AMBIENTE + 7,
   LOG_BARRAMENTO_DO_SENSOR_FALHOU     = LOGS_DO_AMBIENTE + 8,   // valor = esp_err_t
 
+  // --- o dinheiro -----------------------------------------------------------
+  //  O ficheiro é 1 o local e 2 o remoto.
+  LOG_TARIFARIOS_LIDOS                = LOGS_DO_DINHEIRO + 1,   // valor = ficheiro × 100 + tarifários aceites
+  LOG_TARIFARIOS_RECUSADOS            = LOGS_DO_DINHEIRO + 2,   // valor = ficheiro × 10000 + tarifário (do 1; 0 = o ficheiro) × 100 + motivo
+  LOG_TARIFARIOS_GRAVADOS             = LOGS_DO_DINHEIRO + 3,   // valor = ficheiro × 100 + tarifários
+  LOG_GRAVACAO_DOS_TARIFARIOS_FALHOU  = LOGS_DO_DINHEIRO + 4,   // valor = ficheiro
+
   // --- os logs --------------------------------------------------------------
   //  Saem todos da logs, que é a dona do conteúdo dos ficheiros dela; o
   //  armazenamento só lhe empresta as funções de ficheiro. O tradutor recusado
@@ -989,6 +1014,10 @@ static constexpr NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_RECONSTRUCAO_DO_AMBIENTE_CONCLUIDA, "Reconstrução do ambiente concluída"},
     {LOG_RECONSTRUCAO_DO_AMBIENTE_FALHOU, "Reconstrução do ambiente falhou"},
     {LOG_BARRAMENTO_DO_SENSOR_FALHOU, "Barramento do sensor não iniciado"},
+    {LOG_TARIFARIOS_LIDOS,          "Tarifários lidos"},
+    {LOG_TARIFARIOS_RECUSADOS,      "Tarifários recusados"},
+    {LOG_TARIFARIOS_GRAVADOS,       "Tarifários gravados"},
+    {LOG_GRAVACAO_DOS_TARIFARIOS_FALHOU, "Gravação dos tarifários falhou"},
 
     {LOG_FICHEIRO_DE_LOGS_CRIADO,   "Ficheiro de logs criado"},
     {LOG_FICHEIRO_DE_LOGS_APAGADO,  "Ficheiro de logs apagado"},

@@ -1548,6 +1548,8 @@ static bool armazenamentoPodeSairCru(const char* nome) {
   if (n >= s && strcmp(nome + n - s, SUFIXO_DO_TEMPORARIO) == 0) return false;
   if (strcmp(nome, FICHEIRO_DA_TABELA_ERSE + 1) == 0) return true;
   if (strcmp(nome, FICHEIRO_DA_OTA + 1) == 0) return true;
+  if (strcmp(nome, FICHEIRO_DOS_TARIFARIOS_LOCAIS + 1) == 0) return true;
+  if (strcmp(nome, FICHEIRO_DOS_TARIFARIOS_REMOTOS + 1) == 0) return true;
   if (armazenamentoComecaPor(nome, PREFIXO_LOGS)) return true;
   for (uint8_t f = 0; f < NUMERO_DE_FAMILIAS_DE_REGISTO; f++) {
     if (armazenamentoComecaPor(nome, ARMAZENAMENTO_FAMILIAS[f].prefixo)) return true;
@@ -1622,7 +1624,7 @@ static void armazenamentoRotaDescarregar(const PedidoDaRota& pedido, RespostaDaR
     return;
   }
   if (!armazenamentoPodeSairCru(nome)) {
-    resposta.erro(403, "só ficheiros de registos, de logs, a tabela da ERSE, o da ota e a configuração");
+    resposta.erro(403, "só ficheiros de registos, de logs, a tabela da ERSE, o da ota, os dos tarifários e a configuração");
     return;
   }
 

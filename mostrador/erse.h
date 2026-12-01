@@ -36,7 +36,8 @@ struct ClassificacaoDoPeriodo {
   PeriodoHorario periodoNoCicloDiario;
   PeriodoHorario periodoNoCicloSemanal;
   PeriodoHorario periodoNoCicloEmVigor;    // o diário ou o semanal, pelo ciclo do contador
-  PeriodoHorario periodoNaOpcaoTarifaria;
+  bool           temOpcaoTarifaria;        // há um tarifário atual do consumo (o dinheiro)
+  PeriodoHorario periodoNaOpcaoTarifaria;  // só com temOpcaoTarifaria
   int64_t        inicioDoQuartoEmUtc;      // o quarto de hora a que o UTC pertence
 };
 
@@ -50,6 +51,10 @@ void erseLer(EstadoErse& destino);
 //  A leitura parcial: a função recebe o estado debaixo da tranca e copia o que
 //  lhe interessa, e mais nada.
 void erseConsultar(void (*funcao)(const EstadoErse& estado, void* contexto), void* contexto);
+
+//  O dinheiro chama-a quando o tarifário atual do consumo muda: a erse acorda
+//  e lê a opção nova, sem esperar pelo quarto de hora seguinte.
+void erseAvisarOpcao();
 
 //  Os períodos do instante com este UTC, em segundos. Verdadeiro com a
 //  situação pronta. Corre na tarefa de quem chama e não espera por nada: lê as

@@ -24,14 +24,7 @@ OPCOES_LISTA(NumeroDeFases,
              OPCAO(FASES_MONOFASICO, "monofasico", "Monofásico"),
              OPCAO(FASES_TRIFASICO,  "trifasico",  "Trifásico"))
 
-//  Tirado do calendário ativo: CD é diário, CS é semanal. Desconhecido é um
-//  calendário lido sem erro que não começa por nenhum dos dois: o produto só
-//  trabalha com o diário e o semanal, e quem lê o ciclo trata o desconhecido
-//  como inválido.
-OPCOES_LISTA(CicloHorario,
-             OPCAO(CICLO_SEMANAL,      "semanal",      "Semanal"),
-             OPCAO(CICLO_DIARIO,       "diario",       "Diário"),
-             OPCAO(CICLO_DESCONHECIDO, "desconhecido", "Desconhecido"))
+//  A CicloHorario é partilhada com o dinheiro (opcoes_partilhadas.h).
 
 //  Tirado do algarismo do calendário ativo: "CD3T" são três períodos. O valor
 //  é o número de períodos. Desconhecido é um calendário lido sem erro que ali

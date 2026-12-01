@@ -49,6 +49,21 @@
 OPCOES_PARTILHADAS(PeriodoHorario, LISTA_PERIODO_HORARIO)
 
 // ============================================================================
+//  CicloHorario — a sondagem_mundo (o ciclo do contador, 9006) e o dinheiro
+// ============================================================================
+//  Tirado do calendário ativo: CD é diário, CS é semanal. Desconhecido é um
+//  calendário lido sem erro que não começa por nenhum dos dois: o produto só
+//  trabalha com o diário e o semanal, e quem lê o ciclo trata o desconhecido
+//  como inválido. O semanal e o diário são também os índices das folhas da
+//  erse, e por isso ficam 0 e 1.
+#define LISTA_CICLO_HORARIO(OPCAO)                                          \
+  OPCAO(CICLO_SEMANAL,      0, "semanal",      "Semanal")                   \
+  OPCAO(CICLO_DIARIO,       1, "diario",       "Diário")                    \
+  OPCAO(CICLO_DESCONHECIDO, 2, "desconhecido", "Desconhecido")
+
+OPCOES_PARTILHADAS(CicloHorario, LISTA_CICLO_HORARIO)
+
+// ============================================================================
 //  OrigemDoValor — a agregacao_eletrica e o ambiente
 // ============================================================================
 //  De onde veio um extremo dos indicadores:

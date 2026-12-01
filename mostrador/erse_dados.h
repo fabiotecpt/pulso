@@ -11,12 +11,14 @@
 //                        sempre os dois. É por eles que se acumula, e o
 //                        histórico serve qualquer opção nos dois ciclos.
 //    no ciclo em vigor   o do ciclo do contador (9006): um dos dois de cima.
-//    na opção tarifária  o que se aplica ao cliente: a opção dele, no ciclo do
-//                        contador (9006). No tri é o próprio período; no bi é
-//                        vazio ou fora de vazio; no simples é simples.
+//    na opção tarifária  o que se aplica ao cliente: a opção do tarifário
+//                        atual do consumo (o dinheiro), no ciclo do contador
+//                        (9006). No tri é o próprio período; no bi é vazio ou
+//                        fora de vazio; no simples é simples.
 //
 //  Saem todos juntos ou não sai nenhum: sem a situação pronta, ficam sem
-//  valor, e a situação diz o que falta.
+//  valor, e a situação diz o que falta. O da opção tarifária fica também sem
+//  valor sem tarifário atual.
 // ============================================================================
 
 // ============================================================================
@@ -99,17 +101,16 @@ DADO(int64_t, inicioDoQuartoEmUtc, BLOCO_DA_ERSE + 6, 1, SEM_VALOR,
      .grupo = "periodos", .tempo = TEMPO_ISO_DE_UTC)
 
 // ============================================================================
-//  A opção tarifária — parâmetro
+//  A opção tarifária
 // ============================================================================
-//  É da erse porque é ela que diz o período aplicável. Mudá-la grava e
-//  reinicia, como qualquer parâmetro.
+//  É da erse porque é ela que diz o período aplicável, mas não se configura:
+//  é a opção do tarifário atual do consumo, que a erse lê do dinheiro a cada
+//  passagem. Sem tarifário atual fica sem valor, e o período na opção também.
+//  Muda sem reiniciar: os baldes da agregacao_energia não dependem dela.
 
-DADO(OpcaoTarifaria, opcaoTarifaria, BLOCO_DA_ERSE + 7, 1, OPCAO_SIMPLES,
-     .rotulo = "Opção tarifária", .leitura = CANAIS_DE_PARAMETRO,
-     .escrita = CANAIS_DE_CONFIGURACAO, .ficheiro = FICHEIRO_CONFIGURACAO,
-     .grupo = "opcao_tarifaria",
-     .ajuda = "A opção contratada com o comercializador. O contador conta sempre em "
-              "tri-horário; a opção só muda o período em vigor.")
+DADO(OpcaoTarifaria, opcaoTarifaria, BLOCO_DA_ERSE + 7, 1, SEM_VALOR,
+     .rotulo = "Opção tarifária", .leitura = CANAIS_DE_CONSULTA | ECRA,
+     .grupo = "opcao_tarifaria")
 
 // ============================================================================
 //  A tabela

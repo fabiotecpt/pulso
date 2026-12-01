@@ -36,7 +36,7 @@ static constexpr uint8_t ORIGEM_REMOTA = 1u << 1;   // a ligacao_remota: o túne
 static constexpr uint8_t METODO_DA_ROTA_GET  = 1u << 0;
 static constexpr uint8_t METODO_DA_ROTA_POST = 1u << 1;
 
-static const uint8_t NUMERO_MAXIMO_DE_ROTAS              = 16;
+static const uint8_t NUMERO_MAXIMO_DE_ROTAS              = 20;
 static const uint8_t NUMERO_MAXIMO_DE_PARAMETROS_DA_ROTA = 12;
 
 // --- o pedido ----------------------------------------------------------------
