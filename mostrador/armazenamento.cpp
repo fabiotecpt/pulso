@@ -1673,8 +1673,12 @@ static const ArgumentoDaRota ARMAZENAMENTO_ARGUMENTOS_DE_DESCARREGAR[] = {
     {"formato", "bin|texto", "num ficheiro dos logs, texto dá-o traduzido, com as linhas da consola (logs-NNNNNN.txt)"},
     {"origem", "flash|codigo", "na tabela_erse.json: a gravada na flash (por omissão) ou a do código do firmware"}};
 
+//  As famílias que o /api/ler aceita, escritas uma vez para a lista do /api e para o erro.
+static const char ARMAZENAMENTO_FAMILIAS_DO_LER[] =
+    "energia|tri_energia|mono_eletrico|tri_eletrico|mono_extremos|tri_extremos|ambiente";
+
 static const ArgumentoDaRota ARMAZENAMENTO_ARGUMENTOS_DE_LER[] = {
-    {"familia", "energia|tri_energia|mono_eletrico|tri_eletrico|mono_extremos|tri_extremos", "a família dos registos"},
+    {"familia", ARMAZENAMENTO_FAMILIAS_DO_LER, "a família dos registos"},
     {"desde", "UTC, em segundos", "o primeiro registo, arredondado ao limite do intervalo"},
     {"quantos", "1 a 65535", "quantos registos; para no agora"}};
 
@@ -1687,8 +1691,7 @@ static void armazenamentoRotaLer(const PedidoDaRota& pedido, RespostaDaRota& res
   const Opcao* opcao          = (textoDaFamilia != nullptr) ? opcaoDoTexto(&LISTA_DE_FamiliaDeRegisto, textoDaFamilia)
                                                             : nullptr;
   if (opcao == nullptr) {
-    resposta.erroDoArgumento("familia", textoDaFamilia,
-                             "energia|tri_energia|mono_eletrico|tri_eletrico|mono_extremos|tri_extremos");
+    resposta.erroDoArgumento("familia", textoDaFamilia, ARMAZENAMENTO_FAMILIAS_DO_LER);
     return;
   }
   const char* textoDesde   = pedido.parametro("desde");
