@@ -17,8 +17,7 @@
    - 3.3. `tri` e `tri_exp` fazem as fases a partir do total: a energia e a aparente repartem-se por pesos fixos, e as tensões das fases 2 e 3 são a da fase 1 com um desvio. As famílias trifásicas dos registos fazem-se das monofásicas.
    - 3.4. Servem para ver a página, e não provam nada sobre esses contadores.
    - 3.5. Na mesma zona escolhe-se a subscrição, que ainda não existe no Mostrador. Fica só nesse browser.
-
-3.6. **Ver como num telemóvel**: o ícone do telemóvel, na barra, ou a escolha na Configuração, abre a página dentro de uma moldura com o tamanho de um telemóvel (360 × 780, 390 × 844 ou 430 × 932). Lá dentro, as regras de largura do CSS valem como num telemóvel. Num ecrã mais baixo, a moldura encolhe para caber, sem mudar as medidas lá dentro. Fica guardado nesse browser até se voltar ao ecrã inteiro.
+   - 3.6. **Ver como num telemóvel**: o ícone do telemóvel, na barra, ou a escolha na Configuração, abre a página dentro de uma moldura com o tamanho de um telemóvel (360 × 780, 390 × 844 ou 430 × 932). Lá dentro, as regras de largura do CSS valem como num telemóvel. Num ecrã mais baixo, a moldura encolhe para caber, sem mudar as medidas lá dentro. Fica guardado nesse browser até se voltar ao ecrã inteiro.
 
 4. **Os ficheiros**: scripts simples, sem módulos nem compilação, para a junção num ficheiro só ser pô-los uns a seguir aos outros, pela ordem do `index.html`.
    - 4.1. `index.html`, `estilo.css`: a moldura e o aspeto (o tema claro e o escuro, as cores dos períodos e das fases).
