@@ -1,6 +1,8 @@
-# Protótipo do dinheiro
+# A página
 
-A página dos custos fora do firmware: o formato dos tarifários, os passos para os escrever, a comparação e as contas, como ficaram validados com o utilizador (documentação do dinheiro, 21). É a referência para a página e para as contas do firmware; não lê o código de `mostrador`.
+A página do produto, servida pela flash do Mostrador e, pelo túnel, pelo `servidor_pulso`. Faz-se no PC, uma secção de cada vez, e só no fim de cada uma vai para o firmware (documentação geral, a página).
+
+Hoje é ainda o protótipo dos custos: o formato dos tarifários, os passos para os escrever, a comparação e as contas, como ficaram validados com o utilizador (documentação do dinheiro, 21). É a referência para as contas do firmware; não lê o código de `mostrador`.
 
 ## Como se abre
 

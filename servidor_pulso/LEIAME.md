@@ -16,7 +16,7 @@
 | `ferramentas\mostrador_simulado.js` | um Mostrador a fingir, para ensaiar sem a placa |
 | `ferramentas\copiar_letras.js` | copia as letras dos pacotes do npm para `publico` |
 
-3. **Instalar**, na pasta `servidor`: `npm install`. A conta da Cloudflare entra com `npx wrangler login` (no browser, com o fabiotecpt@gmail.com).
+3. **Instalar**, na pasta `servidor_pulso`: `npm install`. A conta da Cloudflare entra com `npx wrangler login` (no browser, com o fabiotecpt@gmail.com).
 
 4. **Ensaiar em local**, sem emails: o `.dev.vars` (fora do git) leva `DESENVOLVIMENTO=1`, e os códigos aparecem na consola.
    ```

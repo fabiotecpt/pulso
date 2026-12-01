@@ -5,7 +5,7 @@
 //  inteiros, para dar o mesmo na placa, no PC (o ensaio das faturas) e, mais
 //  tarde, no browser (o motor em WebAssembly, para um intervalo qualquer).
 //
-//  É A CONTA DO PROTÓTIPO DA PÁGINA (ferramentas\prototipo_dinheiro), portada
+//  É A CONTA DO PROTÓTIPO DA PÁGINA (pasta pagina), portada
 //  tal como está: as linhas não se arredondam, e o total arredonda-se só no
 //  fim, ao cêntimo. O IVA soma-se por taxa: a base de cada taxa vezes a taxa.
 //

@@ -2,7 +2,7 @@
 //  ensaio_contas.cpp — As contas do dinheiro, fora da placa
 //
 //  Compila-se com o contas_do_dinheiro.cpp para wasm32 e corre no Node. Refaz
-//  as duas faturas do ensaio.js do protótipo (ferramentas\prototipo_dinheiro),
+//  as duas faturas do ensaio.js da página (pasta pagina),
 //  com os mesmos tarifários e os mesmos consumos: a de abril aceita até 2
 //  cêntimos (ela arredonda linha a linha), a de janeiro tem de bater ao
 //  cêntimo. Confere também o excedente e o consumo e o excedente por hora.
