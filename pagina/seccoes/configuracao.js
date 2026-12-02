@@ -17,6 +17,8 @@ Pulso.seccao({
       add(sim, h('div', { class: 'row between' }, h('h3', {}, 'Só no PC: simular'), h('span', { class: 'tag ex' }, 'abrir.js')),
         escolha('O mundo do contador', P.pc.mundos.map(m => [m, P.nomeDoMundo(m)]), P.pc.mundo, m => P.mudarMundo(m),
           'A bancada é monofásica com exportação, e passa tal como está. Os outros três inventam as fases e tiram a exportação a partir dela: servem para ver a página, e não provam nada sobre esses contadores.'),
+        escolha('O sentido', Object.entries(P.SENTIDOS), P.pc.sentido || 'mostrador', s => P.mudarSentido(s),
+          'Força a ativa a importar ou a exportar, para ver os dois efeitos na página. A exportar, num trifásico, uma fase injeta e as outras consomem, e o "rende agora" calcula-se a 0,10 €/kWh. Sem exportação no mundo, a exportar não se aplica.'),
         escolha('A subscrição', [['mostrador', 'A do Mostrador'], ['ativa', 'Ativa'], ['inativa', 'Inativa']], P.subscricaoForcada(), s => { P.guardar('sim.subscricao', s); P.reabrir(); },
           `Por omissão, a do Mostrador (agora ${P.mundo.subscricao ? 'ativa' : 'inativa'}). Ativa ou inativa forçam-na só nesta página e neste browser, para ensaiar: o Mostrador não muda.`),
         escolha('Ver como num telemóvel', [['', 'Não'], ...P.TAMANHOS_DE_TELEMOVEL.map(t => [String(t[0]), `${t[2]}, ${t[0]} × ${t[1]}`])], String((P.telemovel() || [''])[0]),

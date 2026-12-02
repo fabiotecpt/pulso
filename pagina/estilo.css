@@ -182,51 +182,37 @@ tr.open td{background:var(--accent-soft)}
 tr.isatual td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
 tr.det>td{padding:12px;background:var(--bg)}
 
-/* o Agora */
-.agora{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px;align-items:stretch}
+/* o Agora: em cima, a potência ativa (o fluxo) e a aparente lado a lado; por baixo, os outros cartões */
+.agora{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px;align-items:stretch}
 @media (max-width:900px){.agora{grid-template-columns:1fr}}
-.agora .panel{justify-content:center}
-.fluxo{width:100%;max-width:460px;margin:0 auto;display:block;overflow:visible}
+.fluxo{width:100%;max-width:440px;margin:0 auto;display:block;overflow:visible}
 .fluxo .desenho{fill:none;stroke:var(--muted);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .fluxo text{font-family:var(--f-display);font-size:16px;font-weight:600;text-anchor:middle}
-.fluxo .sol{transition:opacity .4s}
 @keyframes pisca{0%,100%{opacity:1}50%{opacity:.3}}
 .fluxo .sol.aceso{animation:pisca 2.4s ease-in-out infinite}
-.medidor{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px}
-.medidor .grafico{height:240px}
-.medidor .centro{position:absolute;top:46%;left:0;right:0;text-align:center;transform:translateY(-50%);pointer-events:none}
-.medidor .centro b{display:block;font-family:var(--f-display);font-size:2.6rem;font-weight:600;line-height:1}
-.medidor .centro b em{font-size:1rem;font-style:normal;color:var(--muted);font-weight:500;margin-left:4px}
-.medidor .centro span{font-size:.85rem;color:var(--muted);font-weight:600}
-.medidor .centro span.sol{color:var(--sun)}
-@media (max-width:640px){.medidor .grafico{height:200px}.medidor .centro b{font-size:2.2rem}}
-.agora .maximo{font-size:.8rem;color:var(--muted);margin-top:-18px;text-align:center}
-/* a barra das próximas 24 h, nas cores dos períodos */
-.dia24 .frase{font-weight:600}
-.dia24 .frase i{font-style:normal;padding:1px 9px;border-radius:999px;color:#fff}
-.dia24 .faixa{display:flex;height:12px;border-radius:6px;overflow:hidden;margin-top:10px}
-.dia24 .horas{position:relative;height:16px;font-size:.74rem;color:var(--muted);margin-top:4px}
-.dia24 .horas span{position:absolute;transform:translateX(-50%);white-space:nowrap}
-.dia24 .horas span:first-child{transform:none}
-/* os quatro cartões */
-.cartoes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:12px}
+/* os cartões: o nome à esquerda, o valor à direita e as fases por baixo dele, todos iguais */
+.cartoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+@media (max-width:700px){.cartoes{grid-template-columns:1fr}}
 .cartao{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:2px;min-width:0;box-shadow:var(--shadow)}
-.cartao .topo{display:flex;align-items:center;gap:8px;font-family:var(--f-display);font-weight:600;font-size:1rem;margin-bottom:6px}
+.cartao .topo{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-family:var(--f-display);font-weight:600;font-size:1rem;margin-bottom:6px}
 .cartao .topo .ico{display:inline-flex;padding:6px;border-radius:10px;background:var(--accent-soft);color:var(--accent)}
-.cartao.sol .topo .ico{background:var(--sun-soft);color:var(--sun)}
+.cartao .topo .direita{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-family:var(--f-body);font-size:.8rem;font-weight:600;color:var(--muted)}
+.cartao .meio{flex:1;display:flex;align-items:center;justify-content:center;padding:6px 0}
 .cartao .linha{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:5px 6px;margin:0 -6px;border-radius:8px}
 .cartao .linha.click{cursor:pointer}
 .cartao .linha.click:hover{background:var(--sunk)}
-.cartao .linha small{color:var(--muted);font-size:.84rem}
+.cartao .linha small{color:var(--muted);font-size:.86rem}
+.cartao .linha .v{text-align:right;min-width:0}
 .cartao .linha b{font-family:var(--f-display);font-weight:600;font-size:1.15rem;white-space:nowrap}
 .cartao .linha b em{font-style:normal;font-size:.8rem;color:var(--muted);font-weight:500;margin-left:3px;font-family:var(--f-body)}
-.cartao .linha.grande b{font-size:1.6rem}
-.cartao .linha b.eur{color:var(--accent)} .cartao .linha b.sol{color:var(--sun)}
-.cartao .det{font-size:.8rem;color:var(--muted)}
-.cartao .oferta{margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--good-bg);color:var(--good);font-weight:600;font-size:.86rem;cursor:pointer}
-.cartao .oferta.nenhuma{background:var(--sunk);color:var(--muted);font-weight:500;cursor:default}
+.cartao .linha .f{font-size:.8rem;color:var(--muted);white-space:nowrap}
+.cartao .alto{color:var(--bad)}
+.cartao .oferta{margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--good-bg);color:var(--good);font-weight:600;font-size:.86rem}
+.cartao .oferta[role=link]{cursor:pointer}
 .cartao .pe{margin-top:8px}
-.repartida{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--sunk);margin:4px 0 2px}
+/* uma barra repartida (o espaço da flash, no Armazenamento) */
+.repartida{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--sunk)}
+
 /* a marca da subscrição e o balão das funcionalidades */
 .marca-sub{position:relative;display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:4px 11px;font-size:.78rem;font-weight:700;cursor:pointer;
   background:var(--sunk);color:var(--muted)}

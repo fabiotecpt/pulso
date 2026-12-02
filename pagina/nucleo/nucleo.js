@@ -172,6 +172,12 @@ const Pulso = (() => {
     await fetch('/simular?mundo=' + encodeURIComponent(m), { method: 'POST' });
     await lerSimulador(); await lerMundo(); abrir(atual, true);
   };
+  // O sentido: o do Mostrador, ou forçado a importar ou a exportar (o abrir.js troca o sinal).
+  P.mudarSentido = async (s) => {
+    await fetch('/simular?sentido=' + encodeURIComponent(s), { method: 'POST' });
+    await lerSimulador(); abrir(atual, true);
+  };
+  P.SENTIDOS = { mostrador: 'O do Mostrador', importar: 'A importar', exportar: 'A exportar' };
   P.MAX_DIAS_SEM_SUBSCRICAO = 31;
   // Ver como num telemóvel: a página abre-se dentro de si própria, numa moldura do tamanho de um
   // telemóvel, para as regras de largura do CSS valerem como lá. Só no PC, e guarda-se neste browser.
@@ -249,11 +255,14 @@ const Pulso = (() => {
         itemDaBarra('Tema: ' + rot, ico, () => P.mudarTema(TEMAS[(i + 1) % 3][0]))));
   }
 
-  // O título de cada secção, com o aviso do mundo simulado.
+  // Os avisos do que o simulador do PC está a mudar: o mundo e o sentido.
+  P.avisosDoSimulador = () => !P.pc ? null : [
+    P.pc.mundo !== 'mono_exp' ? h('span', { class: 'aviso-mundo', title: 'Simulado pelo abrir.js: os dados das fases e da exportação são inventados a partir da bancada' }, 'Mundo simulado: ' + P.nomeDoMundo(P.pc.mundo)) : null,
+    P.pc.sentido && P.pc.sentido !== 'mostrador' ? h('span', { class: 'aviso-mundo', title: 'Forçado pelo abrir.js' }, 'Sentido forçado: ' + P.SENTIDOS[P.pc.sentido].toLowerCase()) : null];
+  // O título de cada secção, com os avisos do simulador.
   P.cabeca = (titulo, sub, ...direita) => h('div', { class: 'cabeca' },
     h('div', { class: 't' }, h('h2', {}, titulo), sub ? h('small', {}, sub) : null),
-    h('div', { class: 'row' }, direita,
-      P.pc && P.pc.mundo !== 'mono_exp' ? h('span', { class: 'aviso-mundo', title: 'Simulado pelo abrir.js: os dados das fases e da exportação são inventados a partir da bancada' }, 'Mundo simulado: ' + P.nomeDoMundo(P.pc.mundo)) : null));
+    h('div', { class: 'row' }, direita, P.avisosDoSimulador()));
   P.nomeDoMundo = m => ({ mono: 'monofásico sem exportação', mono_exp: 'monofásico com exportação', tri: 'trifásico sem exportação', tri_exp: 'trifásico com exportação' })[m] || m;
   P.carregar = (texto = 'A ler do Mostrador…') => h('div', { class: 'carregar' }, texto);
   P.falha = e => h('div', { class: 'falha', role: 'alert' }, 'Não foi possível ler do Mostrador. ', h('span', { style: 'font-weight:400' }, e && e.message || String(e)));
@@ -278,7 +287,12 @@ const Pulso = (() => {
     if (P.pc) desenharBarra();
     try { await lerMundo(); } catch (e) { troca(v, P.falha(e)); }
     // O mundo relê-se de minuto a minuto: a opção tarifária muda quando muda o tarifário atual.
-    setInterval(() => lerMundo().catch(() => {}), 60000);
+    // Se o mundo mudar (só no simulador do PC: no contador não muda em execução), a secção reabre-se para ele.
+    setInterval(async () => {
+      const antes = M.tri + '|' + M.exporta;
+      try { await lerMundo(); } catch (e) { return; }
+      if (M.tri + '|' + M.exporta !== antes) abrir(atual, true);
+    }, 60000);
     const ir = () => abrir(location.hash.slice(1) || 'agora');
     window.addEventListener('hashchange', ir); ir();
   };

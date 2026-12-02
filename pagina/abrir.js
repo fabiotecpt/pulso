@@ -14,6 +14,11 @@
 // No trifásico, as fases fazem-se do total: a energia e a aparente repartem-se por pesos fixos,
 // e as tensões das fases 2 e 3 são a da fase 1 com um desvio. Serve para ver a página, e não
 // prova nada sobre um contador trifásico.
+//
+// O sentido: o do Mostrador, ou forçado a importar ou a exportar, para ver os efeitos dos dois na
+// página (as bolas ao contrário, o sol, o "rende agora"). A exportar, num trifásico, uma fase injeta
+// e as outras duas consomem; o "rende agora" (21024) inventa-se a 0,10 €/kWh. Sem exportação no
+// mundo, a exportar não se aplica.
 
 const http = require('http'), fs = require('fs'), path = require('path'), url = require('url');
 
@@ -22,6 +27,8 @@ const PORTA = Number(arg('porta') || 8080);
 const MOSTRADOR = arg('mostrador') || '192.168.1.200';
 const MUNDOS = ['mono_exp', 'mono', 'tri', 'tri_exp'];
 let mundo = MUNDOS.includes(arg('mundo')) ? arg('mundo') : 'mono_exp';
+const SENTIDOS = ['mostrador', 'importar', 'exportar'];
+let sentido = 'mostrador';
 const RAIZ = __dirname;
 
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -76,6 +83,12 @@ for (let f = 0; f < 3; f++) {
   }
   for (const base of [15210, 15410]) { const b = base + 40 + 40 * f; der(b, base, peso(PESOS_DA_APARENTE[f])); der(b + 2, base + 2, peso(PESOS_DA_APARENTE[f])); }
 }
+// a energia de hoje por fase (o consumo e o excedente, no total e por período): a fase f é o número + 100 × f
+for (let f = 0; f < 3; f++) {
+  for (const n of [11200, 11201, 11202, 11203, 11209, 11211, 11212, 11213, 11219]) der(n + 100 * (f + 1), n, peso(PESOS_DO_A_MAIS[f]));
+  for (const n of [11220, 11221, 11222, 11223, 11229, 11231, 11232, 11233, 11239]) der(n + 100 * (f + 1), n, peso(PESOS_DO_A_MENOS[f]));
+  der(124 + f, 123, v => v);   // o fator de potência de cada fase: o do total
+}
 der(114, 109, v => v == null ? null : Math.round(v / PESOS_DA_APARENTE[0]));   // a soma das correntes
 der(15091, 15090, v => v == null ? null : Math.round(v / 3));                   // o limiar do ICP por fase
 const MAPA_DERIVADOS = new Map(DERIVADOS.map(([n, fonte, f]) => [n, { fonte, f }]));
@@ -109,7 +122,20 @@ function simularEstados(corpoTexto, pedidos) {
     const a = valorDe(121), e = valorDe(122); if (a != null || e != null) muda[121] = { existe: true, valor: Math.max(a || 0, e || 0) };
     const sa = valorDe(177), se = valorDe(178); if (sa != null || se != null) muda[177] = { existe: true, valor: Math.max(sa || 0, se || 0) };
   }
-  const existeNoMundo = (n) => !((!exporta() && eDeExportacao(n)) || (!tri() && eDasFases(n)));
+  // o sentido forçado: o sinal da ativa e, no trifásico, o das fases
+  if (sentido !== 'mostrador') {
+    const p = valorDe(1001);
+    if (p != null) {
+      const alvo = sentido === 'exportar' && exporta() ? -Math.abs(p || 1500) : Math.abs(p);
+      muda[1001] = { existe: true, valor: alvo };
+      if (tri()) {
+        const fases = alvo < 0 ? [alvo * 1.3, -alvo * 0.2, -alvo * 0.1] : PESOS_DA_APARENTE.map(w => alvo * w);
+        fases.forEach((v, f) => { muda[1002 + f] = { existe: true, valor: Math.round(v) }; });
+      }
+      if (alvo < 0) muda[21024] = { existe: true, valor: Math.round(-alvo / 10) };   // milésimos de €/h, a 0,10 €/kWh
+    }
+  }
+  const existeNoMundo = (n) =>!((!exporta() && eDeExportacao(n)) || (!tri() && eDasFases(n)));
   if (j.valores) {
     const inex = new Set(j.inexistentes || []);
     for (const k of Object.keys(j.valores)) {
@@ -189,7 +215,7 @@ const FONTE_DA_FAMILIA = { tri_energia: 'energia', tri_eletrico: 'mono_eletrico'
 async function passarApi(req, res, corpo) {
   const u = url.parse(req.url, true);
   let caminho = req.url;
-  const simula = mundo !== 'mono_exp';
+  const simula = mundo !== 'mono_exp' || sentido !== 'mostrador';
   let pedidos = null, familia = null;
 
   if (simula && u.pathname === '/api/estados' && (u.query.formato || 'json') === 'json') {
@@ -198,6 +224,7 @@ async function passarApi(req, res, corpo) {
     if (q.numeros) {
       const ns = q.numeros.split(',').map(Number), set = new Set(ns);
       for (const n of ns) { const d = MAPA_DERIVADOS.get(n); if (d && !set.has(d.fonte)) { set.add(d.fonte); pedidos.extra.push(d.fonte); } }
+      if ([1001, 1002, 1003, 1004, 21024].some(n => ns.includes(n)) && !set.has(1001)) { set.add(1001); pedidos.extra.push(1001); }
       if (ns.includes(1001) || ns.includes(121)) for (const x of [121, 122, 177, 178, 1005, 1001]) if (!set.has(x)) { set.add(x); pedidos.extra.push(x); }
       q.numeros = [...set].join(',');
     }
@@ -246,8 +273,9 @@ http.createServer((req, res) => {
       if (u.pathname === '/simular') {
         // GET diz o mundo; POST ?mundo=… muda-o. Só existe no PC: a página só mostra a escolha quando o encontra.
         if (req.method === 'POST' && MUNDOS.includes(u.query.mundo)) { mundo = u.query.mundo; console.log('Mundo:', mundo); }
+        if (req.method === 'POST' && SENTIDOS.includes(u.query.sentido)) { sentido = u.query.sentido; console.log('Sentido:', sentido); }
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-        return res.end(JSON.stringify({ mundo, mundos: MUNDOS, mostrador: MOSTRADOR }));
+        return res.end(JSON.stringify({ mundo, mundos: MUNDOS, sentido, sentidos: SENTIDOS, mostrador: MOSTRADOR }));
       }
       if (u.pathname.startsWith('/api')) return await passarApi(req, res, corpo);
       servirFicheiro(req, res);
