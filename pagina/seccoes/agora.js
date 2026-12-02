@@ -15,6 +15,8 @@ Pulso.seccao({
     const N = {
       ativa: 1001, fases: [1002, 1003, 1004], aparente: 1005, aparenteF: [1006, 1007, 1008],
       maxHoje: 15210, maxHojeF: [15250, 15290, 15330],
+      // o consumo fantasma: a ativa mínima da última janela que fechou, e as horas da janela (incluídas)
+      fantasma: 15071, fantasmaF: [15073, 15075, 15077], janelaInicio: 15002, janelaFim: 15003,
       v: [108, 110, 112], i: [109, 111, 113], freq: 127, fp: 123, fpF: fase(123),
       periodo: 10005, consumoHora: 21020, excedenteHora: 21024,
       faturaTotal: 21102, estimativaTotal: 21202, poupaConsumo: 21203, poupaCombinado: 21205,
@@ -100,15 +102,25 @@ Pulso.seccao({
     const kwh = wh => wh == null ? '—' : P.kwh(wh);
 
     const elAparente = h('div', { class: 'cartao' }), elDinheiro = h('div', { class: 'cartao' }), elHoje = h('div', { class: 'cartao' });
-    const elRede = h('div', { class: 'cartao' }), elCasa = h('div', { class: 'cartao' });
+    const elRede = h('div', { class: 'cartao' }), elCasa = h('div', { class: 'cartao' }), elFantasma = h('div');
     P.add(v, h('div', { class: 'agora' },
-      h('div', { class: 'cartao' }, topo('Potência ativa', 'energia', P.avisosDoSimulador(), vivo), h('div', { class: 'meio' }, fluxo)),
+      h('div', { class: 'cartao' }, topo('Potência ativa', 'energia', P.avisosDoSimulador(), vivo), h('div', { class: 'meio' }, fluxo), elFantasma),
       elAparente),
       h('div', { class: 'cartoes' }, elDinheiro, elHoje, elRede, elCasa));
     const marca = h('div', { class: 'pe' }, P.marcaDaSubscricao());
     // As explicações criam-se uma vez: refeitas a cada leitura, o balão fechava-se sozinho.
     const DESFASADAS = 'O contador não dá todas as grandezas no mesmo instante: lê-as uma a seguir à outra. Por isso, por momentos, os valores podem não bater certo entre si, sobretudo quando se liga ou desliga um aparelho.';
     const infoAparente = P.botaoInfo(DESFASADAS, { abaixo: true }), infoRede = P.botaoInfo(DESFASADAS, { abaixo: true });
+    // O consumo fantasma: o texto do ⓘ diz as horas da janela, lidas dos parâmetros (as duas horas incluídas:
+    // 3 e 4 é das 03:00 às 04:59); "madrugada" quando a janela cabe entre a meia-noite e as 06:59, "noite"
+    // quando atravessa a meia-noite (um início depois do fim), e de resto "medição".
+    const infoFantasma = P.botaoInfo('', { fundo: true });
+    function explicarFantasma(ini, fim) {
+      if (ini == null || fim == null) return;
+      const hh = n => String(n).padStart(2, '0'), quando = ini > fim ? 'da última noite' : fim <= 6 ? 'da última madrugada' : 'da última medição';
+      infoFantasma.querySelector('.balao').textContent = `O consumo mais baixo ${quando}, entre as ${hh(ini)}:00 e as ${hh(fim)}:59. `
+        + 'É o que gastam os aparelhos que nunca se desligam: o frigorífico, o router e tudo o que fica em espera.';
+    }
 
     // O período em vigor é o do Mostrador (`periodoTarifario`, 10005); a hora a que muda calcula-se aqui,
     // pela tabela da ERSE na hora legal da região (a conta provisória da energia). Se a conta não der o
@@ -126,7 +138,8 @@ Pulso.seccao({
       while (i < 96 && cls(q0 + i) === agora) i++;
       const nome = l => (per.find(p => p[0] === l) || [l, l])[1];
       const bate = LETRA[periodo] === agora;
-      mudanca = { agora: P.textoDe(N.periodo, periodo), proximo: bate && i < 96 ? nome(cls(q0 + i)) : null,
+      const NOMES = { vazio: 'Vazio', cheia: 'Cheia', ponta: 'Ponta', fora_de_vazio: 'Fora de vazio' };
+      mudanca = { agora: NOMES[periodo] || P.textoDe(N.periodo, periodo), proximo: bate && i < 96 ? nome(cls(q0 + i)) : null,
         hora: P.horaLegal((q0 + i) * 900 * 1000, { hour: '2-digit', minute: '2-digit' }) };
       if (!bate) console.warn('O período da página não bate com o do Mostrador:', agora, periodo);
       return mudanca;
@@ -153,6 +166,9 @@ Pulso.seccao({
       const kva = (M.kva || 0) * 1000, kvaF = kva / 3;
       const lista = ns => ns.map(n => x[n]);
       const maxF = lista(N.maxHojeF), apF = lista(N.aparenteF);
+      explicarFantasma(x[N.janelaInicio], x[N.janelaFim]);
+      P.troca(elFantasma, linha({ rot: ['Consumo fantasma ', infoFantasma], val: va(x[N.fantasma]), uni: x[N.fantasma] != null && Math.abs(x[N.fantasma]) >= 10000 ? 'kW' : 'W',
+        fases: lista(N.fantasmaF).map(va) }));
       P.troca(elAparente, h('div', { class: 'topo' }, h('span', { class: 'ico' }, P.svg('potencia', 18)), 'Potência aparente', infoAparente),
         linha({ rot: 'Agora', val: va(x[N.aparente]), uni: uva(x[N.aparente]), fases: apF.map(va), ir: 'potencia',
           alto: x[N.aparente] > kva, altoF: apF.map(w => w > kvaF) }),

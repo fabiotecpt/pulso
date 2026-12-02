@@ -88,6 +88,7 @@ for (let f = 0; f < 3; f++) {
   for (const n of [11200, 11201, 11202, 11203, 11209, 11211, 11212, 11213, 11219]) der(n + 100 * (f + 1), n, peso(PESOS_DO_A_MAIS[f]));
   for (const n of [11220, 11221, 11222, 11223, 11229, 11231, 11232, 11233, 11239]) der(n + 100 * (f + 1), n, peso(PESOS_DO_A_MENOS[f]));
   der(124 + f, 123, v => v);   // o fator de potência de cada fase: o do total
+  der(15073 + 2 * f, 15071, peso(PESOS_DA_APARENTE[f]));   // o consumo fantasma de cada fase
 }
 der(114, 109, v => v == null ? null : Math.round(v / PESOS_DA_APARENTE[0]));   // a soma das correntes
 der(15091, 15090, v => v == null ? null : Math.round(v / 3));                   // o limiar do ICP por fase

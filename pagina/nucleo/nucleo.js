@@ -83,12 +83,15 @@ const Pulso = (() => {
   const acertar = iso => { if (iso) desvioDoRelogio = Date.parse(iso) - Date.now(); };
   P.agoraUtc = () => Math.floor((Date.now() + desvioDoRelogio) / 1000);
 
-  // Os estados pela forma compacta, até 64 números por pedido. Devolve { v: {n: valor}, inexistentes: Set,
+  // Os estados pela forma compacta, até LOTE números por pedido. Devolve { v: {n: valor}, inexistentes: Set,
   // nascimentos: {n: ISO} }: o nascimento é o instante em que o valor foi obtido, nos dados que o declaram.
+  // O Mostrador aceita endereços até 512 caracteres: 64 números de 5 algarismos cabem. Só no PC o lote
+  // é de 32, porque o simulador do abrir.js junta a cada pedido os números de onde inventa outros.
+  const LOTE = () => P.pc ? 32 : 64;
   api.estados = async (numeros) => {
-    const ns = [...new Set(numeros)], v = {}, inex = new Set(), nasc = {};
-    for (let i = 0; i < ns.length; i += 64) {
-      const j = await api.json('/api/estados?forma=compacta&tempo=iso&numeros=' + ns.slice(i, i + 64).join(','));
+    const ns = [...new Set(numeros)], v = {}, inex = new Set(), nasc = {}, n = LOTE();
+    for (let i = 0; i < ns.length; i += n) {
+      const j = await api.json('/api/estados?forma=compacta&tempo=iso&numeros=' + ns.slice(i, i + n).join(','));
       acertar(j.agoraIso); Object.assign(v, j.valores); Object.assign(nasc, j.nascimentos || {}); (j.inexistentes || []).forEach(n => inex.add(n));
     }
     return { v, inexistentes: inex, nascimentos: nasc };
@@ -97,8 +100,8 @@ const Pulso = (() => {
   const catalogo = new Map();
   api.descrever = async (numeros) => {
     const falta = [...new Set(numeros)].filter(n => !catalogo.has(n));
-    for (let i = 0; i < falta.length; i += 64) {
-      const j = await api.json('/api/estados?forma=descritiva&numeros=' + falta.slice(i, i + 64).join(','));
+    for (let i = 0, n = LOTE(); i < falta.length; i += n) {
+      const j = await api.json('/api/estados?forma=descritiva&numeros=' + falta.slice(i, i + n).join(','));
       for (const d of j.dados) catalogo.set(d.numero, d);
     }
     return numeros.map(n => catalogo.get(n));
@@ -164,11 +167,12 @@ const Pulso = (() => {
     return b;
   };
   // Um ⓘ com um balão de explicação, com o mesmo comportamento da marca: abre ao passar ou com um toque.
-  // abaixo: o balão abre para baixo (num cartão do topo da página, para cima sairia do ecrã).
-  P.botaoInfo = (texto, { abaixo = false } = {}) => {
+  // abaixo: o balão abre para baixo do título (num cartão do topo da página, para cima sairia do ecrã);
+  // fundo: abre por baixo do cartão (para uma linha no fundo dele).
+  P.botaoInfo = (texto, { abaixo = false, fundo = false } = {}) => {
     const b = h('button', { type: 'button', class: 'info com-balao', 'aria-label': 'Informação', 'aria-expanded': 'false',
       onclick: e => { e.stopPropagation(); b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); } },
-      P.svg('info', 16), h('div', { class: 'balao' + (abaixo ? ' abaixo' : ''), role: 'tooltip' }, texto));
+      P.svg('info', 16), h('div', { class: 'balao' + (abaixo ? ' abaixo' : '') + (fundo ? ' fundo' : ''), role: 'tooltip' }, texto));
     return b;
   };
   // Um toque fora fecha o balão aberto (no telemóvel não há rato para o tirar).
