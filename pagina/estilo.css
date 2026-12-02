@@ -192,7 +192,7 @@ tr.det>td{padding:12px;background:var(--bg)}
    No telemóvel, uma coluna só, e as colunas desfazem-se para os cartões seguirem a ordem deles. */
 .cartoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
 .cartoes .coluna{display:flex;flex-direction:column;gap:14px;min-width:0}
-@media (max-width:700px){.cartoes{display:flex;flex-direction:column}.cartoes .coluna{display:contents}}
+@media (max-width:700px){.cartoes{display:flex;flex-direction:column;align-items:stretch}.cartoes .coluna{display:contents}}
 .cartao{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:2px;min-width:0;box-shadow:var(--shadow)}
 .cartao .topo{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-family:var(--f-display);font-weight:600;font-size:1rem;margin-bottom:6px}
 .cartao .topo .ico{display:inline-flex;padding:6px;border-radius:10px;background:var(--accent-soft);color:var(--accent)}
