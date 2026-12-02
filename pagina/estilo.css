@@ -223,7 +223,11 @@ tr.det>td{padding:12px;background:var(--bg)}
 .marca-sub .balao span{opacity:.8}
 .marca-sub:hover .balao,.marca-sub:focus-visible .balao,.marca-sub[aria-expanded="true"] .balao{display:block}
 .ponto-vivo{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--good);margin-right:6px;vertical-align:1px}
+.ponto-vivo.velho{background:var(--faint)}
 .ponto-vivo.parado{background:var(--bad)}
+/* um clarão curto a cada leitura nova do contador */
+@keyframes clarao{0%{box-shadow:0 0 0 0 var(--good);transform:scale(1.5)}100%{box-shadow:0 0 0 6px transparent;transform:scale(1)}}
+.ponto-vivo.pisca:not(.velho):not(.parado){animation:clarao .7s ease-out}
 
 /* custos e tarifários (do protótipo) */
 .cost{display:grid;grid-template-columns:minmax(150px,1fr) auto auto;gap:6px 12px;align-items:end}

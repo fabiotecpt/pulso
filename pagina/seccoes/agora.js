@@ -105,19 +105,42 @@ Pulso.seccao({
       h('div', { class: 'cartoes' }, elDinheiro, elHoje, elRede, elCasa));
     const marca = h('div', { class: 'pe' }, P.marcaDaSubscricao());
 
-    // O período em vigor e a hora a que muda, pela tabela da ERSE (só num bi ou tri-horário).
+    // O período em vigor é o do Mostrador (`periodoTarifario`, 10005); a hora a que muda calcula-se aqui,
+    // pela tabela da ERSE na hora legal da região (a conta provisória da energia). Se a conta não der o
+    // mesmo período que o Mostrador no quarto de agora, a hora da mudança não se mostra: nunca uma hora errada.
     const temPeriodos = PERIODOS_DE_HOJE.length > 0;
+    const LETRA = { vazio: 'V', cheia: 'C', ponta: 'P', fora_de_vazio: 'F' };
     let mudanca = null, quartoDaMudanca = null;
-    async function proximaMudanca() {
-      const q0 = Math.floor(P.agoraUtc() / 900);
-      if (!temPeriodos || q0 === quartoDaMudanca) return mudanca;
-      quartoDaMudanca = q0;
+    async function proximaMudanca(periodo) {
+      if (!temPeriodos || periodo == null) return null;
+      const q0 = Math.floor(P.agoraUtc() / 900), chave = q0 + '|' + periodo;
+      if (chave === quartoDaMudanca) return mudanca;
+      quartoDaMudanca = chave;
       const cls = await P.registos.classificador(M.opcao, M.ciclo), per = P.registos.PERIODOS[M.opcao];
       const agora = cls(q0); let i = 1;
       while (i < 96 && cls(q0 + i) === agora) i++;
       const nome = l => (per.find(p => p[0] === l) || [l, l])[1];
-      mudanca = { agora: nome(agora), proximo: i < 96 ? nome(cls(q0 + i)) : null, hora: P.horaLegal((q0 + i) * 900 * 1000, { hour: '2-digit', minute: '2-digit' }) };
+      const bate = LETRA[periodo] === agora;
+      mudanca = { agora: P.textoDe(N.periodo, periodo), proximo: bate && i < 96 ? nome(cls(q0 + i)) : null,
+        hora: P.horaLegal((q0 + i) * 900 * 1000, { hour: '2-digit', minute: '2-digit' }) };
+      if (!bate) console.warn('O período da página não bate com o do Mostrador:', agora, periodo);
       return mudanca;
+    }
+
+    // A bolinha diz a idade da leitura sem mostrar números: pisca quando chega uma leitura nova do
+    // contador (muda o nascimento da potenciaAtiva, 1001), fica cinzenta quando a leitura tem mais de
+    // IDADE_MAXIMA_S, e vermelha quando o Mostrador não responde.
+    const IDADE_MAXIMA_S = 30;
+    let ultimoNascimento = null;
+    function estadoDaBolinha(nascimento) {
+      const ponto = vivo.firstChild, idade = nascimento ? P.agoraUtc() - Date.parse(nascimento) / 1000 : Infinity;
+      ponto.classList.remove('parado');
+      ponto.classList.toggle('velho', idade > IDADE_MAXIMA_S);
+      vivo.lastChild.textContent = idade > IDADE_MAXIMA_S ? 'Sem leituras novas' : 'Ao vivo';
+      if (nascimento && nascimento !== ultimoNascimento) {
+        ultimoNascimento = nascimento;
+        ponto.classList.remove('pisca'); void ponto.offsetWidth; ponto.classList.add('pisca');
+      }
     }
 
     function desenharCartoes(x, mud) {
@@ -164,18 +187,18 @@ Pulso.seccao({
     let falhas = 0;
     async function ler() {
       try {
-        const { v: x } = await P.api.estados(todos);
-        falhas = 0; vivo.firstChild.classList.remove('parado'); vivo.lastChild.textContent = 'Ao vivo';
+        const { v: x, nascimentos } = await P.api.estados(todos);
+        falhas = 0; estadoDaBolinha(nascimentos[N.ativa]);
         const w = x[N.ativa] ?? 0;
         desenharFio(0, x[N.ativa]);
         if (TRI) N.fases.forEach((n, i) => desenharFio(i + 1, x[n]));
         const sol = fluxo.querySelector('.sol');
         if (sol) { sol.classList.toggle('aceso', w < 0); sol.setAttribute('opacity', w < 0 ? '1' : '.35');
           sol.style.stroke = w < 0 ? 'var(--injeta)' : 'var(--faint)'; sol.querySelector('circle').style.fill = w < 0 ? 'var(--injeta-miolo)' : 'none'; }
-        desenharCartoes(x, await proximaMudanca().catch(() => null));
+        desenharCartoes(x, await proximaMudanca(x[N.periodo]).catch(() => null));
       } catch (e) {
         console.error(e);
-        if (++falhas >= 2) { vivo.firstChild.classList.add('parado'); vivo.lastChild.textContent = 'Sem resposta'; }
+        if (++falhas >= 2) { vivo.firstChild.classList.remove('velho'); vivo.firstChild.classList.add('parado'); vivo.lastChild.textContent = 'Sem resposta'; }
       }
     }
     await ler();

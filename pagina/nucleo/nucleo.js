@@ -83,14 +83,15 @@ const Pulso = (() => {
   const acertar = iso => { if (iso) desvioDoRelogio = Date.parse(iso) - Date.now(); };
   P.agoraUtc = () => Math.floor((Date.now() + desvioDoRelogio) / 1000);
 
-  // Os estados pela forma compacta, até 64 números por pedido. Devolve { v: {n: valor}, inexistentes: Set }.
+  // Os estados pela forma compacta, até 64 números por pedido. Devolve { v: {n: valor}, inexistentes: Set,
+  // nascimentos: {n: ISO} }: o nascimento é o instante em que o valor foi obtido, nos dados que o declaram.
   api.estados = async (numeros) => {
-    const ns = [...new Set(numeros)], v = {}, inex = new Set();
+    const ns = [...new Set(numeros)], v = {}, inex = new Set(), nasc = {};
     for (let i = 0; i < ns.length; i += 64) {
       const j = await api.json('/api/estados?forma=compacta&tempo=iso&numeros=' + ns.slice(i, i + 64).join(','));
-      acertar(j.agoraIso); Object.assign(v, j.valores); (j.inexistentes || []).forEach(n => inex.add(n));
+      acertar(j.agoraIso); Object.assign(v, j.valores); Object.assign(nasc, j.nascimentos || {}); (j.inexistentes || []).forEach(n => inex.add(n));
     }
-    return { v, inexistentes: inex };
+    return { v, inexistentes: inex, nascimentos: nasc };
   };
   // A descrição de cada dado (o rótulo, a unidade, as casas, as opções), pedida uma vez por número.
   const catalogo = new Map();
