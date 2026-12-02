@@ -158,13 +158,21 @@ const Pulso = (() => {
       h('b', {}, ativa ? 'Com a sua subscrição' : 'Com a subscrição'),
       h('ul', {}, P.FUNCIONALIDADES_DA_SUBSCRICAO.map(f => h('li', {}, f))),
       ativa ? null : h('span', {}, 'Subscreva em pulso.fabiotec.pt.'));
-    const b = h('button', { type: 'button', class: 'marca-sub' + (ativa ? ' ativa' : ''), 'aria-expanded': 'false',
+    const b = h('button', { type: 'button', class: 'marca-sub com-balao' + (ativa ? ' ativa' : ''), 'aria-expanded': 'false',
       onclick: e => { e.stopPropagation(); const aberto = b.getAttribute('aria-expanded') === 'true'; b.setAttribute('aria-expanded', String(!aberto)); } },
       texto, P.svg('info', 15), balao);
     return b;
   };
+  // Um ⓘ com um balão de explicação, com o mesmo comportamento da marca: abre ao passar ou com um toque.
+  // abaixo: o balão abre para baixo (num cartão do topo da página, para cima sairia do ecrã).
+  P.botaoInfo = (texto, { abaixo = false } = {}) => {
+    const b = h('button', { type: 'button', class: 'info com-balao', 'aria-label': 'Informação', 'aria-expanded': 'false',
+      onclick: e => { e.stopPropagation(); b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); } },
+      P.svg('info', 16), h('div', { class: 'balao' + (abaixo ? ' abaixo' : ''), role: 'tooltip' }, texto));
+    return b;
+  };
   // Um toque fora fecha o balão aberto (no telemóvel não há rato para o tirar).
-  document.addEventListener('click', () => document.querySelectorAll('.marca-sub[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false')));
+  document.addEventListener('click', () => document.querySelectorAll('.com-balao[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false')));
 
   // ───────────── só no PC: o simulador do abrir.js ─────────────
   P.pc = null;

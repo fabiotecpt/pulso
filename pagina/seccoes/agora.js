@@ -106,6 +106,8 @@ Pulso.seccao({
       elAparente),
       h('div', { class: 'cartoes' }, elDinheiro, elHoje, elRede, elCasa));
     const marca = h('div', { class: 'pe' }, P.marcaDaSubscricao());
+    // A explicação da aparente cria-se uma vez: refeita a cada leitura, o balão fechava-se sozinho.
+    const infoAparente = P.botaoInfo('O contador não dá todas as grandezas no mesmo instante: lê-as uma a seguir à outra. Por isso, por momentos, os valores podem não bater certo entre si, sobretudo quando se liga ou desliga um aparelho.', { abaixo: true });
 
     // O período em vigor é o do Mostrador (`periodoTarifario`, 10005); a hora a que muda calcula-se aqui,
     // pela tabela da ERSE na hora legal da região (a conta provisória da energia). Se a conta não der o
@@ -150,7 +152,7 @@ Pulso.seccao({
       const kva = (M.kva || 0) * 1000, kvaF = kva / 3;
       const lista = ns => ns.map(n => x[n]);
       const maxF = lista(N.maxHojeF), apF = lista(N.aparenteF);
-      P.troca(elAparente, topo('Potência aparente', 'potencia'),
+      P.troca(elAparente, h('div', { class: 'topo' }, h('span', { class: 'ico' }, P.svg('potencia', 18)), 'Potência aparente', infoAparente),
         linha({ rot: 'Agora', val: va(x[N.aparente]), uni: uva(x[N.aparente]), fases: apF.map(va), ir: 'potencia',
           alto: x[N.aparente] > kva, altoF: apF.map(w => w > kvaF) }),
         linha({ rot: 'Máxima de hoje', val: va(x[N.maxHoje]), uni: uva(x[N.maxHoje]), fases: maxF.map(va), ir: 'potencia',

@@ -217,11 +217,20 @@ tr.det>td{padding:12px;background:var(--bg)}
 .marca-sub{position:relative;display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:4px 11px;font-size:.78rem;font-weight:700;cursor:pointer;
   background:var(--sunk);color:var(--muted)}
 .marca-sub.ativa{background:var(--good-bg);color:var(--good)}
-.marca-sub .balao{display:none;position:absolute;left:0;bottom:calc(100% + 8px);z-index:10;width:max-content;max-width:min(280px,80vw);text-align:left;
+.com-balao .balao{display:none;position:absolute;left:0;bottom:calc(100% + 8px);z-index:10;width:max-content;max-width:min(280px,80vw);text-align:left;
   background:var(--fg);color:var(--bg);border-radius:12px;padding:10px 14px;font-weight:500;font-size:.82rem;line-height:1.45;box-shadow:0 8px 30px rgba(0,0,0,.25);cursor:default}
-.marca-sub .balao ul{margin:4px 0;padding-left:18px}
-.marca-sub .balao span{opacity:.8}
-.marca-sub:hover .balao,.marca-sub:focus-visible .balao,.marca-sub[aria-expanded="true"] .balao{display:block}
+.com-balao .balao ul{margin:4px 0;padding-left:18px}
+.com-balao .balao span{opacity:.8}
+.com-balao:hover .balao,.com-balao:focus-visible .balao,.com-balao[aria-expanded="true"] .balao{display:block}
+.com-balao .balao.abaixo{bottom:auto;top:calc(100% + 8px)}
+/* o ⓘ de explicação: só o ícone, discreto */
+.info{position:relative;display:inline-flex;align-items:center;border:0;background:none;color:var(--faint);cursor:pointer;padding:2px;border-radius:999px;font:inherit}
+.info:hover,.info[aria-expanded="true"]{color:var(--muted)}
+.info .balao{font-family:var(--f-body);font-size:.82rem;font-weight:500;text-align:justify;hyphens:auto}
+/* num cartão, o ⓘ abre o balão por baixo do título e com a largura do cartão: cabe sempre no ecrã */
+.cartao{position:relative}
+.cartao .info{position:static}
+.cartao .info .balao.abaixo{left:12px;right:12px;top:52px;width:auto;max-width:none}
 .ponto-vivo{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--good);margin-right:6px;vertical-align:1px}
 .ponto-vivo.velho{background:var(--faint)}
 .ponto-vivo.parado{background:var(--bad)}
