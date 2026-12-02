@@ -106,19 +106,20 @@ Pulso.seccao({
     P.add(v, h('div', { class: 'agora' },
       h('div', { class: 'cartao' }, topo('Potência ativa', 'energia', P.avisosDoSimulador(), vivo), h('div', { class: 'meio' }, fluxo), elFantasma),
       elAparente),
-      h('div', { class: 'cartoes' }, elDinheiro, elHoje, elRede, elCasa));
+      // Duas colunas, e cada cartão encosta ao de cima; no telemóvel, uma só, pela ordem (o style order).
+      h('div', { class: 'cartoes' }, h('div', { class: 'coluna' }, elDinheiro, elRede), h('div', { class: 'coluna' }, elHoje, elCasa)));
+    [elDinheiro, elHoje, elRede, elCasa].forEach((el, i) => { el.style.order = i; });
     const marca = h('div', { class: 'pe' }, P.marcaDaSubscricao());
     // As explicações criam-se uma vez: refeitas a cada leitura, o balão fechava-se sozinho.
     const DESFASADAS = 'O contador não dá todas as grandezas no mesmo instante: lê-as uma a seguir à outra. Por isso, por momentos, os valores podem não bater certo entre si, sobretudo quando se liga ou desliga um aparelho.';
     const infoAparente = P.botaoInfo(DESFASADAS, { abaixo: true }), infoRede = P.botaoInfo(DESFASADAS, { abaixo: true });
     // O consumo fantasma: o texto do ⓘ diz as horas da janela, lidas dos parâmetros (as duas horas incluídas:
-    // 3 e 4 é das 03:00 às 04:59); "madrugada" quando a janela cabe entre a meia-noite e as 06:59, "noite"
-    // quando atravessa a meia-noite (um início depois do fim), e de resto "medição".
+    // 3 e 4 é das 03:00 às 04:59). A janela pode ser a qualquer hora: não se diz se é noite ou dia.
     const infoFantasma = P.botaoInfo('', { fundo: true });
     function explicarFantasma(ini, fim) {
       if (ini == null || fim == null) return;
-      const hh = n => String(n).padStart(2, '0'), quando = ini > fim ? 'da última noite' : fim <= 6 ? 'da última madrugada' : 'da última medição';
-      infoFantasma.querySelector('.balao').textContent = `O consumo mais baixo ${quando}, entre as ${hh(ini)}:00 e as ${hh(fim)}:59. `
+      const hh = n => String(n).padStart(2, '0');
+      infoFantasma.querySelector('.balao').textContent = `O consumo mais baixo, medido entre as ${hh(ini)}:00 e as ${hh(fim)}:59. `
         + 'É o que gastam os aparelhos que nunca se desligam: o frigorífico, o router e tudo o que fica em espera.';
     }
 
