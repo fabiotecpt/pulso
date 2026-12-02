@@ -38,7 +38,9 @@ Pulso.seccao({
     // PASSO em PASSO segundos: cada fio leva um número inteiro de passos (a velocidade acerta-se uns
     // poucos por cento para isso). O sentido diz quem dá a quem: para a casa consome, para o poste injeta.
     // As três fases têm a mesma cor (a ordem dos fios diz qual é qual, como nos cartões): só o sentido muda a cor.
-    const SVG = 'http://www.w3.org/2000/svg', VEL = 20, PASSO = 3, A = [68, 48], RX = 300, RY = 72, J = 124;
+    // O fio acaba em cima da água esquerda do telhado, de (274, 84) a (318, 60): nem para dentro nem para fora.
+    const TELHADO = x => 84 - 24 * (x - 274) / 44;
+    const SVG = 'http://www.w3.org/2000/svg', VEL = 20, PASSO = 3, A = [68, 48], RX = 300, RY = +TELHADO(RX).toFixed(2), J = 124;
     const fluxo = document.createElementNS(SVG, 'svg');
     fluxo.setAttribute('viewBox', '0 0 370 134'); fluxo.setAttribute('class', 'fluxo'); fluxo.setAttribute('role', 'img');
     fluxo.setAttribute('aria-label', 'O sentido da energia entre a rede e a casa');
@@ -55,7 +57,7 @@ Pulso.seccao({
       fios.push({ d: `M${A[0]} ${A[1]} L${J} ${A[1]}`, tx: 96, ty: A[1] - 7 });
       ys.forEach(y => fios.push({ d: `M${J} ${A[1]} C140 ${A[1]} 138 ${y} 158 ${y} L240 ${y} C262 ${y} 270 ${RY} ${RX} ${RY}`, tx: 199, ty: y - 6 }));
     } else fios.push({ d: `M${A[0]} ${A[1]} C150 ${A[1] + 16} 240 ${RY + 8} ${RX} ${RY}`, tx: 180, ty: 56 });
-    fluxo.innerHTML = desenho + fios.map((f, k) => `<path id="fio${k}" d="${f.d}" fill="none" stroke-width="2.2" stroke-linecap="round"/>`).join('')
+    fluxo.innerHTML = desenho + fios.map((f, k) => `<path id="fio${k}" d="${f.d}" fill="none" stroke-width="2.2" stroke-linecap="butt"/>`).join('')
       + fios.map((f, k) => `<g id="bolas${k}"></g>`).join('') + fios.map((f, k) => `<text id="valor${k}" x="${f.tx}" y="${f.ty}"></text>`).join('')
       + (EXP ? `<g class="sol" transform="translate(352,44)" opacity=".35" style="stroke:var(--faint)" stroke-width="1.5" stroke-linecap="round"><circle r="5.5" fill="none"/>`
         + Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4; return `<line x1="${(Math.cos(a) * 9).toFixed(1)}" y1="${(Math.sin(a) * 9).toFixed(1)}" x2="${(Math.cos(a) * 13).toFixed(1)}" y2="${(Math.sin(a) * 13).toFixed(1)}"/>`; }).join('') + '</g>' : '');

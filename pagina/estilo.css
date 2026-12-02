@@ -207,7 +207,7 @@ tr.det>td{padding:12px;background:var(--bg)}
 .cartao .linha b em{font-style:normal;font-size:.8rem;color:var(--muted);font-weight:500;margin-left:3px;font-family:var(--f-body)}
 .cartao .linha .f{font-size:.8rem;color:var(--muted);white-space:nowrap}
 .cartao .alto{color:var(--bad)}
-.cartao .oferta{margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--good-bg);color:var(--good);font-weight:600;font-size:.86rem}
+.cartao .oferta{align-self:flex-start;margin-top:6px;padding:6px 12px;border-radius:10px;background:var(--good-bg);color:var(--good);font-weight:600;font-size:.86rem}
 .cartao .oferta[role=link]{cursor:pointer}
 .cartao .pe{margin-top:8px}
 /* uma barra repartida (o espaço da flash, no Armazenamento) */
