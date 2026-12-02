@@ -168,7 +168,7 @@ Pulso.seccao({
       const lista = ns => ns.map(n => x[n]);
       const maxF = lista(N.maxHojeF), apF = lista(N.aparenteF);
       explicarFantasma(x[N.janelaInicio], x[N.janelaFim]);
-      P.troca(elFantasma, linha({ rot: ['Consumo fantasma ', infoFantasma], val: va(x[N.fantasma]), uni: x[N.fantasma] != null && Math.abs(x[N.fantasma]) >= 10000 ? 'kW' : 'W',
+      P.troca(elFantasma, linha({ rot: ['Consumo fantasma', infoFantasma], val: va(x[N.fantasma]), uni: x[N.fantasma] != null && Math.abs(x[N.fantasma]) >= 10000 ? 'kW' : 'W',
         fases: lista(N.fantasmaF).map(va) }));
       P.troca(elAparente, h('div', { class: 'topo' }, h('span', { class: 'ico' }, P.svg('potencia', 18)), 'Potência aparente', infoAparente),
         linha({ rot: 'Agora', val: va(x[N.aparente]), uni: uva(x[N.aparente]), fases: apF.map(va), ir: 'potencia',

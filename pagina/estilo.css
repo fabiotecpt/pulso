@@ -205,6 +205,8 @@ tr.det>td{padding:12px;background:var(--bg)}
 .cartao .linha.click{cursor:pointer}
 .cartao .linha.click:hover{background:var(--sunk)}
 .cartao .linha small{color:var(--muted);font-size:.86rem}
+/* um nome com ⓘ centra-o com o texto, como nos títulos (em texto corrido, o ⓘ alinhava pela linha de base) */
+.cartao .linha small:has(.info){display:inline-flex;align-items:center;gap:4px}
 .cartao .linha .v{text-align:right;min-width:0}
 .cartao .linha b{font-family:var(--f-display);font-weight:600;font-size:1.15rem;white-space:nowrap}
 .cartao .linha b em{font-style:normal;font-size:.8rem;color:var(--muted);font-weight:500;margin-left:3px;font-family:var(--f-body)}
