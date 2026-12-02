@@ -128,7 +128,9 @@ const Pulso = (() => {
     await api.descrever(NUMEROS_DO_MUNDO);
     const { v } = await api.estados(NUMEROS_DO_MUNDO);
     Object.assign(M, { pronto: !!v[9001], tri: v[9002] === 'trifasico', exporta: !!v[9003], kva: v[9004] == null ? null : v[9004] / 1000,
-      ciclo: v[9006] || 'diario', regiao: v[3006] || 'continente', opcao: v[10007] || null, versao: v[8001] || '',
+      // A opção do tarifário atual vem do firmware no feminino ("tri_horaria"); a página usa a forma dos
+      // tarifários ("tri_horario") em todo o lado, e traduz-se aqui, uma vez.
+      ciclo: v[9006] || 'diario', regiao: v[3006] || 'continente', opcao: v[10007] ? String(v[10007]).replace(/_horaria$/, '_horario') : null, versao: v[8001] || '',
       subscricao: v[18022] === true, subscricaoAte: v[18021] || null });
     return M;
   }
