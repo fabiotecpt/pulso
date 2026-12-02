@@ -1,11 +1,11 @@
-// O Agora: os valores do momento, a secção que abre por defeito, sem título. Lê os estados de 2 em 2 s.
+// O Resumo: os valores do momento, a secção que abre por defeito. Lê os estados de 2 em 2 s.
 // Em cima, lado a lado, a potência ativa (o fluxo entre a rede e a casa) e a potência aparente (um
 // cartão); por baixo, os cartões do dinheiro, do dia de hoje, da rede e da casa. Todos os cartões
 // têm o mesmo formato: o nome à esquerda, o valor à direita e, num trifásico, as fases por baixo
 // dele, pela ordem e sem L1, L2 ou L3.
 'use strict';
 Pulso.seccao({
-  id: 'agora', rotulo: 'Agora', icone: 'agora',
+  id: 'resumo', rotulo: 'Resumo', icone: 'agora',
   async abrir(v) {
     const P = Pulso, h = P.h, M = P.mundo;
     // O mundo fixa-se ao abrir: o desenho e os cartões fazem-se para ele, e um mundo que mude (só no
@@ -106,7 +106,8 @@ Pulso.seccao({
     // Todos os cartões em duas colunas, e cada um encosta ao de cima, sem vazios: à esquerda a potência
     // ativa, o Dinheiro e a Rede; à direita a aparente, o Hoje e a Casa. No telemóvel, uma coluna só,
     // pela ordem (o style order).
-    const elAtiva = h('div', { class: 'cartao' }, topo('Potência ativa', 'energia', P.avisosDoSimulador(), vivo), h('div', { class: 'meio' }, fluxo), elFantasma);
+    const elAtiva = h('div', { class: 'cartao' }, topo('Potência ativa', 'energia', vivo), h('div', { class: 'meio' }, fluxo), elFantasma);
+    P.add(v, P.cabeca('Resumo', 'Visão geral da sua ligação'));
     P.add(v, h('div', { class: 'cartoes' },
       h('div', { class: 'coluna' }, elAtiva, elDinheiro, elRede), h('div', { class: 'coluna' }, elAparente, elHoje, elCasa)));
     [elAtiva, elAparente, elDinheiro, elHoje, elRede, elCasa].forEach((el, i) => { el.style.order = i; });
