@@ -308,7 +308,7 @@ const Pulso = (() => {
       try { await lerMundo(); } catch (e) { return; }
       if (M.tri + '|' + M.exporta !== antes) abrir(atual, true);
     }, 60000);
-    const ir = () => abrir(location.hash.slice(1) || 'agora');
+    const ir = () => abrir(location.hash.slice(1) || 'resumo');
     window.addEventListener('hashchange', ir); ir();
   };
   return P;

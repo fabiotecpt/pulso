@@ -26,7 +26,7 @@
    - 4.3. `nucleo\registos.js`: a leitura dos registos pelo `/api/ler`, a hora legal e a energia por período. Esta parte é provisória, até os motores correrem no browser.
    - 4.4. `nucleo\graficos.js`: o ECharts com as cores do tema, e o seletor do intervalo (até 31 dias sem a subscrição).
    - 4.5. `nucleo\dinheiro.js`: o formato dos tarifários e as contas validadas no protótipo dos custos, e os tarifários e os consumos do Mostrador.
-   - 4.6. `seccoes\*.js`: uma secção por ficheiro (Agora, Contador, Potência, Energia, Tarifários, Custos, Tensão, Ambiente, Armazenamento e Configuração). Nenhuma chama outra. A ordem dos `<script>` no `index.html` é a ordem da barra.
+   - 4.6. `seccoes\*.js`: uma secção por ficheiro (Resumo, Contador, Potência, Energia, Tarifários, Custos, Tensão, Ambiente, Armazenamento e Configuração). Nenhuma chama outra. A ordem dos `<script>` no `index.html` é a ordem da barra.
 
 5. **O ensaio das faturas**:
    ```

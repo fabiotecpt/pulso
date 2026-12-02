@@ -188,7 +188,7 @@ tr.det>td{padding:12px;background:var(--bg)}
 @keyframes pisca{0%,100%{opacity:1}50%{opacity:.3}}
 .fluxo .sol.aceso{animation:pisca 2.4s ease-in-out infinite}
 /* os cartões: o nome à esquerda, o valor à direita e as fases por baixo dele, todos iguais */
-/* o Agora: duas colunas de cartões; cada um tem a altura de que precisa e encosta ao de cima, sem vazios.
+/* o Resumo: duas colunas de cartões; cada um tem a altura de que precisa e encosta ao de cima, sem vazios.
    No telemóvel, uma coluna só, e as colunas desfazem-se para os cartões seguirem a ordem deles. */
 .cartoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
 .cartoes .coluna{display:flex;flex-direction:column;gap:14px;min-width:0}
@@ -212,6 +212,12 @@ tr.det>td{padding:12px;background:var(--bg)}
 .cartao .oferta{align-self:flex-start;margin-top:6px;padding:6px 12px;border-radius:10px;background:var(--good-bg);color:var(--good);font-weight:600;font-size:.86rem}
 .cartao .oferta[role=link]{cursor:pointer}
 .cartao .pe{margin-top:8px}
+/* uma lista de texto num cartão (o Contador): o título e a descrição com o espaçamento das linhas, e um
+   traço fino antes de cada grupo */
+.cartao.lista .cabeca .t{gap:0}
+.cartao.lista .cabeca .t>*{padding:5px 0}
+.cartao.lista hr{border:0;border-top:1px solid var(--line);margin:6px 0;width:100%}
+.cartao.lista .linha span{text-align:right;font-weight:600}
 /* uma barra repartida (o espaço da flash, no Armazenamento) */
 .repartida{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--sunk)}
 
