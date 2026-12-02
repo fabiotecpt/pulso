@@ -103,12 +103,13 @@ Pulso.seccao({
 
     const elAparente = h('div', { class: 'cartao' }), elDinheiro = h('div', { class: 'cartao' }), elHoje = h('div', { class: 'cartao' });
     const elRede = h('div', { class: 'cartao' }), elCasa = h('div', { class: 'cartao' }), elFantasma = h('div');
-    P.add(v, h('div', { class: 'agora' },
-      h('div', { class: 'cartao' }, topo('Potência ativa', 'energia', P.avisosDoSimulador(), vivo), h('div', { class: 'meio' }, fluxo), elFantasma),
-      elAparente),
-      // Duas colunas, e cada cartão encosta ao de cima; no telemóvel, uma só, pela ordem (o style order).
-      h('div', { class: 'cartoes' }, h('div', { class: 'coluna' }, elDinheiro, elRede), h('div', { class: 'coluna' }, elHoje, elCasa)));
-    [elDinheiro, elHoje, elRede, elCasa].forEach((el, i) => { el.style.order = i; });
+    // Todos os cartões em duas colunas, e cada um encosta ao de cima, sem vazios: à esquerda a potência
+    // ativa, o Dinheiro e a Rede; à direita a aparente, o Hoje e a Casa. No telemóvel, uma coluna só,
+    // pela ordem (o style order).
+    const elAtiva = h('div', { class: 'cartao' }, topo('Potência ativa', 'energia', P.avisosDoSimulador(), vivo), h('div', { class: 'meio' }, fluxo), elFantasma);
+    P.add(v, h('div', { class: 'cartoes' },
+      h('div', { class: 'coluna' }, elAtiva, elDinheiro, elRede), h('div', { class: 'coluna' }, elAparente, elHoje, elCasa)));
+    [elAtiva, elAparente, elDinheiro, elHoje, elRede, elCasa].forEach((el, i) => { el.style.order = i; });
     const marca = h('div', { class: 'pe' }, P.marcaDaSubscricao());
     // As explicações criam-se uma vez: refeitas a cada leitura, o balão fechava-se sozinho.
     const DESFASADAS = 'O contador não dá todas as grandezas no mesmo instante: lê-as uma a seguir à outra. Por isso, por momentos, os valores podem não bater certo entre si, sobretudo quando se liga ou desliga um aparelho.';

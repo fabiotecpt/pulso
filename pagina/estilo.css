@@ -182,16 +182,13 @@ tr.open td{background:var(--accent-soft)}
 tr.isatual td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
 tr.det>td{padding:12px;background:var(--bg)}
 
-/* o Agora: em cima, a potência ativa (o fluxo) e a aparente lado a lado; por baixo, os outros cartões */
-.agora{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch}
-@media (max-width:900px){.agora{grid-template-columns:1fr}}
 .fluxo{width:100%;max-width:440px;margin:0 auto;display:block;overflow:visible}
 .fluxo .desenho{fill:none;stroke:var(--muted);stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
 .fluxo text{font-family:var(--f-display);font-size:16px;font-weight:600;text-anchor:middle}
 @keyframes pisca{0%,100%{opacity:1}50%{opacity:.3}}
 .fluxo .sol.aceso{animation:pisca 2.4s ease-in-out infinite}
 /* os cartões: o nome à esquerda, o valor à direita e as fases por baixo dele, todos iguais */
-/* por baixo, duas colunas: cada cartão tem a altura de que precisa e encosta ao de cima, sem vazios.
+/* o Agora: duas colunas de cartões; cada um tem a altura de que precisa e encosta ao de cima, sem vazios.
    No telemóvel, uma coluna só, e as colunas desfazem-se para os cartões seguirem a ordem deles. */
 .cartoes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
 .cartoes .coluna{display:flex;flex-direction:column;gap:14px;min-width:0}
