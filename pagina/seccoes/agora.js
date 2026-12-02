@@ -106,8 +106,9 @@ Pulso.seccao({
       elAparente),
       h('div', { class: 'cartoes' }, elDinheiro, elHoje, elRede, elCasa));
     const marca = h('div', { class: 'pe' }, P.marcaDaSubscricao());
-    // A explicação da aparente cria-se uma vez: refeita a cada leitura, o balão fechava-se sozinho.
-    const infoAparente = P.botaoInfo('O contador não dá todas as grandezas no mesmo instante: lê-as uma a seguir à outra. Por isso, por momentos, os valores podem não bater certo entre si, sobretudo quando se liga ou desliga um aparelho.', { abaixo: true });
+    // As explicações criam-se uma vez: refeitas a cada leitura, o balão fechava-se sozinho.
+    const DESFASADAS = 'O contador não dá todas as grandezas no mesmo instante: lê-as uma a seguir à outra. Por isso, por momentos, os valores podem não bater certo entre si, sobretudo quando se liga ou desliga um aparelho.';
+    const infoAparente = P.botaoInfo(DESFASADAS, { abaixo: true }), infoRede = P.botaoInfo(DESFASADAS, { abaixo: true });
 
     // O período em vigor é o do Mostrador (`periodoTarifario`, 10005); a hora a que muda calcula-se aqui,
     // pela tabela da ERSE na hora legal da região (a conta provisória da energia). Se a conta não der o
@@ -177,7 +178,7 @@ Pulso.seccao({
         PERIODOS_DE_HOJE.map(([rot, n]) => e(rot, n)),
         EXP ? e('Injetados', HOJE.excedente) : null);
       const juntas = ns => TRI ? ns.map(n => t(n, x[n])).join(' · ') : t(ns[0], x[ns[0]]);
-      P.troca(elRede, topo('Rede', 'tensao'),
+      P.troca(elRede, h('div', { class: 'topo' }, h('span', { class: 'ico' }, P.svg('tensao', 18)), 'Rede', infoRede),
         linha({ rot: 'Tensão', val: juntas(N.v), uni: 'V', ir: 'tensao' }),
         linha({ rot: 'Corrente', val: juntas(N.i), uni: 'A', ir: 'potencia' }),
         linha({ rot: 'Frequência', val: t(N.freq, x[N.freq]), uni: 'Hz' }),
