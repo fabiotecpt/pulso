@@ -52,7 +52,7 @@ Projeto ESP32 em Arduino: o firmware do Mostrador do Contador Inteligente, organ
 
 3.6. **As perguntas ficam no ponto onde nascem.** Não se acrescenta, no fim de uma resposta, uma lista de pendências ou perguntas se todas já foram especificadas em pontos anteriores.
 
-3.7. **Um dado diz-se pelo nome e pelo número**: `potenciaAtivaMinimaDoDia` (15071), e não "a potência mínima". Assim não há dúvida sobre de que dado se fala.
+3.7. **Um dado diz-se pelo nome e pelo número**: `potenciaAtivaMinimaDaJanelaFechada` (15071), e não "a potência mínima". Assim não há dúvida sobre de que dado se fala.
 
 3.8. **Onde se escreve cada coisa**, na mesma passagem em que se decide ou se mede: o porquê no `.1` da tarefa, o como no comentário do código, o que se mediu ou falhou no `.3`, e o que fica por fazer, decidir ou validar no `.2`. Nenhuma decisão fica só na conversa.
 

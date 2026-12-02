@@ -314,58 +314,102 @@ DADO(int64_t, ultimoRegistoAntesDoArranqueEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 6
      .grupo = "reconstrucao", .tempo = TEMPO_ISO_DE_UTC)
 
 // ============================================================================
-//  A potência ativa mínima do dia
+//  A potência ativa mínima
 // ============================================================================
 //  A mínima das leituras da potência ativa entre as horas dos parâmetros,
-//  com sinal (negativa com produção a injetar). Conta uma leitura quando ela
-//  e o agora estão dentro da janela; a primeira leitura de cada janela
-//  recomeça a conta, e até lá fica o valor da anterior. Não vai para a
-//  flash: no arranque, reconstrói-se das médias de 1 min da aparente, com a
-//  origem adaptada; uma leitura medida menor passa-a a medida.
+//  com sinal (negativa com produção a injetar): o consumo de fundo. Conta
+//  uma leitura quando ela e o agora estão dentro da janela. A da janela em
+//  curso faz-se à parte; quando a janela fecha, passa para a da janela
+//  fechada, que fica até a seguinte fechar. Fora da janela, a em curso
+//  fica sem valor. Não vão para a flash: no arranque, reconstroem-se das
+//  médias de 1 min da aparente, com a origem adaptada; uma leitura medida
+//  menor passa-a a medida.
 
-DADO(bool, aMedirPotenciaAtivaMinimaDoDia, BLOCO_DA_AGREGACAO_ELETRICA + 70, 1, SEM_VALOR,
+DADO(bool, aMedirPotenciaAtivaMinima, BLOCO_DA_AGREGACAO_ELETRICA + 70, 1, SEM_VALOR,
      .rotulo = "A medir a potência ativa mínima", .leitura = CANAIS_DE_CONSULTA | ECRA,
      .grupo = "potencia_minima")
 
-DADO(int32_t, potenciaAtivaMinimaDoDia, BLOCO_DA_AGREGACAO_ELETRICA + 71, 1, SEM_VALOR,
-     .rotulo = "Potência ativa mínima do dia", .unidade = "W", .leitura = CANAIS_DE_CONSULTA | ECRA,
-     .grupo = "potencia_minima", .nascimento = true,
+DADO(int32_t, potenciaAtivaMinimaDaJanelaFechada, BLOCO_DA_AGREGACAO_ELETRICA + 71, 1, SEM_VALOR,
+     .rotulo = "Potência ativa mínima da última janela fechada", .unidade = "W",
+     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "potencia_minima", .nascimento = true,
      .nascimentoComo = TEMPO_ISO)
 
-DADO(OrigemDoValor, potenciaAtivaMinimaDoDiaOrigem, BLOCO_DA_AGREGACAO_ELETRICA + 72, 1, SEM_VALOR,
-     .rotulo = "Origem da potência ativa mínima", .leitura = CANAIS_DE_CONSULTA | ECRA,
+DADO(OrigemDoValor, potenciaAtivaMinimaDaJanelaFechadaOrigem, BLOCO_DA_AGREGACAO_ELETRICA + 72, 1, SEM_VALOR,
+     .rotulo = "Origem da potência ativa mínima da última janela fechada", .leitura = CANAIS_DE_CONSULTA | ECRA,
      .grupo = "potencia_minima")
 
-DADO(int32_t, potenciaAtivaMinimaDoDiaL1, BLOCO_DA_AGREGACAO_ELETRICA + 73, 1, SEM_VALOR,
-     .rotulo = "Potência ativa mínima do dia (L1)", .unidade = "W",
+DADO(int32_t, potenciaAtivaMinimaDaJanelaFechadaL1, BLOCO_DA_AGREGACAO_ELETRICA + 73, 1, SEM_VALOR,
+     .rotulo = "Potência ativa mínima da última janela fechada (L1)", .unidade = "W",
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "potencia_minima", .nascimento = true,
      .nascimentoComo = TEMPO_ISO,
      .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
-DADO(OrigemDoValor, potenciaAtivaMinimaDoDiaL1Origem, BLOCO_DA_AGREGACAO_ELETRICA + 74, 1, SEM_VALOR,
-     .rotulo = "Origem da potência ativa mínima (L1)", .leitura = CANAIS_DE_CONSULTA | ECRA,
+DADO(OrigemDoValor, potenciaAtivaMinimaDaJanelaFechadaL1Origem, BLOCO_DA_AGREGACAO_ELETRICA + 74, 1, SEM_VALOR,
+     .rotulo = "Origem da potência ativa mínima da última janela fechada (L1)", .leitura = CANAIS_DE_CONSULTA | ECRA,
      .grupo = "potencia_minima",
      .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
-DADO(int32_t, potenciaAtivaMinimaDoDiaL2, BLOCO_DA_AGREGACAO_ELETRICA + 75, 1, SEM_VALOR,
-     .rotulo = "Potência ativa mínima do dia (L2)", .unidade = "W",
+DADO(int32_t, potenciaAtivaMinimaDaJanelaFechadaL2, BLOCO_DA_AGREGACAO_ELETRICA + 75, 1, SEM_VALOR,
+     .rotulo = "Potência ativa mínima da última janela fechada (L2)", .unidade = "W",
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "potencia_minima", .nascimento = true,
      .nascimentoComo = TEMPO_ISO,
      .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
-DADO(OrigemDoValor, potenciaAtivaMinimaDoDiaL2Origem, BLOCO_DA_AGREGACAO_ELETRICA + 76, 1, SEM_VALOR,
-     .rotulo = "Origem da potência ativa mínima (L2)", .leitura = CANAIS_DE_CONSULTA | ECRA,
+DADO(OrigemDoValor, potenciaAtivaMinimaDaJanelaFechadaL2Origem, BLOCO_DA_AGREGACAO_ELETRICA + 76, 1, SEM_VALOR,
+     .rotulo = "Origem da potência ativa mínima da última janela fechada (L2)", .leitura = CANAIS_DE_CONSULTA | ECRA,
      .grupo = "potencia_minima",
      .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
-DADO(int32_t, potenciaAtivaMinimaDoDiaL3, BLOCO_DA_AGREGACAO_ELETRICA + 77, 1, SEM_VALOR,
-     .rotulo = "Potência ativa mínima do dia (L3)", .unidade = "W",
+DADO(int32_t, potenciaAtivaMinimaDaJanelaFechadaL3, BLOCO_DA_AGREGACAO_ELETRICA + 77, 1, SEM_VALOR,
+     .rotulo = "Potência ativa mínima da última janela fechada (L3)", .unidade = "W",
      .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "potencia_minima", .nascimento = true,
      .nascimentoComo = TEMPO_ISO,
      .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
-DADO(OrigemDoValor, potenciaAtivaMinimaDoDiaL3Origem, BLOCO_DA_AGREGACAO_ELETRICA + 78, 1, SEM_VALOR,
-     .rotulo = "Origem da potência ativa mínima (L3)", .leitura = CANAIS_DE_CONSULTA | ECRA,
+DADO(OrigemDoValor, potenciaAtivaMinimaDaJanelaFechadaL3Origem, BLOCO_DA_AGREGACAO_ELETRICA + 78, 1, SEM_VALOR,
+     .rotulo = "Origem da potência ativa mínima da última janela fechada (L3)", .leitura = CANAIS_DE_CONSULTA | ECRA,
+     .grupo = "potencia_minima",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
+
+DADO(int32_t, potenciaAtivaMinimaDaJanelaEmCurso, BLOCO_DA_AGREGACAO_ELETRICA + 80, 1, SEM_VALOR,
+     .rotulo = "Potência ativa mínima da janela em curso", .unidade = "W",
+     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "potencia_minima", .nascimento = true,
+     .nascimentoComo = TEMPO_ISO)
+
+DADO(OrigemDoValor, potenciaAtivaMinimaDaJanelaEmCursoOrigem, BLOCO_DA_AGREGACAO_ELETRICA + 81, 1, SEM_VALOR,
+     .rotulo = "Origem da potência ativa mínima da janela em curso", .leitura = CANAIS_DE_CONSULTA | ECRA,
+     .grupo = "potencia_minima")
+
+DADO(int32_t, potenciaAtivaMinimaDaJanelaEmCursoL1, BLOCO_DA_AGREGACAO_ELETRICA + 82, 1, SEM_VALOR,
+     .rotulo = "Potência ativa mínima da janela em curso (L1)", .unidade = "W",
+     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "potencia_minima", .nascimento = true,
+     .nascimentoComo = TEMPO_ISO,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
+
+DADO(OrigemDoValor, potenciaAtivaMinimaDaJanelaEmCursoL1Origem, BLOCO_DA_AGREGACAO_ELETRICA + 83, 1, SEM_VALOR,
+     .rotulo = "Origem da potência ativa mínima da janela em curso (L1)", .leitura = CANAIS_DE_CONSULTA | ECRA,
+     .grupo = "potencia_minima",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
+
+DADO(int32_t, potenciaAtivaMinimaDaJanelaEmCursoL2, BLOCO_DA_AGREGACAO_ELETRICA + 84, 1, SEM_VALOR,
+     .rotulo = "Potência ativa mínima da janela em curso (L2)", .unidade = "W",
+     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "potencia_minima", .nascimento = true,
+     .nascimentoComo = TEMPO_ISO,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
+
+DADO(OrigemDoValor, potenciaAtivaMinimaDaJanelaEmCursoL2Origem, BLOCO_DA_AGREGACAO_ELETRICA + 85, 1, SEM_VALOR,
+     .rotulo = "Origem da potência ativa mínima da janela em curso (L2)", .leitura = CANAIS_DE_CONSULTA | ECRA,
+     .grupo = "potencia_minima",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
+
+DADO(int32_t, potenciaAtivaMinimaDaJanelaEmCursoL3, BLOCO_DA_AGREGACAO_ELETRICA + 86, 1, SEM_VALOR,
+     .rotulo = "Potência ativa mínima da janela em curso (L3)", .unidade = "W",
+     .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = "potencia_minima", .nascimento = true,
+     .nascimentoComo = TEMPO_ISO,
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
+
+DADO(OrigemDoValor, potenciaAtivaMinimaDaJanelaEmCursoL3Origem, BLOCO_DA_AGREGACAO_ELETRICA + 87, 1, SEM_VALOR,
+     .rotulo = "Origem da potência ativa mínima da janela em curso (L3)", .leitura = CANAIS_DE_CONSULTA | ECRA,
      .grupo = "potencia_minima",
      .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 

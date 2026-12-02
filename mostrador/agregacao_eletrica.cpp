@@ -95,8 +95,8 @@ static int64_t aelUltimaDoIcp[ELETRICO_SERIES];
 
 static ContadorDoIcp aelIcp[ELETRICO_SERIES];
 
-//  A janela das horas a que pertence o valor da potência mínima de cada
-//  série: a data legal em que ela começou. 0 = nenhuma.
+//  A janela das horas a que pertence a potência mínima em curso de cada
+//  série: a data legal em que ela começou. 0 = nenhuma em curso.
 static int32_t aelJanelaDaPotenciaMinima[ELETRICO_SERIES];
 
 //  O reinício anunciado: em regime há contas a meio, e entregam-se uma vez.
@@ -128,8 +128,10 @@ static CampoVa*                 aelUltimoMinutoAparente[ELETRICO_SERIES];
 static CampoDecimas*            aelUltimosExtremosTensaoMinima[ELETRICO_FASES];
 static CampoDecimas*            aelUltimosExtremosTensaoMaxima[ELETRICO_FASES];
 static CampoVa*                 aelUltimosExtremosAparenteMaxima[ELETRICO_SERIES];
-static Dado<int32_t, true>*     aelPotenciaMinima[ELETRICO_SERIES];
-static CampoDaOrigem*           aelOrigemDaPotenciaMinima[ELETRICO_SERIES];
+static Dado<int32_t, true>*     aelMinimaFechada[ELETRICO_SERIES];
+static CampoDaOrigem*           aelOrigemDaMinimaFechada[ELETRICO_SERIES];
+static Dado<int32_t, true>*     aelMinimaEmCurso[ELETRICO_SERIES];
+static CampoDaOrigem*           aelOrigemDaMinimaEmCurso[ELETRICO_SERIES];
 static Dado<bool, false>*       aelEmExcesso[ELETRICO_SERIES];
 static Dado<int64_t, false>*    aelDisparoPrevisto[ELETRICO_SERIES];
 
@@ -168,14 +170,22 @@ static void aelLigarCampos() {
   aelUltimosExtremosAparenteMaxima[SERIE_L2]    = &d.ultimosExtremosAparenteMaximaL2;
   aelUltimosExtremosAparenteMaxima[SERIE_L3]    = &d.ultimosExtremosAparenteMaximaL3;
 
-  aelPotenciaMinima[SERIE_TOTAL] = &d.potenciaAtivaMinimaDoDia;
-  aelPotenciaMinima[SERIE_L1]    = &d.potenciaAtivaMinimaDoDiaL1;
-  aelPotenciaMinima[SERIE_L2]    = &d.potenciaAtivaMinimaDoDiaL2;
-  aelPotenciaMinima[SERIE_L3]    = &d.potenciaAtivaMinimaDoDiaL3;
-  aelOrigemDaPotenciaMinima[SERIE_TOTAL] = &d.potenciaAtivaMinimaDoDiaOrigem;
-  aelOrigemDaPotenciaMinima[SERIE_L1]    = &d.potenciaAtivaMinimaDoDiaL1Origem;
-  aelOrigemDaPotenciaMinima[SERIE_L2]    = &d.potenciaAtivaMinimaDoDiaL2Origem;
-  aelOrigemDaPotenciaMinima[SERIE_L3]    = &d.potenciaAtivaMinimaDoDiaL3Origem;
+  aelMinimaFechada[SERIE_TOTAL]         = &d.potenciaAtivaMinimaDaJanelaFechada;
+  aelMinimaFechada[SERIE_L1]            = &d.potenciaAtivaMinimaDaJanelaFechadaL1;
+  aelMinimaFechada[SERIE_L2]            = &d.potenciaAtivaMinimaDaJanelaFechadaL2;
+  aelMinimaFechada[SERIE_L3]            = &d.potenciaAtivaMinimaDaJanelaFechadaL3;
+  aelOrigemDaMinimaFechada[SERIE_TOTAL] = &d.potenciaAtivaMinimaDaJanelaFechadaOrigem;
+  aelOrigemDaMinimaFechada[SERIE_L1]    = &d.potenciaAtivaMinimaDaJanelaFechadaL1Origem;
+  aelOrigemDaMinimaFechada[SERIE_L2]    = &d.potenciaAtivaMinimaDaJanelaFechadaL2Origem;
+  aelOrigemDaMinimaFechada[SERIE_L3]    = &d.potenciaAtivaMinimaDaJanelaFechadaL3Origem;
+  aelMinimaEmCurso[SERIE_TOTAL]         = &d.potenciaAtivaMinimaDaJanelaEmCurso;
+  aelMinimaEmCurso[SERIE_L1]            = &d.potenciaAtivaMinimaDaJanelaEmCursoL1;
+  aelMinimaEmCurso[SERIE_L2]            = &d.potenciaAtivaMinimaDaJanelaEmCursoL2;
+  aelMinimaEmCurso[SERIE_L3]            = &d.potenciaAtivaMinimaDaJanelaEmCursoL3;
+  aelOrigemDaMinimaEmCurso[SERIE_TOTAL] = &d.potenciaAtivaMinimaDaJanelaEmCursoOrigem;
+  aelOrigemDaMinimaEmCurso[SERIE_L1]    = &d.potenciaAtivaMinimaDaJanelaEmCursoL1Origem;
+  aelOrigemDaMinimaEmCurso[SERIE_L2]    = &d.potenciaAtivaMinimaDaJanelaEmCursoL2Origem;
+  aelOrigemDaMinimaEmCurso[SERIE_L3]    = &d.potenciaAtivaMinimaDaJanelaEmCursoL3Origem;
 
   aelEmExcesso[SERIE_TOTAL]       = &d.emExcessoNoIcp;
   aelEmExcesso[SERIE_L1]          = &d.emExcessoNoIcpL1;
@@ -498,7 +508,7 @@ static void aelPublicarIndicadores(int64_t agoraUtc) {
 }
 
 // ---------------------------------------------------------------------------
-//  A potência ativa mínima do dia
+//  A potência ativa mínima
 // ---------------------------------------------------------------------------
 
 //  A data legal em que começou a janela das horas a que este UTC pertence;
@@ -510,18 +520,34 @@ static int32_t aelJanelaDe(int64_t utc) {
                                      aelTrabalho.fimDaMedicaoDaPotenciaAtivaMinima.valor, h);
 }
 
-//  Um valor para a mínima de uma série. A primeira de cada janela recomeça a
-//  conta; dentro dela, fica a menor. Uma medida menor passa a origem a
-//  medida.
+//  Fecha a janela em curso de uma série: a mínima dela passa para a da
+//  janela fechada, com o nascimento e a origem, e a em curso fica sem
+//  valor. Uma janela sem nenhum valor deixa a fechada como estava.
+static void aelFecharJanelaDaMinima(uint8_t serie) {
+  Dado<int32_t, true>& emCurso = *aelMinimaEmCurso[serie];
+  if (emCurso.valorJaExisteFuncao()) {
+    aelMinimaFechada[serie]->definir(emCurso.valor, emCurso.nascimento);
+    aelOrigemDaMinimaFechada[serie]->definir(aelOrigemDaMinimaEmCurso[serie]->valor);
+  }
+  emCurso.semValor();
+  aelOrigemDaMinimaEmCurso[serie]->semValor();
+  aelJanelaDaPotenciaMinima[serie] = 0;
+}
+
+//  Um valor para a mínima de uma série. Fora da janela, fecha a em curso;
+//  numa janela nova, fecha a anterior e recomeça a conta; dentro dela, fica
+//  a menor. Uma medida menor passa a origem a medida. Na reconstrução, os
+//  minutos repetidos por ordem fecham as janelas como em regime.
 static void aelSomarPotenciaMinima(uint8_t serie, int64_t utc, int64_t valor, int64_t instanteEmMs,
                                    OrigemDoValor origem) {
   const int32_t janela = aelJanelaDe(utc);
+  if (janela != aelJanelaDaPotenciaMinima[serie]) aelFecharJanelaDaMinima(serie);
   if (janela == 0) return;
 
-  Dado<int32_t, true>& minima = *aelPotenciaMinima[serie];
-  if (janela == aelJanelaDaPotenciaMinima[serie] && minima.valorJaExisteFuncao() && valor >= minima.valor) return;
+  Dado<int32_t, true>& minima = *aelMinimaEmCurso[serie];
+  if (minima.valorJaExisteFuncao() && valor >= minima.valor) return;
   minima.definir(aelParaInt32(valor), instanteEmMs);
-  aelOrigemDaPotenciaMinima[serie]->definir(origem);
+  aelOrigemDaMinimaEmCurso[serie]->definir(origem);
   aelJanelaDaPotenciaMinima[serie] = janela;
 }
 
@@ -616,8 +642,8 @@ static void aelAmostrarIcp(uint8_t serie, int64_t instanteEmMs, int64_t va) {
 static void aelRecolherLeituras(int64_t agoraUtc) {
   LeiturasEletricas l = {};
   codecMundoConsultar(aelCopiarLeituras, &l);
-  const bool aMedir = aelTrabalho.aMedirPotenciaAtivaMinimaDoDia.valorJaExisteFuncao() &&
-                      aelTrabalho.aMedirPotenciaAtivaMinimaDoDia.valor;
+  const bool aMedir = aelTrabalho.aMedirPotenciaAtivaMinima.valorJaExisteFuncao() &&
+                      aelTrabalho.aMedirPotenciaAtivaMinima.valor;
 
   for (uint8_t f = 0; f < ELETRICO_FASES; f++) {
     int64_t utc = 0;
@@ -883,11 +909,19 @@ static void aelPublicar(SituacaoDaAgregacaoEletrica situacao, int64_t cadenciaMs
 static void aelPassagemEmRegime(int64_t agoraUtc) {
   EstadoAgregacaoEletrica& d = aelTrabalho;
 
-  //  Se a janela das horas da potência mínima está aberta agora.
+  //  Se a janela das horas da potência mínima está aberta agora. Fechada,
+  //  a em curso passa a fechada: sem esperar por uma leitura, que fora da
+  //  janela não chega à conta.
   HoraLegalDoMotor h = {};
   if (aelHoraLegal(nullptr, agoraUtc, h)) {
-    d.aMedirPotenciaAtivaMinimaDoDia.definir(eletricoNaJanelaHoraria(
-        d.inicioDaMedicaoDaPotenciaAtivaMinima.valor, d.fimDaMedicaoDaPotenciaAtivaMinima.valor, h.hora));
+    const bool aberta = eletricoNaJanelaHoraria(d.inicioDaMedicaoDaPotenciaAtivaMinima.valor,
+                                                d.fimDaMedicaoDaPotenciaAtivaMinima.valor, h.hora);
+    d.aMedirPotenciaAtivaMinima.definir(aberta);
+    if (!aberta) {
+      for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
+        if (aelSerieExiste(s) && aelJanelaDaPotenciaMinima[s] != 0) aelFecharJanelaDaMinima(s);
+      }
+    }
   }
 
   aelRecolherLeituras(agoraUtc);
