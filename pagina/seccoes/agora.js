@@ -37,32 +37,34 @@ Pulso.seccao({
     // As bolas correm todas à mesma velocidade; no trifásico passam juntas pelas duas uniões, de
     // PASSO em PASSO segundos: cada fio leva um número inteiro de passos (a velocidade acerta-se uns
     // poucos por cento para isso). O sentido diz quem dá a quem: para a casa consome, para o poste injeta.
-    const SVG = 'http://www.w3.org/2000/svg', VEL = 30, PASSO = 1.4, Y = 88, yA = Y - 38, RX = 300, RY = Y - 33, J = 140;
+    // As três fases têm a mesma cor (a ordem dos fios diz qual é qual, como nos cartões): só o sentido muda a cor.
+    const SVG = 'http://www.w3.org/2000/svg', VEL = 20, PASSO = 3, A = [68, 48], RX = 300, RY = 72, J = 124;
     const fluxo = document.createElementNS(SVG, 'svg');
-    fluxo.setAttribute('viewBox', '0 0 364 128'); fluxo.setAttribute('class', 'fluxo'); fluxo.setAttribute('role', 'img');
+    fluxo.setAttribute('viewBox', '0 0 370 134'); fluxo.setAttribute('class', 'fluxo'); fluxo.setAttribute('role', 'img');
     fluxo.setAttribute('aria-label', 'O sentido da energia entre a rede e a casa');
     // Os fios: o caminho vai sempre no sentido do consumo; o texto fica por cima dele.
     const fios = [];
-    const desenho = `<g class="desenho">
-      <path d="M46 38 L26 124 M46 38 L66 124 M16 50 L76 50 M22 66 L70 66 M35 84 L57 84 M32 66 L57 84 M60 66 L35 84 M35 84 L63 124 M57 84 L29 124"/>
-      <path d="M16 50 V56 M76 50 V56 M22 66 V72 M70 66 V72"/>
-      <path d="M282 ${Y - 16} L318 ${Y - 50} L354 ${Y - 16} Z"/><path d="M289 ${Y - 16} V${Y + 36} H347 V${Y - 16}"/>
-      <path d="M311 ${Y + 36} V${Y + 14} H325 V${Y + 36}"/>
-      <rect x="295" y="${Y - 6}" width="12" height="12" rx="1.5"/><rect x="329" y="${Y - 6}" width="12" height="12" rx="1.5"/></g>`;
+    const desenho = `<g class="desenho" style="stroke-linecap:square">
+      <path d="M46 34 L32 126 M46 34 L60 126"/><path d="M24 48 H68 M28 64 H64"/><path d="M38 80 H54 M35 100 H57"/>
+      <path d="M24 48 V53 M68 48 V53 M28 64 V69 M64 64 V69"/></g>
+      <g class="desenho"><path d="M274 84 L318 60 L362 84"/><path d="M282 80 V126 H354 V80"/>
+      <rect x="292" y="94" width="20" height="14" rx="1"/><path d="M328 126 V100 H342 V126"/></g>`;
     if (TRI) {
-      const ys = [Y - 42, Y - 14, Y + 14];
-      fios.push({ d: `M77 ${yA} L${J} ${yA}`, tx: 108, ty: yA - 7, fase: null });
-      ys.forEach((y, i) => fios.push({ d: `M${J} ${yA} C152 ${yA} 150 ${y} 164 ${y} L256 ${y} C272 ${y} 274 ${RY} ${RX} ${RY}`, tx: 210, ty: y - 6, fase: i }));
-    } else fios.push({ d: `M77 ${yA} C180 ${yA + 14} 250 ${yA + 14} ${RX} ${RY}`, tx: 188, ty: yA + 2, fase: null });
-    fluxo.innerHTML = desenho + fios.map((f, k) => `<path id="fio${k}" d="${f.d}" fill="none" stroke-width="2.2" stroke-linecap="round" opacity=".85"/>`).join('')
+      // Os três ramos saem da união a fazer curva, afastados, para o do meio não parecer a continuação do tronco.
+      const ys = [30, 62, 94];
+      fios.push({ d: `M${A[0]} ${A[1]} L${J} ${A[1]}`, tx: 96, ty: A[1] - 7 });
+      ys.forEach(y => fios.push({ d: `M${J} ${A[1]} C140 ${A[1]} 138 ${y} 158 ${y} L240 ${y} C262 ${y} 270 ${RY} ${RX} ${RY}`, tx: 199, ty: y - 6 }));
+    } else fios.push({ d: `M${A[0]} ${A[1]} C150 ${A[1] + 16} 240 ${RY + 8} ${RX} ${RY}`, tx: 180, ty: 56 });
+    fluxo.innerHTML = desenho + fios.map((f, k) => `<path id="fio${k}" d="${f.d}" fill="none" stroke-width="2.2" stroke-linecap="round"/>`).join('')
       + fios.map((f, k) => `<g id="bolas${k}"></g>`).join('') + fios.map((f, k) => `<text id="valor${k}" x="${f.tx}" y="${f.ty}"></text>`).join('')
-      + (EXP ? `<g class="sol" transform="translate(346,${Y - 56})" opacity=".35" style="stroke:var(--faint)" stroke-width="1.8" stroke-linecap="round"><circle r="6" fill="none"/>`
+      + (EXP ? `<g class="sol" transform="translate(352,44)" opacity=".35" style="stroke:var(--faint)" stroke-width="1.5" stroke-linecap="round"><circle r="5.5" fill="none"/>`
         + Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4; return `<line x1="${(Math.cos(a) * 9).toFixed(1)}" y1="${(Math.sin(a) * 9).toFixed(1)}" x2="${(Math.cos(a) * 13).toFixed(1)}" y2="${(Math.sin(a) * 13).toFixed(1)}"/>`; }).join('') + '</g>' : '');
     const estadoDoFio = fios.map(() => '');
     function desenharFio(k, w) {
-      const f = fios[k], injeta = w < 0, cor = injeta ? 'var(--sun)' : f.fase == null ? 'var(--accent)' : `var(--l${f.fase + 1})`;
+      // A 0 W (ou sem valor) o fio fica desenhado, esbatido e sem bolas: uma fase nunca desaparece.
+      const f = fios[k], injeta = w < 0, parado = !w, cor = parado ? 'var(--faint)' : injeta ? 'var(--injeta)' : 'var(--accent)';
       const p = fluxo.querySelector('#fio' + k), txt = fluxo.querySelector('#valor' + k);
-      p.style.stroke = cor; txt.style.fill = cor;
+      p.style.stroke = cor; p.style.opacity = parado ? '.45' : '.9'; txt.style.fill = cor;
       txt.textContent = w == null ? '—' : P.potencia(w);
       // As bolas só se refazem quando o sentido muda; refazê-las a cada leitura reiniciava-as.
       const chave = w == null || w === 0 ? 'parado' : injeta ? 'injeta' : 'consome';
@@ -169,7 +171,7 @@ Pulso.seccao({
         if (TRI) N.fases.forEach((n, i) => desenharFio(i + 1, x[n]));
         const sol = fluxo.querySelector('.sol');
         if (sol) { sol.classList.toggle('aceso', w < 0); sol.setAttribute('opacity', w < 0 ? '1' : '.35');
-          sol.style.stroke = w < 0 ? 'var(--sun)' : 'var(--faint)'; sol.querySelector('circle').style.fill = w < 0 ? 'var(--sun-soft)' : 'none'; }
+          sol.style.stroke = w < 0 ? 'var(--injeta)' : 'var(--faint)'; sol.querySelector('circle').style.fill = w < 0 ? 'var(--injeta-miolo)' : 'none'; }
         desenharCartoes(x, await proximaMudanca().catch(() => null));
       } catch (e) {
         console.error(e);
