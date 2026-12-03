@@ -6,7 +6,9 @@
 //    painel só o que mudou, à cadência de ECRA_CADENCIA_MS. Lê o que há e
 //    desenha o que dá: sem hora, a hora sai "--:--".
 //
-//  LÊ        a hora legal, pela relogio (relogioAgora, relogioParaHoraLegal)
+//  LÊ        a hora legal, pela relogio (relogioAgora, relogioParaHoraLegal);
+//            a potência ativa, do codec_mundo; o consumo e o excedente por
+//            hora, do dinheiro
 //  ESCREVE   nada nos dados de ninguém
 //
 //  A MEMÓRIA
@@ -31,6 +33,8 @@
 
 #include "ecra.h"
 #include "relogio.h"
+#include "codec_mundo.h"
+#include "dinheiro.h"
 #include "registo.h"
 #include "logs.h"
 #include "configuracao.h"
@@ -41,6 +45,7 @@
 #include <LovyanGFX.hpp>
 #include <esp_random.h>
 #include <math.h>
+#include <stdarg.h>
 #include <type_traits>
 #include <atomic>
 
@@ -59,12 +64,16 @@ static TaskHandle_t ecraHandle = nullptr;
 //  Perto de 30 quadros por segundo, como no power_gauge.
 static const int64_t ECRA_CADENCIA_MS = 33LL;
 
-//  A hora e o brilho não mudam a cada quadro: leem-se a esta cadência.
+//  A hora, os valores e o brilho não mudam a cada quadro: leem-se a esta
+//  cadência.
 static const int64_t ECRA_LEITURA_DA_HORA_MS = 250LL;
 
-//  O fundo branco e a hora quase preta.
+//  Quanto tempo fica cada ecrã, e quanto demora a passar ao seguinte.
+static const int64_t ECRA_TEMPO_POR_ECRA_MS      = 8000LL;
+static const int64_t ECRA_DURACAO_DA_PASSAGEM_MS = 700LL;
+
+//  O fundo branco.
 static const uint8_t ECRA_FUNDO_R = 255, ECRA_FUNDO_G = 255, ECRA_FUNDO_B = 255;
-static const uint8_t ECRA_HORA_R  = 20,  ECRA_HORA_G  = 20,  ECRA_HORA_B  = 20;
 
 //  A vigilância do painel, a esta cadência: a leitura do identificador e do
 //  estado, pelo SDA, ou, num painel que não deixa ler, os impulsos do TE.
@@ -90,11 +99,22 @@ static const int64_t ECRA_UM_SEGUNDO_MS = 1000LL;
 static const float ECRA_RAIO_DE_REFERENCIA = 120.0f;
 
 static const uint8_t ECRA_NUMERO_DE_PARTICULAS = 55;
+static const uint8_t ECRA_NUMERO_POR_DENTRO    = 60;
 
-//  A letra da hora, no tamanho exato do painel: o Nunito Bold com
-//  anti-aliasing, gerado por ferramentas/letra_da_hora.
-static const uint8_t* const ECRA_LETRA_DA_HORA =
-    (MODELO_DO_ECRA == ECRA_GC9B72_360) ? LETRA_DA_HORA_360 : LETRA_DA_HORA_240;
+//  A tinta dos algarismos grandes, em pixels de referência: cobre o número
+//  mais largo e mais alto.
+static const float ECRA_LARGURA_DA_TINTA = 160.0f;
+static const float ECRA_ALTURA_DA_TINTA  = 54.0f;
+
+//  As letras, no tamanho exato do painel: o Nunito Bold com anti-aliasing,
+//  gerado por ferramentas/letra_da_hora.
+static const bool           ECRA_E_O_DE_360    = (MODELO_DO_ECRA == ECRA_GC9B72_360);
+static const uint8_t* const ECRA_LETRA_DA_HORA = ECRA_E_O_DE_360 ? LETRA_DA_HORA_360 : LETRA_DA_HORA_240;
+static const uint8_t* const ECRA_LETRA_DO_TEXTO =
+    ECRA_E_O_DE_360 ? LETRA_DO_TEXTO_360 : LETRA_DO_TEXTO_240;
+static const uint8_t* const ECRA_LETRA_DO_ANO = ECRA_E_O_DE_360 ? LETRA_DO_ANO_360 : LETRA_DO_ANO_240;
+static const uint8_t* const ECRA_LETRA_DA_UNIDADE =
+    ECRA_E_O_DE_360 ? LETRA_DA_UNIDADE_360 : LETRA_DA_UNIDADE_240;
 
 // ---------------------------------------------------------------------------
 //  O painel
@@ -171,6 +191,7 @@ class PainelLgfx : public lgfx::LGFX_Device {
 
 static PainelLgfx  ecraPainel;
 static LGFX_Sprite ecraSprite(&ecraPainel);
+static LGFX_Sprite ecraTinta(&ecraPainel);   // o que se vê através dos algarismos grandes
 
 // ---------------------------------------------------------------------------
 //  O estado
@@ -185,7 +206,223 @@ void ecraConsultar(void (*funcao)(const EstadoEcra& estado, void* contexto), voi
 }
 
 // ---------------------------------------------------------------------------
-//  O desenho
+//  Os ecrãs
+// ---------------------------------------------------------------------------
+//  Cada um é um conteúdo: o tema (as cores) e até quatro linhas de texto, com
+//  o número grande sempre na ECRA_LINHA_DO_NUMERO. Monta-se à
+//  ECRA_LEITURA_DA_HORA_MS com o que as outras tarefas publicaram; um ecrã sem
+//  valor não existe, e salta-se.
+
+struct CorDoEcra {
+  uint8_t r, g, b;
+};
+
+enum TemaDoEcra : uint8_t { TEMA_DA_HORA = 0, TEMA_A_CONSUMIR = 1, TEMA_A_INJETAR = 2 };
+
+//  O fundo de cada algarismo, as partículas por dentro dele, as de fora, e a
+//  unidade. No tema da hora, as partículas têm cada uma a sua cor, e as cores
+//  delas aqui não se usam.
+struct CoresDoTema {
+  CorDoEcra numero, porDentro, porFora, unidade;
+};
+
+static const CoresDoTema CORES_DOS_TEMAS[] = {
+    {{20, 20, 20},  {0, 0, 0},       {0, 0, 0},       {91, 108, 115}},
+    {{4, 84, 90},   {52, 170, 174},  {10, 122, 128},  {10, 122, 128}},
+    {{150, 92, 0},  {240, 180, 60},  {201, 133, 0},   {201, 133, 0}},
+};
+static const CorDoEcra COR_DO_TEXTO = {91, 108, 115};
+
+static const uint8_t ECRA_NUMERO_DE_LINHAS = 4;
+static const uint8_t ECRA_LINHA_DO_NUMERO  = 1;
+
+struct LinhaDoEcra {
+  char           texto[24];
+  const uint8_t* letra;
+  float          linhaDeBase;   // em pixels de referência (240)
+  CorDoEcra      cor;
+};
+
+struct ConteudoDoEcra {
+  bool        existe;
+  TemaDoEcra  tema;
+  LinhaDoEcra linhas[ECRA_NUMERO_DE_LINHAS];
+};
+
+//  Pela ordem em que passam.
+enum EcraDeDados : uint8_t { ECRA_DO_RELOGIO = 0, ECRA_DA_POTENCIA = 1, ECRA_DO_DINHEIRO = 2 };
+static const uint8_t ECRA_NUMERO_DE_ECRAS = 3;
+
+static ConteudoDoEcra ecraConteudos[ECRA_NUMERO_DE_ECRAS] = {};
+
+static const char* const ECRA_DIAS_DA_SEMANA[] = {"Segunda-feira", "Terça-feira", "Quarta-feira",
+                                                  "Quinta-feira",  "Sexta-feira", "Sábado",
+                                                  "Domingo"};
+static const char* const ECRA_MESES[] = {"janeiro", "fevereiro", "março",    "abril",
+                                         "maio",    "junho",     "julho",    "agosto",
+                                         "setembro", "outubro",  "novembro", "dezembro"};
+
+static void ecraEscreverLinha(ConteudoDoEcra& conteudo, uint8_t linha, const uint8_t* letra,
+                              float linhaDeBase, const CorDoEcra& cor, const char* formato, ...) {
+  LinhaDoEcra& l = conteudo.linhas[linha];
+  va_list      argumentos;
+  va_start(argumentos, formato);
+  vsnprintf(l.texto, sizeof(l.texto), formato, argumentos);
+  va_end(argumentos);
+  l.letra       = letra;
+  l.linhaDeBase = linhaDeBase;
+  l.cor         = cor;
+}
+
+//  Sem hora, só o "--:--", ao centro.
+static void ecraMontarRelogio(ConteudoDoEcra& c, bool temHora, const HoraLegal& legal) {
+  c        = {};
+  c.existe = true;
+  c.tema   = TEMA_DA_HORA;
+  const CorDoEcra& corDaHora = CORES_DOS_TEMAS[TEMA_DA_HORA].numero;
+  if (!temHora) {
+    ecraEscreverLinha(c, ECRA_LINHA_DO_NUMERO, ECRA_LETRA_DA_HORA, 139.6f, corDaHora, "--:--");
+    return;
+  }
+  ecraEscreverLinha(c, 0, ECRA_LETRA_DO_TEXTO, 80.3f, COR_DO_TEXTO, "%s",
+                    ECRA_DIAS_DA_SEMANA[(legal.diaDaSemana + 6) % 7]);
+  ecraEscreverLinha(c, ECRA_LINHA_DO_NUMERO, ECRA_LETRA_DA_HORA, 135.6f, corDaHora, "%02u:%02u",
+                    legal.hora, legal.minuto);
+  ecraEscreverLinha(c, 2, ECRA_LETRA_DO_TEXTO, 160.3f, COR_DO_TEXTO, "%u de %s", legal.dia,
+                    ECRA_MESES[(legal.mes + 11) % 12]);
+  ecraEscreverLinha(c, 3, ECRA_LETRA_DO_ANO, 177.3f, COR_DO_TEXTO, "%u", legal.ano);
+}
+
+//  Os dois ecrãs de valores têm a mesma forma: o que é, o número e a unidade.
+static void ecraMontarValor(ConteudoDoEcra& c, bool injeta, const char* titulo, const char* numero,
+                            const uint8_t* letraDaUnidade, const char* unidade) {
+  c        = {};
+  c.existe = true;
+  c.tema   = injeta ? TEMA_A_INJETAR : TEMA_A_CONSUMIR;
+  const CoresDoTema& cores = CORES_DOS_TEMAS[c.tema];
+  ecraEscreverLinha(c, 0, ECRA_LETRA_DO_TEXTO, 84.3f, COR_DO_TEXTO, "%s", titulo);
+  ecraEscreverLinha(c, ECRA_LINHA_DO_NUMERO, ECRA_LETRA_DA_HORA, 139.6f, cores.numero, "%s", numero);
+  ecraEscreverLinha(c, 2, letraDaUnidade, 167.5f, cores.unidade, "%s", unidade);
+}
+
+struct PotenciaNoEcra {
+  bool    tem;
+  int32_t watts;
+};
+
+static void ecraCopiarPotencia(const EstadoCodecMundo& e, void* contexto) {
+  PotenciaNoEcra* p = static_cast<PotenciaNoEcra*>(contexto);
+  p->tem            = e.potenciaAtiva.valorJaExisteFuncao();
+  p->watts          = e.potenciaAtiva.valor;
+}
+
+struct DinheiroNoEcra {
+  bool    temConsumo, temExcedente;
+  int32_t consumo, excedente;   // em milésimos de euro por hora
+};
+
+static void ecraCopiarDinheiro(const EstadoDinheiro& e, void* contexto) {
+  DinheiroNoEcra* d = static_cast<DinheiroNoEcra*>(contexto);
+  d->temConsumo     = e.consumoPorHora.valorJaExisteFuncao();
+  d->consumo        = e.consumoPorHora.valor;
+  d->temExcedente   = e.excedentePorHora.valorJaExisteFuncao();
+  d->excedente      = e.excedentePorHora.valor;
+}
+
+//  Milésimos em centésimos, arredondados, com a vírgula.
+static void ecraFormatarCentesimos(int32_t milesimos, char* destino, size_t tamanho) {
+  const int32_t centesimos = (milesimos + 5) / 10;
+  snprintf(destino, tamanho, "%ld,%02ld", (long)(centesimos / 100), (long)(centesimos % 100));
+}
+
+//  Com a Base em falta, o codec_mundo expira a potência, e nem ela nem o
+//  dinheiro dela se mostram.
+static void ecraMontarPotenciaEDinheiro() {
+  PotenciaNoEcra p = {};
+  DinheiroNoEcra d = {};
+  codecMundoConsultar(ecraCopiarPotencia, &p);
+  dinheiroConsultar(ecraCopiarDinheiro, &d);
+
+  ConteudoDoEcra& potencia = ecraConteudos[ECRA_DA_POTENCIA];
+  ConteudoDoEcra& dinheiro = ecraConteudos[ECRA_DO_DINHEIRO];
+  potencia.existe          = false;
+  dinheiro.existe          = false;
+  if (!p.tem) return;
+
+  char       numero[16];
+  const bool injeta = p.watts < 0;
+  ecraFormatarCentesimos(injeta ? -p.watts : p.watts, numero, sizeof(numero));
+  ecraMontarValor(potencia, injeta, injeta ? "A injetar" : "A consumir", numero,
+                  ECRA_LETRA_DA_UNIDADE, "kW");
+
+  if (!d.temConsumo && !d.temExcedente) return;
+  const bool    rende = d.temExcedente;
+  const int32_t valor = rende ? d.excedente : d.consumo;
+  if (valor > 0 && valor < 10) snprintf(numero, sizeof(numero), "<0,01");
+  else                         ecraFormatarCentesimos(valor, numero, sizeof(numero));
+  ecraMontarValor(dinheiro, rende, rende ? "Rende agora" : "Custa agora", numero,
+                  ECRA_LETRA_DO_TEXTO, "€ por hora");
+}
+
+// ---------------------------------------------------------------------------
+//  A passagem entre ecrãs
+// ---------------------------------------------------------------------------
+//  O texto que está desvanece, o seguinte aparece, e as partículas vão de um
+//  tema ao outro pelo caminho. O sentido da energia que muda a meio de um ecrã
+//  passa da mesma forma, para as cores não saltarem.
+
+static EcraDeDados    ecraEmVigor            = ECRA_DO_RELOGIO;
+static int64_t        ecraEmVigorDesdeMs     = 0;
+static int64_t        ecraInicioDaPassagemMs = -1;    // -1 = nenhuma em curso
+static ConteudoDoEcra ecraQueSai             = {};    // o que desvanece, parado
+static ConteudoDoEcra ecraMostrado           = {};    // o do último quadro
+static float          ecraAvancoDaPassagem   = 1.0f;  // 0..1, do tema que sai ao que entra
+static float          ecraOpacidadeDoTexto   = 1.0f;
+
+static EcraDeDados ecraSeguinte() {
+  for (uint8_t i = 1; i < ECRA_NUMERO_DE_ECRAS; i++) {
+    const uint8_t candidato = (uint8_t)((ecraEmVigor + i) % ECRA_NUMERO_DE_ECRAS);
+    if (ecraConteudos[candidato].existe) return (EcraDeDados)candidato;
+  }
+  return ecraEmVigor;
+}
+
+static void ecraEscolherConteudo(int64_t agora) {
+  if (ecraInicioDaPassagemMs < 0) {
+    const ConteudoDoEcra& atual = ecraConteudos[ecraEmVigor];
+    EcraDeDados           alvo  = ecraEmVigor;
+    if (!atual.existe || agora - ecraEmVigorDesdeMs >= ECRA_TEMPO_POR_ECRA_MS) alvo = ecraSeguinte();
+
+    if (alvo != ecraEmVigor || (atual.existe && ecraMostrado.existe && atual.tema != ecraMostrado.tema)) {
+      ecraQueSai             = ecraMostrado;
+      ecraInicioDaPassagemMs = agora;
+      if (alvo != ecraEmVigor) ecraEmVigorDesdeMs = agora;
+      ecraEmVigor            = alvo;
+    }
+  }
+
+  ecraAvancoDaPassagem = 1.0f;
+  ecraOpacidadeDoTexto = 1.0f;
+  if (ecraInicioDaPassagemMs >= 0) {
+    const float avanco = (float)(agora - ecraInicioDaPassagemMs) / (float)ECRA_DURACAO_DA_PASSAGEM_MS;
+    if (avanco >= 1.0f) {
+      ecraInicioDaPassagemMs = -1;
+    } else {
+      ecraAvancoDaPassagem = avanco;
+      ecraOpacidadeDoTexto = fabsf(1.0f - 2.0f * avanco);
+      if (avanco < 0.5f) {
+        ecraMostrado = ecraQueSai;
+        return;
+      }
+    }
+  }
+  //  Um ecrã que deixou de ter valor a meio da passagem fica com o último até
+  //  ela acabar, e salta-se a seguir.
+  if (ecraConteudos[ecraEmVigor].existe) ecraMostrado = ecraConteudos[ecraEmVigor];
+}
+
+// ---------------------------------------------------------------------------
+//  As partículas
 // ---------------------------------------------------------------------------
 
 struct Particula {
@@ -195,25 +432,33 @@ struct Particula {
   float velocidade;    // rad por quadro, com sinal
   float fase;          // rad
   float opacidade;     // 0..1
-  uint8_t vermelho, verde, azul;   // a cor, sorteada ao nascer
-  bool    apagada;                 // no fundo do ciclo: volta a nascer com outra cor
+  float tom;           // 0..1, entre a cor do tema e um tom mais claro dela
+  CorDoEcra cor;       // a do tema da hora, sorteada ao nascer
+  bool      apagada;   // no fundo do ciclo: volta a nascer com outra cor
 };
 
 static Particula ecraParticulas[ECRA_NUMERO_DE_PARTICULAS];
 static float     ecraTempoDaAnimacao = 0.0f;
 
-//  O que se desenha, lido à ECRA_LEITURA_DA_HORA_MS.
-static bool    ecraTemHora = false;
-static uint8_t ecraHora    = 0;
-static uint8_t ecraMinuto  = 0;
+//  As que andam por dentro dos algarismos, de um lado ao outro da tinta.
+struct ParticulaPorDentro {
+  float     x, y;         // em pixels de referência, a contar do canto da tinta
+  float     tamanho;      // idem
+  float     velocidade;   // idem, por quadro, com sinal
+  float     fase;         // rad
+  CorDoEcra cor;          // a do tema da hora
+};
+
+static ParticulaPorDentro ecraPorDentro[ECRA_NUMERO_POR_DENTRO];
 
 static float ecraAleatorio(float minimo, float maximo) {
   return minimo + (maximo - minimo) * ((float)(esp_random() & 0xFFFF) / 65535.0f);
 }
 
-//  Uma cor viva ao acaso: a matiz em toda a volta, saturada de 50 a 100 %, e
-//  sempre com o brilho todo. É para ver como o painel mostra as cores.
-static void ecraCorAleatoria(Particula& p) {
+//  Uma cor viva ao acaso: a matiz em toda a volta, saturada de 50 a 100 %. O
+//  brilho todo nas de fora; um pouco menos nas de dentro, para o algarismo se
+//  ler sobre o branco.
+static CorDoEcra ecraCorAleatoria(float brilho) {
   const float matiz     = ecraAleatorio(0.0f, 6.0f);
   const float saturacao = ecraAleatorio(0.5f, 1.0f);
   const int   setor     = (int)matiz % 6;
@@ -230,9 +475,8 @@ static void ecraCorAleatoria(Particula& p) {
     case 4:  r = c;    g = a;    z = 1.0f; break;
     default: r = 1.0f; g = a;    z = b;    break;
   }
-  p.vermelho = (uint8_t)(r * 255.0f);
-  p.verde    = (uint8_t)(g * 255.0f);
-  p.azul     = (uint8_t)(z * 255.0f);
+  const float escala = 255.0f * brilho;
+  return {(uint8_t)(r * escala), (uint8_t)(g * escala), (uint8_t)(z * escala)};
 }
 
 static void ecraIniciarParticulas() {
@@ -245,22 +489,69 @@ static void ecraIniciarParticulas() {
     p.velocidade = (esp_random() & 1) ? v : -v;
     p.fase       = ecraAleatorio(0.0f, 2.0f * (float)M_PI);
     p.opacidade  = ecraAleatorio(0.5f, 1.0f);
-    ecraCorAleatoria(p);
+    p.tom        = ecraAleatorio(0.0f, 0.4f);
+    p.cor        = ecraCorAleatoria(1.0f);
+  }
+  for (uint8_t i = 0; i < ECRA_NUMERO_POR_DENTRO; i++) {
+    ParticulaPorDentro& p = ecraPorDentro[i];
+    p.x          = ecraAleatorio(0.0f, ECRA_LARGURA_DA_TINTA);
+    p.y          = ecraAleatorio(0.0f, ECRA_ALTURA_DA_TINTA);
+    p.tamanho    = ecraAleatorio(1.7f, 4.0f);
+    const float v = ecraAleatorio(0.13f, 0.4f);
+    p.velocidade = (esp_random() & 1) ? v : -v;
+    p.fase       = ecraAleatorio(0.0f, 2.0f * (float)M_PI);
+    p.cor        = ecraCorAleatoria(0.85f);
   }
 }
 
-//  Uma cor de destaque, esbatida para o fundo pela opacidade.
-static uint8_t ecraMistura(uint8_t cor, uint8_t fundo, float opacidade) {
-  return (uint8_t)(fundo + ((float)cor - (float)fundo) * opacidade);
+static const CorDoEcra ECRA_FUNDO = {ECRA_FUNDO_R, ECRA_FUNDO_G, ECRA_FUNDO_B};
+
+//  De uma cor a outra: 0 é a primeira, 1 a segunda.
+static CorDoEcra ecraMistura(const CorDoEcra& de, const CorDoEcra& para, float quanto) {
+  if (quanto < 0.0f) quanto = 0.0f;
+  if (quanto > 1.0f) quanto = 1.0f;
+  return {(uint8_t)(de.r + ((float)para.r - (float)de.r) * quanto),
+          (uint8_t)(de.g + ((float)para.g - (float)de.g) * quanto),
+          (uint8_t)(de.b + ((float)para.b - (float)de.b) * quanto)};
 }
 
-static uint16_t ecraCorEsbatida(uint8_t r, uint8_t g, uint8_t b, float opacidade) {
-  if (opacidade < 0.0f) opacidade = 0.0f;
-  if (opacidade > 1.0f) opacidade = 1.0f;
-  return lgfx::color565(ecraMistura(r, ECRA_FUNDO_R, opacidade),
-                        ecraMistura(g, ECRA_FUNDO_G, opacidade),
-                        ecraMistura(b, ECRA_FUNDO_B, opacidade));
+static uint16_t ecraCor565(const CorDoEcra& cor) { return lgfx::color565(cor.r, cor.g, cor.b); }
+
+static CorDoEcra ecraCorPorForaNoTema(const Particula& p, TemaDoEcra tema) {
+  if (tema == TEMA_DA_HORA) return p.cor;
+  return ecraMistura(CORES_DOS_TEMAS[tema].porFora, ECRA_FUNDO, p.tom);
 }
+
+//  A meio de uma passagem, entre o tema que sai e o que entra.
+static CorDoEcra ecraCorPorFora(const Particula& p) {
+  const TemaDoEcra entra = ecraConteudos[ecraEmVigor].tema;
+  if (ecraAvancoDaPassagem >= 1.0f) return ecraCorPorForaNoTema(p, entra);
+  return ecraMistura(ecraCorPorForaNoTema(p, ecraQueSai.tema), ecraCorPorForaNoTema(p, entra),
+                     ecraAvancoDaPassagem);
+}
+
+//  A tinta: o que se vê através dos algarismos grandes. O fundo da cor do
+//  número, e as partículas de dentro por cima, esbatidas para ele.
+static void ecraPintarTinta(TemaDoEcra tema, float escala) {
+  const CorDoEcra& fundo = CORES_DOS_TEMAS[tema].numero;
+  ecraTinta.fillSprite(ecraCor565(fundo));
+  for (uint8_t i = 0; i < ECRA_NUMERO_POR_DENTRO; i++) {
+    ParticulaPorDentro& p = ecraPorDentro[i];
+    p.x += p.velocidade;
+    //  Sai inteira de um lado antes de entrar do outro.
+    if (p.x > ECRA_LARGURA_DA_TINTA + p.tamanho) p.x = -p.tamanho;
+    if (p.x < -p.tamanho)                        p.x = ECRA_LARGURA_DA_TINTA + p.tamanho;
+    const float      opacidade = 0.5f + 0.5f * sinf(ecraTempoDaAnimacao * 2.0f + p.fase);
+    const CorDoEcra& cor       = (tema == TEMA_DA_HORA) ? p.cor : CORES_DOS_TEMAS[tema].porDentro;
+    ecraTinta.fillCircle((int32_t)(p.x * escala), (int32_t)(p.y * escala),
+                         (int32_t)(p.tamanho * escala + 0.5f),
+                         ecraCor565(ecraMistura(fundo, cor, opacidade)));
+  }
+}
+
+// ---------------------------------------------------------------------------
+//  As zonas
+// ---------------------------------------------------------------------------
 
 //  Um retângulo do ecrã, com largura 0 quando não há nada.
 struct ZonaDoEcra {
@@ -283,15 +574,6 @@ static ZonaDoEcra ecraUniao(const ZonaDoEcra& a, const ZonaDoEcra& b) {
   return {x0, y0, (int16_t)(x1 - x0), (int16_t)(y1 - y0)};
 }
 
-//  O sprite guarda o que o painel mostra, e só se apaga, redesenha e envia o
-//  que mudou: onde cada partícula estava e onde está, e a hora quando muda
-//  (ou quando uma partícula lhe passa por cima). O quadro inteiro só depois
-//  de iniciar o painel.
-static ZonaDoEcra ecraZonaDaParticula[ECRA_NUMERO_DE_PARTICULAS] = {};
-static ZonaDoEcra ecraZonaDaHora      = {};
-static char       ecraHoraNoPainel[6] = "";
-static bool       ecraQuadroInteiro   = true;
-
 static void ecraEnviarZona(const ZonaDoEcra& zona) {
   if (zona.largura <= 0) return;
   ecraPainel.setClipRect(zona.x, zona.y, zona.largura, zona.altura);
@@ -299,22 +581,152 @@ static void ecraEnviarZona(const ZonaDoEcra& zona) {
                        (const lgfx::swap565_t*)ecraSprite.getBuffer());
 }
 
-static void ecraDesenharQuadro() {
+// ---------------------------------------------------------------------------
+//  As letras
+// ---------------------------------------------------------------------------
+//  Lidas da flash onde estão, no formato VLW: 24 bytes de cabeçalho (o
+//  primeiro número é quantos caracteres), 28 por caráter, e os mapas de alfa a
+//  seguir, pela mesma ordem. Não se usa a drawString da LovyanGFX: só escreve
+//  numa cor lisa, e o algarismo grande vê-se através da tinta; e copiava cada
+//  caráter para a pilha (perto de 3 KB num algarismo grande).
+
+struct CaraterDaLetra {
+  int16_t        altura, largura, avanco;
+  int16_t        acimaDaBase;   // do topo do mapa à linha de base
+  int16_t        desvio;        // do cursor ao lado esquerdo do mapa
+  const uint8_t* alfa;
+};
+
+static int32_t ecraInteiroDaLetra(const uint8_t* p) {
+  return (int32_t)(((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3]);
+}
+
+static bool ecraCaraterDaLetra(const uint8_t* letra, uint16_t codigo, CaraterDaLetra& destino) {
+  const int32_t  quantos = ecraInteiroDaLetra(letra);
+  const uint8_t* alfa    = letra + 24 + 28 * quantos;
+  for (int32_t i = 0; i < quantos; i++) {
+    const uint8_t* c       = letra + 24 + 28 * i;
+    const int32_t  altura  = ecraInteiroDaLetra(c + 4);
+    const int32_t  largura = ecraInteiroDaLetra(c + 8);
+    if (ecraInteiroDaLetra(c) == codigo) {
+      destino = {(int16_t)altura,
+                 (int16_t)largura,
+                 (int16_t)ecraInteiroDaLetra(c + 12),
+                 (int16_t)ecraInteiroDaLetra(c + 16),
+                 (int16_t)ecraInteiroDaLetra(c + 20),
+                 alfa};
+      return true;
+    }
+    alfa += altura * largura;
+  }
+  return false;
+}
+
+//  O caráter seguinte de um texto em UTF-8 (até três bytes, que chega ao "€"),
+//  ou 0 no fim.
+static uint16_t ecraCodigoSeguinte(const char*& texto) {
+  const uint8_t a = (uint8_t)*texto;
+  if (a == 0) return 0;
+  texto++;
+  if (a < 0x80) return a;
+  const uint8_t b = (uint8_t)*texto;
+  if (b == 0) return 0;
+  texto++;
+  if (a < 0xE0) return (uint16_t)(((a & 0x1F) << 6) | (b & 0x3F));
+  const uint8_t c = (uint8_t)*texto;
+  if (c == 0) return 0;
+  texto++;
+  return (uint16_t)(((a & 0x0F) << 12) | ((b & 0x3F) << 6) | (c & 0x3F));
+}
+
+//  O retângulo exato de uma linha, centrada no ecrã; o cursor é onde começa.
+static ZonaDoEcra ecraMedirLinha(const LinhaDoEcra& linha, float escala, int16_t& cursor) {
+  if (linha.texto[0] == '\0') return {0, 0, 0, 0};
+  const int16_t  base  = (int16_t)(linha.linhaDeBase * escala + 0.5f);
+  int16_t        total = 0, acima = 0, abaixo = 0, esquerda = 0, direita = 0;
+  CaraterDaLetra c;
+  const char*    texto = linha.texto;
+  for (uint16_t codigo = ecraCodigoSeguinte(texto); codigo != 0; codigo = ecraCodigoSeguinte(texto)) {
+    if (!ecraCaraterDaLetra(linha.letra, codigo, c)) continue;
+    if (c.acimaDaBase > acima)                    acima    = c.acimaDaBase;
+    if (c.altura - c.acimaDaBase > abaixo)        abaixo   = (int16_t)(c.altura - c.acimaDaBase);
+    if (total + c.desvio < esquerda)              esquerda = (int16_t)(total + c.desvio);
+    if (total + c.desvio + c.largura > direita)   direita  = (int16_t)(total + c.desvio + c.largura);
+    total = (int16_t)(total + c.avanco);
+  }
+  cursor = (int16_t)((LARGURA_DO_ECRA - total) / 2);
+  return {(int16_t)(cursor + esquerda), (int16_t)(base - acima), (int16_t)(direita - esquerda),
+          (int16_t)(acima + abaixo)};
+}
+
+//  Escreve a linha no sprite, sobre o fundo já limpo. Com a tinta, cada pixel
+//  leva a cor que ela tem nesse sítio; a tinta fica centrada na zona da linha.
+static void ecraEscreverNoSprite(const LinhaDoEcra& linha, const ZonaDoEcra& zona, int16_t cursor,
+                                 float escala, float opacidade, bool comTinta) {
+  if (zona.largura <= 0) return;
+  uint16_t*       destino = (uint16_t*)ecraSprite.getBuffer();
+  const uint16_t* tinta   = (const uint16_t*)ecraTinta.getBuffer();
+  const int16_t   larguraDaTinta = (int16_t)ecraTinta.width();
+  const int16_t   alturaDaTinta  = (int16_t)ecraTinta.height();
+  const int16_t   xDaTinta = (int16_t)((LARGURA_DO_ECRA - larguraDaTinta) / 2);
+  const int16_t   yDaTinta = (int16_t)(zona.y + (zona.altura - alturaDaTinta) / 2);
+  const int16_t   base     = (int16_t)(linha.linhaDeBase * escala + 0.5f);
+  const uint32_t  forca    = (uint32_t)(opacidade * 256.0f);
+
+  CaraterDaLetra c;
+  const char*    texto = linha.texto;
+  for (uint16_t codigo = ecraCodigoSeguinte(texto); codigo != 0; codigo = ecraCodigoSeguinte(texto)) {
+    if (!ecraCaraterDaLetra(linha.letra, codigo, c)) continue;
+    const uint8_t* alfa = c.alfa;
+    for (int16_t j = 0; j < c.altura; j++) {
+      const int16_t y = (int16_t)(base - c.acimaDaBase + j);
+      for (int16_t i = 0; i < c.largura; i++) {
+        const uint32_t a = (*alfa++ * forca) >> 8;
+        const int16_t  x = (int16_t)(cursor + c.desvio + i);
+        if (a == 0 || x < 0 || y < 0 || x >= LARGURA_DO_ECRA || y >= LARGURA_DO_ECRA) continue;
+        CorDoEcra cor = linha.cor;
+        if (comTinta) {
+          const int16_t tx = (int16_t)(x - xDaTinta), ty = (int16_t)(y - yDaTinta);
+          if (tx >= 0 && ty >= 0 && tx < larguraDaTinta && ty < alturaDaTinta) {
+            const uint16_t t = __builtin_bswap16(tinta[ty * larguraDaTinta + tx]);
+            cor = {(uint8_t)((t >> 8) & 0xF8), (uint8_t)((t >> 3) & 0xFC), (uint8_t)((t << 3) & 0xF8)};
+          }
+        }
+        const uint8_t r = (uint8_t)((cor.r * a + ECRA_FUNDO_R * (255u - a)) / 255u);
+        const uint8_t g = (uint8_t)((cor.g * a + ECRA_FUNDO_G * (255u - a)) / 255u);
+        const uint8_t b = (uint8_t)((cor.b * a + ECRA_FUNDO_B * (255u - a)) / 255u);
+        destino[y * LARGURA_DO_ECRA + x] = __builtin_bswap16(lgfx::color565(r, g, b));
+      }
+    }
+    cursor = (int16_t)(cursor + c.avanco);
+  }
+}
+
+// ---------------------------------------------------------------------------
+//  O quadro
+// ---------------------------------------------------------------------------
+//  O sprite guarda o que o painel mostra, e só se apaga, redesenha e envia o
+//  que mudou: onde cada partícula estava e onde está; o número grande, sempre,
+//  porque tem partículas por dentro; e as outras linhas quando mudam,
+//  desvanecem ou uma partícula lhes passa por cima. O quadro inteiro só depois
+//  de iniciar o painel.
+static ZonaDoEcra  ecraZonaDaParticula[ECRA_NUMERO_DE_PARTICULAS] = {};
+static ZonaDoEcra  ecraZonaDaLinha[ECRA_NUMERO_DE_LINHAS]         = {};
+static LinhaDoEcra ecraLinhaNoPainel[ECRA_NUMERO_DE_LINHAS]       = {};
+static float       ecraOpacidadeNoPainel                          = -1.0f;
+static bool        ecraQuadroInteiro                              = true;
+
+static bool ecraLinhasIguais(const LinhaDoEcra& a, const LinhaDoEcra& b) {
+  return strcmp(a.texto, b.texto) == 0 && a.letra == b.letra && a.linhaDeBase == b.linhaDeBase &&
+         a.cor.r == b.cor.r && a.cor.g == b.cor.g && a.cor.b == b.cor.b;
+}
+
+static void ecraDesenharQuadro(int64_t agora) {
   const int32_t  centro = LARGURA_DO_ECRA / 2;
   const float    escala = (float)centro / ECRA_RAIO_DE_REFERENCIA;
-  const uint16_t fundo  = lgfx::color565(ECRA_FUNDO_R, ECRA_FUNDO_G, ECRA_FUNDO_B);
+  const uint16_t fundo  = ecraCor565(ECRA_FUNDO);
 
-  //  A hora legal, em texto, para saber se mudou.
-  char hora[6];
-  if (ecraTemHora) snprintf(hora, sizeof(hora), "%02u:%02u", ecraHora, ecraMinuto);
-  else             snprintf(hora, sizeof(hora), "--:--");
-
-  if (ecraZonaDaHora.largura == 0) {
-    const int16_t largura = (int16_t)(ecraSprite.textWidth("00:00") + 4);
-    const int16_t altura  = (int16_t)(ecraSprite.fontHeight() + 4);
-    ecraZonaDaHora = {(int16_t)(centro - largura / 2), (int16_t)(centro - altura / 2), largura,
-                      altura};
-  }
+  ecraEscolherConteudo(agora);
 
   //  As partículas: andam sempre, e é isso que diz que a tarefa está viva.
   //  Primeiro onde vão estar; o desenho vem depois de apagar tudo o que
@@ -337,7 +749,7 @@ static void ecraDesenharQuadro() {
       continue;
     }
     if (p.apagada) {
-      ecraCorAleatoria(p);
+      p.cor     = ecraCorAleatoria(1.0f);
       p.apagada = false;
     }
     px[i] = (int16_t)(centro + cosf(p.angulo) * raio);
@@ -345,36 +757,49 @@ static void ecraDesenharQuadro() {
     int16_t tamanho = (int16_t)(p.tamanho * escala + 0.5f);
     if (tamanho < 1) tamanho = 1;
     pt[i]   = tamanho;
-    pcor[i] = ecraCorEsbatida(p.vermelho, p.verde, p.azul, opacidade);
+    pcor[i] = ecraCor565(ecraMistura(ECRA_FUNDO, ecraCorPorFora(p), opacidade));
     nova[i] = {(int16_t)(px[i] - tamanho - 1), (int16_t)(py[i] - tamanho - 1),
                (int16_t)(2 * tamanho + 3), (int16_t)(2 * tamanho + 3)};
   }
 
+  //  As linhas: onde vão ficar, e quais se redesenham.
+  static ZonaDoEcra zonaNova[ECRA_NUMERO_DE_LINHAS];
+  int16_t           cursor[ECRA_NUMERO_DE_LINHAS]     = {};
+  bool              porDesenhar[ECRA_NUMERO_DE_LINHAS] = {};
+  const bool        outraOpacidade = ecraOpacidadeDoTexto != ecraOpacidadeNoPainel;
+  for (uint8_t l = 0; l < ECRA_NUMERO_DE_LINHAS; l++) {
+    const LinhaDoEcra& linha = ecraMostrado.linhas[l];
+    zonaNova[l]    = ecraMedirLinha(linha, escala, cursor[l]);
+    porDesenhar[l] = ecraQuadroInteiro || outraOpacidade || l == ECRA_LINHA_DO_NUMERO ||
+                     !ecraLinhasIguais(linha, ecraLinhaNoPainel[l]);
+    for (uint8_t i = 0; i < ECRA_NUMERO_DE_PARTICULAS && !porDesenhar[l]; i++) {
+      porDesenhar[l] = ecraZonasCruzam(ecraZonaDaParticula[i], zonaNova[l]) ||
+                       ecraZonasCruzam(nova[i], zonaNova[l]);
+    }
+  }
+
   //  Apagar o que estava.
-  bool horaPorDesenhar = ecraQuadroInteiro || strcmp(hora, ecraHoraNoPainel) != 0;
   if (ecraQuadroInteiro) {
     ecraSprite.fillSprite(fundo);
   } else {
     for (uint8_t i = 0; i < ECRA_NUMERO_DE_PARTICULAS; i++) {
       const ZonaDoEcra& z = ecraZonaDaParticula[i];
       if (z.largura > 0) ecraSprite.fillRect(z.x, z.y, z.largura, z.altura, fundo);
-      if (ecraZonasCruzam(z, ecraZonaDaHora) || ecraZonasCruzam(nova[i], ecraZonaDaHora)) {
-        horaPorDesenhar = true;
-      }
+    }
+    for (uint8_t l = 0; l < ECRA_NUMERO_DE_LINHAS; l++) {
+      if (!porDesenhar[l]) continue;
+      const ZonaDoEcra z = ecraUniao(ecraZonaDaLinha[l], zonaNova[l]);
+      if (z.largura > 0) ecraSprite.fillRect(z.x, z.y, z.largura, z.altura, fundo);
     }
   }
 
-  //  A hora, ao centro.
-  if (horaPorDesenhar) {
-    const ZonaDoEcra& z = ecraZonaDaHora;
-    ecraSprite.fillRect(z.x, z.y, z.largura, z.altura, fundo);
-    ecraSprite.setTextColor(lgfx::color565(ECRA_HORA_R, ECRA_HORA_G, ECRA_HORA_B));
-    ecraSprite.setTextDatum(textdatum_t::middle_center);
-    ecraSprite.drawString(hora, centro, centro);
-    strcpy(ecraHoraNoPainel, hora);
+  //  O texto, e as partículas por cima.
+  ecraPintarTinta(ecraMostrado.tema, escala);
+  for (uint8_t l = 0; l < ECRA_NUMERO_DE_LINHAS; l++) {
+    if (!porDesenhar[l]) continue;
+    ecraEscreverNoSprite(ecraMostrado.linhas[l], zonaNova[l], cursor[l], escala,
+                         ecraOpacidadeDoTexto, l == ECRA_LINHA_DO_NUMERO);
   }
-
-  //  As partículas por cima.
   for (uint8_t i = 0; i < ECRA_NUMERO_DE_PARTICULAS; i++) {
     if (nova[i].largura > 0) ecraSprite.fillCircle(px[i], py[i], pt[i], pcor[i]);
   }
@@ -387,18 +812,25 @@ static void ecraDesenharQuadro() {
     for (uint8_t i = 0; i < ECRA_NUMERO_DE_PARTICULAS; i++) {
       ecraEnviarZona(ecraUniao(ecraZonaDaParticula[i], nova[i]));
     }
-    if (horaPorDesenhar) ecraEnviarZona(ecraZonaDaHora);
+    for (uint8_t l = 0; l < ECRA_NUMERO_DE_LINHAS; l++) {
+      if (porDesenhar[l]) ecraEnviarZona(ecraUniao(ecraZonaDaLinha[l], zonaNova[l]));
+    }
   }
   ecraPainel.clearClipRect();
   ecraPainel.endWrite();
 
   for (uint8_t i = 0; i < ECRA_NUMERO_DE_PARTICULAS; i++) ecraZonaDaParticula[i] = nova[i];
-  ecraQuadroInteiro = false;
+  for (uint8_t l = 0; l < ECRA_NUMERO_DE_LINHAS; l++) {
+    ecraZonaDaLinha[l]   = zonaNova[l];
+    ecraLinhaNoPainel[l] = ecraMostrado.linhas[l];
+  }
+  ecraOpacidadeNoPainel = ecraOpacidadeDoTexto;
+  ecraQuadroInteiro     = false;
   ecraTempoDaAnimacao += 0.016f;
 }
 
 // ---------------------------------------------------------------------------
-//  O brilho e a hora
+//  O brilho e os valores
 // ---------------------------------------------------------------------------
 
 //  Inclusive nas duas pontas; um início maior do que o fim atravessa a
@@ -410,19 +842,17 @@ static bool ecraHoraNaJanela(uint8_t hora, uint8_t inicio, uint8_t fim) {
 
 static int16_t ecraBrilhoAplicado = -1;   // -1 = nenhum ainda
 
-static void ecraLerHoraEBrilho(EstadoEcra& d) {
-  int64_t   utc   = 0;
-  HoraLegal legal = {};
-  ecraTemHora = relogioAgora(utc) && relogioParaHoraLegal(utc, legal);
-  if (ecraTemHora) {
-    ecraHora   = legal.hora;
-    ecraMinuto = legal.minuto;
-  }
+static void ecraLerValoresEBrilho(EstadoEcra& d) {
+  int64_t    utc     = 0;
+  HoraLegal  legal   = {};
+  const bool temHora = relogioAgora(utc) && relogioParaHoraLegal(utc, legal);
+  ecraMontarRelogio(ecraConteudos[ECRA_DO_RELOGIO], temHora, legal);
+  ecraMontarPotenciaEDinheiro();
 
   if (!d.brilhoReduzidoDeNoite.valor) {
     d.brilhoReduzidoEmVigor.definir(false);
-  } else if (ecraTemHora) {
-    d.brilhoReduzidoEmVigor.definir(ecraHoraNaJanela(ecraHora,
+  } else if (temHora) {
+    d.brilhoReduzidoEmVigor.definir(ecraHoraNaJanela(legal.hora,
                                                      d.horaDeInicioDoBrilhoReduzido.valor,
                                                      d.horaDeFimDoBrilhoReduzido.valor));
   } else {
@@ -485,9 +915,15 @@ static bool ecraIniciarPainel() {
     ecraSprite.setPsram(true);
     ecraSprite.setColorDepth(16);
     if (ecraSprite.createSprite(LARGURA_DO_ECRA, LARGURA_DO_ECRA) == nullptr) return false;
-    //  A letra é do sprite, e lê-se da flash onde está: só as tabelas dos
-    //  12 caracteres vão para a PSRAM.
-    ecraSprite.loadFont(ECRA_LETRA_DA_HORA);
+  }
+  if (ecraTinta.getBuffer() == nullptr) {
+    const float escala = (float)(LARGURA_DO_ECRA / 2) / ECRA_RAIO_DE_REFERENCIA;
+    ecraTinta.setPsram(true);
+    ecraTinta.setColorDepth(16);
+    if (ecraTinta.createSprite((int32_t)(ECRA_LARGURA_DA_TINTA * escala),
+                               (int32_t)(ECRA_ALTURA_DA_TINTA * escala)) == nullptr) {
+      return false;
+    }
   }
   return true;
 }
@@ -769,6 +1205,7 @@ static void ecraTarefa(void* /*parametro*/) {
 
   d.cadenciaMs.definir(ECRA_CADENCIA_MS);
   ecraLigarTe();
+  ecraEmVigorDesdeMs = agoraEmMs();
 
   //  A leitura vigia logo no primeiro quadro; o TE precisa de uma cadência
   //  inteira de impulsos antes da primeira vez.
@@ -786,11 +1223,11 @@ static void ecraTarefa(void* /*parametro*/) {
     const uint32_t inicioNaTarefa = ecraTempoDaTarefaUs();
 
     if (inicio - ultimaLeituraDaHora >= ECRA_LEITURA_DA_HORA_MS) {
-      ecraLerHoraEBrilho(d);
+      ecraLerValoresEBrilho(d);
       ultimaLeituraDaHora = inicio;
     }
 
-    ecraDesenharQuadro();
+    ecraDesenharQuadro(inicio);
 
     const int64_t fim     = agoraEmMs();
     const int64_t duracao = (int64_t)((ecraTempoDaTarefaUs() - inicioNaTarefa + 500u) / 1000u);
