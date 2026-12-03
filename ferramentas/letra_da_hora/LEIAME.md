@@ -1,8 +1,8 @@
 # Letra da hora
 
-1. **O que é**: o conversor das letras do ecrã (documentação do ecra, `documentacao/19_ecra`). Desenha os caracteres no Nunito Bold, com anti-aliasing, e escreve-os no formato VLW em `mostrador/letra_da_hora.h`, quatro letras por painel (240 e 360), no tamanho exato de cada um: os algarismos grandes, o texto (com o alfabeto todo), o ano e a unidade.
+1. **O que é**: o conversor das letras do ecrã (documentação do ecra, `documentacao/19_ecra`). Desenha os caracteres no Nunito Bold, com anti-aliasing, e escreve-os no formato VLW em `mostrador/letra_da_hora.h`, quatro letras por painel (240 e 360), no tamanho exato de cada um: os algarismos grandes, o texto (com o alfabeto todo), a unidade e o ambiente (com os ícones dele, desenhados pela ferramenta).
 
-2. **Porquê**: as letras que vêm com a LovyanGFX têm cantos, e ampliadas para o painel de 360 ficam aos degraus. Letras próprias ficam suaves e pequenas: 30,1 KB no 240 e 63,4 KB no 360, na flash. O `ecra.cpp` escolhe as do `MODELO_DO_ECRA`, e o compilador deita fora as outras.
+2. **Porquê**: as letras que vêm com a LovyanGFX têm cantos, e ampliadas para o painel de 360 ficam aos degraus. Letras próprias ficam suaves e pequenas: 36,9 KB no 240 e 78,8 KB no 360, na flash. O `ecra.cpp` escolhe as do `MODELO_DO_ECRA`, e o compilador deita fora as outras.
 
 3. **Como se corre**, nesta pasta (precisa do Pillow):
    ```

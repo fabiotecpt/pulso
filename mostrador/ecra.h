@@ -10,8 +10,8 @@
 //  partículas que andam à volta são o sinal de vida: paradas, a tarefa
 //  encravou; aos soluços, o núcleo está ocupado ou a flash está a gravar.
 //
-//  Passam três ecrãs: o relógio, a potência e o dinheiro por hora. Os de
-//  situação entram sobre esta base (documentação do ecra, 19).
+//  Passam cinco ecrãs: o relógio, a potência, o dinheiro por hora, a estimativa
+//  do mês e o ambiente. Os de situação entram sobre esta base (documentação do ecra, 19).
 // ============================================================================
 
 #pragma once
