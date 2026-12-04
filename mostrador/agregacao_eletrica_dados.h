@@ -115,6 +115,22 @@ DADO(bool, controloDaExportacaoNoIcp, BLOCO_DA_AGREGACAO_ELETRICA + 8, 1, false,
      .ajuda = "Desligado (de fábrica), o ICP não conta a potência que a instalação injeta; "
               "ligado, conta-a como a consumida.")
 
+//  Os dois seguintes são do regulamento da ERSE (987/2025, artigo 32.º): até
+//  uma potência contratada, um trifásico só é controlado pela soma das fases.
+DADO(bool, controloSoDaSomaDasFasesNoIcp, BLOCO_DA_AGREGACAO_ELETRICA + 9, 1, true,
+     .rotulo = "Controlo só da soma das fases no ICP", .leitura = CANAIS_DE_PARAMETRO,
+     .escrita = CANAIS_DE_CONFIGURACAO, .ficheiro = FICHEIRO_CONFIGURACAO,
+     .grupo = "parametros_icp",
+     .ajuda = "Ligado (de fábrica), nas potências contratadas mais baixas de um trifásico o ICP "
+              "conta só a soma das três fases; desligado, conta sempre também cada fase.")
+
+DADO(uint32_t, contratadaMaximaDaSomaDasFasesNoIcp, BLOCO_DA_AGREGACAO_ELETRICA + 17, 1, 6900,
+     .rotulo = "Controlo só da soma das fases até", .unidade = "VA", .restricao = intervalo(0, 100000),
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "parametros_icp",
+     .ajuda = "A potência contratada mais alta, inclusive, em que o ICP de um trifásico conta só "
+              "a soma das fases. De fábrica, 6900.")
+
 // ============================================================================
 //  A situação
 // ============================================================================

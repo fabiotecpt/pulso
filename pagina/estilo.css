@@ -208,6 +208,10 @@ tr.recomendada td small{color:inherit}
 
 /* tabelas */
 .tbl{overflow-x:auto}
+/* o balão de um título da tabela sai da caixa dela, que o cortava */
+.simulacao{position:relative}
+.simulacao .tbl .info{position:static;vertical-align:-3px}
+.simulacao .tbl .info .balao.abaixo{left:0;top:34px;text-transform:none;letter-spacing:0;white-space:normal}
 table{border-collapse:collapse;width:100%;font-size:.87rem}
 th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 th{font-size:.76rem;color:var(--muted);font-weight:600;white-space:nowrap}

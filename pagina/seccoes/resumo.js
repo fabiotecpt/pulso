@@ -159,20 +159,21 @@ Pulso.seccao({
       }
     }
 
-    function desenharCartoes(x, mud) {
+    function desenharCartoes(x, mud, maxAlto) {
       const injeta = (x[N.ativa] || 0) < 0 && EXP;
-      const kva = (M.kva || 0) * 1000, kvaF = kva / 3;
+      const kva = (M.kva || 0) * 1000, kvaF = P.limitePorFase();
       const lista = ns => ns.map(n => x[n]);
       const maxF = lista(N.maxHojeF), apF = lista(N.aparenteF);
+      const ap = [x[N.aparente], ...apF], at = [x[N.ativa], ...lista(N.fases)], passa = (f, limite) => limite > 0 && P.aparenteQueConta(ap, at, f) > limite;
       explicarFantasma(x[N.janelaInicio], x[N.janelaFim]);
       P.troca(elFantasma, linha({ rot: ['Consumo fantasma', infoFantasma], val: va(x[N.fantasma]), uni: x[N.fantasma] != null && Math.abs(x[N.fantasma]) >= 10000 ? 'kW' : 'W',
         fases: lista(N.fantasmaF).map(va) }));
       P.troca(elAparente, h('div', { class: 'topo' }, h('span', { class: 'ico' }, P.svg('potencia', 18)), 'Potência aparente', infoAparente),
         linha({ rot: 'Agora', val: P.aparente(x[N.aparente]), uni: P.uniAparente(), fases: apF.map(P.aparente), ir: 'potencia',
-          alto: x[N.aparente] > kva, altoF: apF.map(w => w > kvaF) }),
+          alto: passa(0, kva), altoF: apF.map((_, i) => passa(i + 1, kvaF)) }),
         linha({ rot: 'Máxima de hoje', val: P.aparente(x[N.maxHoje]), uni: P.uniAparente(), fases: maxF.map(P.aparente), ir: 'potencia',
-          alto: x[N.maxHoje] > kva, altoF: maxF.map(w => w > kvaF) }),
-        linha({ rot: 'Contratada', val: M.kva == null ? '—' : P.aparente(kva), uni: P.uniAparente(), fases: [P.aparente(kvaF) + ' por fase'] }));
+          alto: maxAlto[0], altoF: maxAlto.slice(1) }),
+        linha({ rot: 'Contratada', val: M.kva == null ? '—' : P.aparente(kva), uni: P.uniAparente(), fases: kvaF ? [P.aparente(kvaF) + ' por fase'] : null }));
       // A melhor alternativa que o Mostrador conhece (os tarifários que o cliente escreveu): a combinação, com exportação; de resto, o consumo.
       const melhor = EXP && x[N.poupaCombinado] != null ? x[N.poupaCombinado] : x[N.poupaConsumo];
       P.troca(elDinheiro, topo('Dinheiro', 'custos'),
@@ -214,7 +215,8 @@ Pulso.seccao({
         const sol = fluxo.querySelector('.sol');
         if (sol) { sol.classList.toggle('aceso', w < 0); sol.setAttribute('opacity', w < 0 ? '1' : '.35');
           sol.style.stroke = w < 0 ? 'var(--injeta)' : 'var(--faint)'; sol.querySelector('circle').style.fill = w < 0 ? 'var(--injeta-miolo)' : 'none'; }
-        desenharCartoes(x, await proximaMudanca(x[N.periodo]).catch(() => null));
+        const maxAlto = await Promise.all([N.maxHoje, ...(TRI ? N.maxHojeF : [])].map((n, f) => P.registos.maximoPassa(x[n], nascimentos[n], f, f ? P.limitePorFase() : (M.kva || 0) * 1000)));
+        desenharCartoes(x, await proximaMudanca(x[N.periodo]).catch(() => null), maxAlto);
       } catch (e) {
         console.error(e);
         if (++falhas >= 2) { vivo.firstChild.classList.remove('velho'); vivo.firstChild.classList.add('parado'); vivo.lastChild.textContent = 'Sem resposta'; }

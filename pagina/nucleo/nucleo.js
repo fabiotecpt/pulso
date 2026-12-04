@@ -129,9 +129,9 @@ const Pulso = (() => {
   // A subscrição vem com ele: a subscricaoAtiva (18022), sem valor conta como inativa, e a
   // subscricaoValidaAteEmUtc (18021), em ISO. É a mesma em casa e pelo servidor (a subscrição, nas gerais).
   const M = { pronto: false, tri: false, exporta: true, kva: null, ciclo: 'diario', regiao: 'continente', opcao: null, versao: '',
-    subscricao: false, subscricaoAte: null };
+    subscricao: false, subscricaoAte: null, icp: { exportacao: false, soASoma: true, somaAte: 6900 } };
   P.mundo = M;
-  const NUMEROS_DO_MUNDO = [9001, 9002, 9003, 9004, 9006, 3006, 10007, 8001, 18021, 18022];
+  const NUMEROS_DO_MUNDO = [9001, 9002, 9003, 9004, 9006, 3006, 10007, 8001, 18021, 18022, 15008, 15009, 15017];
   async function lerMundo() {
     await api.descrever(NUMEROS_DO_MUNDO);
     const { v } = await api.estados(NUMEROS_DO_MUNDO);
@@ -139,9 +139,20 @@ const Pulso = (() => {
       // A opção do tarifário atual vem do firmware no feminino ("tri_horaria"); a página usa a forma dos
       // tarifários ("tri_horario") em todo o lado, e traduz-se aqui, uma vez.
       ciclo: v[9006] || 'diario', regiao: v[3006] || 'continente', opcao: v[10007] ? String(v[10007]).replace(/_horaria$/, '_horario') : null, versao: v[8001] || '',
-      subscricao: v[18022] === true, subscricaoAte: v[18021] || null });
+      subscricao: v[18022] === true, subscricaoAte: v[18021] || null,
+      icp: { exportacao: v[15008] === true, soASoma: v[15009] !== false, somaAte: v[15017] ?? 6900 } });
     return M;
   }
+  // O que cada fase pode usar, em VA: um terço da contratada. Sem valor quando o contador só controla a
+  // soma das fases (até 6,9 kVA, de fábrica).
+  P.fasesControladas = va => M.tri && !(M.icp.soASoma && va <= M.icp.somaAte);
+  // A parte da aparente que conta para a contratada: a das séries a consumir (a ativa não é negativa).
+  // ap e at são as listas [total, fase 1, 2, 3]; f é a série.
+  P.aparenteQueConta = (ap, at, f) => {
+    const daFase = i => at[i] < 0 && !M.icp.exportacao ? 0 : ap[i];
+    return f || !M.tri || M.icp.exportacao || [1, 2, 3].some(i => ap[i] == null) ? daFase(f) : daFase(1) + daFase(2) + daFase(3);
+  };
+  P.limitePorFase = () => M.kva && P.fasesControladas(M.kva * 1000) ? M.kva * 1000 / 3 : null;
   P.lerMundo = lerMundo;
   // O fuso da região, para a hora legal no browser (a conversão provisória: a página, nas gerais).
   P.fuso = () => ({ madeira: 'Atlantic/Madeira', acores: 'Atlantic/Azores' })[M.regiao] || 'Europe/Lisbon';

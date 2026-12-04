@@ -164,6 +164,16 @@ function simularEstados(corpoTexto, pedidos) {
 
 // Os registos: as famílias trifásicas fazem-se das monofásicas.
 const be16 = (b, o) => b.readUInt16BE(o), be32 = (b, o) => b.readUInt32BE(o);
+// A aparente de um registo (a importada, a exportada e os segundos a importar, em 4 B), vezes um peso.
+// O formato está no motor_eletrico.h. Sem exportação no mundo, vai toda para a importada.
+const ESCALOES_VA = [[7800, 55000, 500], [7000, 15000, 50], [5000, 5000, 5], [0, 0, 1]];
+const lerVa = c => { const e = ESCALOES_VA.find(x => c >= x[0]); return e[1] + (c - e[0]) * e[2]; };
+const codigoVa = va => { const e = ESCALOES_VA.find(x => va >= x[1]); return Math.min(8190, e[0] + Math.round((va - e[1]) / e[2])); };
+function pesarAparente(x, p) {
+  let i = lerVa(x >>> 19), e = lerVa((x >>> 6) & 0x1FFF), seg = x & 0x3F;
+  if (!exporta()) { if (seg === 63) i = Math.max(i, e); else { i += e; seg = 60; } e = 0; }
+  return ((codigoVa(i * p) << 19) | (codigoVa(e * p) << 6) | seg) >>> 0;
+}
 function simularRegistos(familia, cru) {
   const SEM16 = 0xFFFF, SEM32 = 0xFFFFFFFF;
   if (familia === 'energia') {
@@ -185,13 +195,18 @@ function simularRegistos(familia, cru) {
     }
     return out;
   }
+  if ((familia === 'mono_eletrico' || familia === 'mono_extremos') && !exporta()) {
+    const out = Buffer.from(cru), tam = familia === 'mono_eletrico' ? 6 : 8;
+    for (let o = tam - 4; o + 4 <= out.length; o += tam) if (be32(out, o) !== SEM32) out.writeUInt32BE(pesarAparente(be32(out, o), 1), o);
+    return out;
+  }
   if (familia === 'tri_eletrico') {
     const n = cru.length / 6, out = Buffer.alloc(n * 18, 0xFF);
     for (let i = 0; i < n; i++) {
       const v = be16(cru, i * 6), s = be32(cru, i * 6 + 2);
       for (let f = 0; f < 3; f++) {
         if (v !== SEM16) out.writeUInt16BE(v + DESVIO_DA_TENSAO[f], i * 18 + f * 2);
-        if (s !== SEM32) out.writeUInt32BE(Math.round(s * PESOS_DA_APARENTE[f]), i * 18 + 6 + f * 4);
+        if (s !== SEM32) out.writeUInt32BE(pesarAparente(s, PESOS_DA_APARENTE[f]), i * 18 + 6 + f * 4);
       }
     }
     return out;
@@ -203,9 +218,9 @@ function simularRegistos(familia, cru) {
       for (let f = 0; f < 3; f++) {
         if (vmin !== SEM16) out.writeUInt16BE(vmin + DESVIO_DA_TENSAO[f], i * 28 + f * 4);
         if (vmax !== SEM16) out.writeUInt16BE(vmax + DESVIO_DA_TENSAO[f], i * 28 + f * 4 + 2);
-        if (s !== SEM32) out.writeUInt32BE(Math.round(s * PESOS_DA_APARENTE[f] * 1.1), i * 28 + 12 + f * 4);
+        if (s !== SEM32) out.writeUInt32BE(pesarAparente(s, PESOS_DA_APARENTE[f] * 1.1), i * 28 + 12 + f * 4);
       }
-      if (s !== SEM32) out.writeUInt32BE(s, i * 28 + 24);
+      if (s !== SEM32) out.writeUInt32BE(pesarAparente(s, 1), i * 28 + 24);
     }
     return out;
   }

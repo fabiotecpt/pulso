@@ -132,6 +132,10 @@ static void ensaiarIcp() {
   conferir("tri 6,9 kVA a 2x: 71,4 s", eletricoTempoDeDisparoMs(50, 13, 6900, 13800), 71429);
   conferir("limiar mono 6,9 kVA", eletricoLimiarDoIcp(12, 6900), 8280);
   conferir("limite por fase de 6,9 kVA", eletricoLimiteDoIcpPorFase(6900, 0, 13), 2300);
+  conferir("tri 6,9 kVA: só a soma", eletricoIcpControlaAsFases(6900, true, 6900), 0);
+  conferir("tri 10,35 kVA: também as fases", eletricoIcpControlaAsFases(10350, true, 6900), 1);
+  conferir("tri 6,9 kVA, sem a regra: também as fases", eletricoIcpControlaAsFases(6900, false, 6900), 1);
+  conferir("sem limite, uma fase nunca dispara", eletricoTempoDeDisparoMs(50, 13, 0, 9000), -1);
   conferir("limite por fase com SPMF 6500", eletricoLimiteDoIcpPorFase(6900, 6500, 13), 5000);
 
   ContadorDoIcp c = {};
@@ -469,7 +473,8 @@ static void ensaiarSentidos() {
   eletricoFecharPorTempo(motor, t + 600);
   conferir("total importada", ultimoMinuto.importada[SERIE_TOTAL], 6000);
   conferir("total exportada", ultimoMinuto.exportada[SERIE_TOTAL], 4000);
-  conferir("a máxima do total é a do maior sentido", eletricoAparenteMaxima(ultimosExtremos, SERIE_TOTAL).valor, 6000);
+  conferir("a máxima do total é a soma dos módulos", eletricoAparenteMaxima(ultimosExtremos, SERIE_TOTAL).valor, 10000);
+  conferir("e a de uma fase, a dela", eletricoAparenteMaxima(ultimosExtremos, SERIE_L3).valor, 4000);
 }
 
 extern "C" int correr() {

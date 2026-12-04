@@ -105,9 +105,11 @@ struct ExtremosEletricos {
   ExtremoEletrico tensaoMaxima[ELETRICO_FASES];
   ExtremoEletrico importadaMaxima[ELETRICO_SERIES];
   ExtremoEletrico exportadaMaxima[ELETRICO_SERIES];
+  ExtremoEletrico totalMaximo;                 // a maior soma dos dois sentidos no total
 };
 
-//  A maior das duas máximas de uma série: a aparente máxima dos indicadores.
+//  A aparente máxima de uma série: no total, a soma dos dois sentidos na mesma
+//  leitura. Não se grava: num registo do ficheiro, é a do maior sentido.
 ExtremoEletrico eletricoAparenteMaxima(const ExtremosEletricos& extremos, uint8_t serie);
 
 //  A aparente total de um minuto trifásico, pela soma das fases; sem as três,
@@ -153,6 +155,7 @@ struct JanelaDosExtremos {
   ExtremoEletrico tensaoMaxima[ELETRICO_FASES];
   ExtremoEletrico importadaMaxima[ELETRICO_SERIES];
   ExtremoEletrico exportadaMaxima[ELETRICO_SERIES];
+  ExtremoEletrico totalMaximo;
 };
 
 struct MotorEletrico {
@@ -330,6 +333,9 @@ int32_t eletricoDataDaJanelaHoraria(uint8_t inicio, uint8_t fim, const HoraLegal
 
 //  k × limite: acima disto o contador de tempo anda.
 int64_t eletricoLimiarDoIcp(uint8_t toleranciaEmDecimas, int64_t limiteVa);
+
+//  Se o ICP de um trifásico controla cada fase, além da soma delas.
+bool eletricoIcpControlaAsFases(int64_t contratadaVa, bool soASoma, int64_t contratadaMaximaDaSomaVa);
 
 //  O limite por fase: o maior de contratada / 3 e SPMF / k.
 int64_t eletricoLimiteDoIcpPorFase(int64_t contratadaVa, int64_t potenciaMaximaPorFaseVa,

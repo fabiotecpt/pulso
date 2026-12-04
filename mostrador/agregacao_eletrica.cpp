@@ -86,7 +86,7 @@ static size_t                  aelTamanhoDoBloco = 0;
 //  Do mundo, fixados ao entrar em regime: o mundo não muda em execução.
 static bool    aelTrifasico   = false;
 static int64_t aelContratada  = 0;    // VA
-static int64_t aelLimitePorFase = 0;  // VA
+static int64_t aelLimitePorFase = 0;  // VA; a zero, o ICP não controla as fases
 static uint8_t aelTolerancia  = 0;    // décimas, a do mundo
 
 //  O instante da última leitura vista de cada canal.
@@ -766,8 +766,12 @@ static void aelPreparar(const RetratoDoMundo& mundo) {
   aelTrifasico     = mundo.trifasico;
   aelContratada    = (int64_t)mundo.potenciaContratada;
   aelTolerancia    = aelTrifasico ? d.toleranciaDoIcpTrifasico.valor : d.toleranciaDoIcpMonofasico.valor;
-  aelLimitePorFase = eletricoLimiteDoIcpPorFase(aelContratada, (int64_t)d.potenciaMaximaPorFaseDoIcp.valor,
-                                                aelTolerancia);
+  aelLimitePorFase = 0;
+  if (eletricoIcpControlaAsFases(aelContratada, d.controloSoDaSomaDasFasesNoIcp.valor,
+                                 (int64_t)d.contratadaMaximaDaSomaDasFasesNoIcp.valor)) {
+    aelLimitePorFase = eletricoLimiteDoIcpPorFase(aelContratada, (int64_t)d.potenciaMaximaPorFaseDoIcp.valor,
+                                                  aelTolerancia);
+  }
 
   ParametrosDoMotorEletrico p = {aelTrifasico, d.minimoDeAmostrasPorMedia.valor};
   eletricoIniciar(aelMotor, p, AEL_LIGACOES);
@@ -784,7 +788,9 @@ static void aelPreparar(const RetratoDoMundo& mundo) {
 
   if (aelContratada > 0) {
     d.limiarDoIcp.definir((uint32_t)eletricoLimiarDoIcp(aelTolerancia, aelContratada));
-    if (aelTrifasico) d.limiarDoIcpPorFase.definir((uint32_t)eletricoLimiarDoIcp(aelTolerancia, aelLimitePorFase));
+    if (aelTrifasico && aelLimitePorFase > 0) {
+      d.limiarDoIcpPorFase.definir((uint32_t)eletricoLimiarDoIcp(aelTolerancia, aelLimitePorFase));
+    }
   }
   //  O que o contador em vigor não tem, pelo .existeSe de cada linha.
   marcarExistenciaNoMundo(TABELA_DE_DADOS, NUMERO_DE_DADOS, &aelTrabalho, mundo.mundo);
@@ -966,7 +972,8 @@ static void aelEntregarExtremosDoExcesso() {
   }
   bool subiu = false;
   for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
-    const uint32_t maxima = eletricoAparenteMaxima(x, s).valor;   // sem extremo, é zero
+    //  A soma das duas máximas sobe quando uma delas sobe; sem extremo, é zero.
+    const uint32_t maxima = x.importadaMaxima[s].valor + x.exportadaMaxima[s].valor;
     if (maxima <= maximaEntregue[s]) continue;
     maximaEntregue[s] = maxima;
     subiu             = true;

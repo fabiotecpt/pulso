@@ -24,15 +24,22 @@
   const v8 = (b, o) => b[o] === 0xFF ? null : b[o];
   const tC = (b, o) => { const x = u16(b, o); return x === SEM16 ? null : x - 32768; };   // décimas de °C
 
+  // A aparente de uma série vem em 4 B: 13 bits da importada, 13 da exportada e 6 dos segundos do minuto
+  // a importar (os extremos não os têm). Cada potência é um código de 13 bits, com o passo a crescer com
+  // ela: [primeiro código, VA, passo]. O formato está no motor_eletrico.h.
+  const ESCALOES_DA_APARENTE = [[7800, 55000, 500], [7000, 15000, 50], [5000, 5000, 5], [0, 0, 1]];
+  const vaDoCodigo = c => { const [c0, va, passo] = ESCALOES_DA_APARENTE.find(e => c >= e[0]); return va + (c - c0) * passo; };
+  const vAp = (b, o) => { const x = u32(b, o); return x === SEM32 ? null : { i: vaDoCodigo(x >>> 19), e: vaDoCodigo((x >>> 6) & 0x1FFF), seg: x & 0x3F }; };
+
   // Um registo cru → um objeto. As tensões em décimas de V, a aparente em VA, a energia em Wh.
   const DESCODIFICAR = {
     energia: (b, o) => ({ ap: v32(b, o), am: v32(b, o + 4) }),
     tri_energia: (b, o) => ({ ap: [v32(b, o), v32(b, o + 4), v32(b, o + 8)], am: [v32(b, o + 12), v32(b, o + 16), v32(b, o + 20)] }),
-    mono_eletrico: (b, o) => ({ v: [v16(b, o)], s: [v32(b, o + 2)] }),
-    tri_eletrico: (b, o) => ({ v: [v16(b, o), v16(b, o + 2), v16(b, o + 4)], s: [v32(b, o + 6), v32(b, o + 10), v32(b, o + 14)] }),
-    mono_extremos: (b, o) => ({ vmin: [v16(b, o)], vmax: [v16(b, o + 2)], smax: [v32(b, o + 4)], smaxTotal: v32(b, o + 4) }),
+    mono_eletrico: (b, o) => ({ v: [v16(b, o)], s: [vAp(b, o + 2)] }),
+    tri_eletrico: (b, o) => ({ v: [v16(b, o), v16(b, o + 2), v16(b, o + 4)], s: [vAp(b, o + 6), vAp(b, o + 10), vAp(b, o + 14)] }),
+    mono_extremos: (b, o) => ({ vmin: [v16(b, o)], vmax: [v16(b, o + 2)], smax: [vAp(b, o + 4)], smaxTotal: vAp(b, o + 4) }),
     tri_extremos: (b, o) => ({ vmin: [v16(b, o), v16(b, o + 4), v16(b, o + 8)], vmax: [v16(b, o + 2), v16(b, o + 6), v16(b, o + 10)],
-      smax: [v32(b, o + 12), v32(b, o + 16), v32(b, o + 20)], smaxTotal: v32(b, o + 24) }),
+      smax: [vAp(b, o + 12), vAp(b, o + 16), vAp(b, o + 20)], smaxTotal: vAp(b, o + 24) }),
     ambiente: (b, o) => ({ tmed: tC(b, o), tmin: tC(b, o + 2), tmax: tC(b, o + 4), hmed: v8(b, o + 6), hmin: v8(b, o + 7), hmax: v8(b, o + 8) })
   };
   const vazio = o => Object.values(o).every(x => x == null || (Array.isArray(x) && x.every(y => y == null)));
@@ -125,6 +132,23 @@
     return out;
   }
 
+  // O total de um minuto: a soma das fases em cada sentido. Uma fase a injetar não desconta nas que consomem.
+  const totalDaAparente = s => { const t = { i: 0, e: 0, seg: 0 }; let ha = false; for (const x of s) if (x) { ha = true; t.i += x.i; t.e += x.e; t.seg = Math.max(t.seg, x.seg); } return ha ? t : null; };
+
+  // Se um máximo publicado passou o limite a consumir: só o consumo conta para a contratada. Lê o registo dos
+  // 5 min em que aconteceu (o nascimento dele); sem registo, conta como consumo. fase: 0 é o total.
+  const maximos = new Map();
+  async function maximoPassa(valor, nascimento, fase, limite) {
+    if (!limite || !(valor > limite)) return false;
+    if (!nascimento || !P.mundo.exporta || P.mundo.icp.exportacao) return true;
+    const t = Math.floor(Date.parse(nascimento) / 300000) * 300, k = [t, fase, limite].join('|');
+    if (maximos.has(k)) return maximos.get(k);
+    const [r] = await lerBloco(P.mundo.tri ? 'tri_extremos' : 'mono_extremos', t, 1).catch(() => []), x = r && (fase ? r.smax[fase - 1] : r.smaxTotal);
+    const passa = !x || x.i > limite;
+    if (x && t + 300 <= P.agoraUtc()) maximos.set(k, passa);
+    return passa;
+  }
+
   // A tabela da ERSE, lida uma vez.
   let erse = null;
   async function tabelaErse() { if (!erse) erse = await P.api.json('/api/erse'); return erse; }
@@ -175,6 +199,6 @@
     return { pagina: soma, mostrador, diferencaWh: dif, bate: dif <= Math.max(50, total * 0.02) };
   }
 
-  P.registos = { FAMILIAS, ler, lerBloco, quartos, classificador, PERIODOS, opcaoDosGraficos, conferirHoje, tabelaErse };
+  P.registos = { FAMILIAS, ler, lerBloco, totalDaAparente, maximoPassa, quartos, classificador, PERIODOS, opcaoDosGraficos, conferirHoje, tabelaErse };
   P.hora = { partes, meiaNoite, inicioDoDia, somarDias, inicioDoMes, somarMeses };
 })();

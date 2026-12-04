@@ -90,6 +90,7 @@ static ExtremoEletrico eletricoLido(uint32_t valor, int64_t utc, int64_t instant
 ExtremoEletrico eletricoAparenteMaxima(const ExtremosEletricos& extremos, uint8_t serie) {
   ExtremoEletrico maxima = extremos.importadaMaxima[serie];
   eletricoMaximo(maxima, extremos.exportadaMaxima[serie]);
+  if (serie == SERIE_TOTAL) eletricoMaximo(maxima, extremos.totalMaximo);
   return maxima;
 }
 
@@ -260,6 +261,7 @@ static void eletricoFecharExtremos(MotorEletrico& m, uint8_t lugar) {
     r.importadaMaxima[s] = j.importadaMaxima[s];
     r.exportadaMaxima[s] = j.exportadaMaxima[s];
   }
+  r.totalMaximo = j.totalMaximo;
 
   if (j.inicio > m.ultimosExtremosFechados) m.ultimosExtremosFechados = j.inicio;
   j = JanelaDosExtremos();
@@ -340,6 +342,9 @@ void eletricoAmostrarAparente(MotorEletrico& m, uint8_t serie, int64_t utc, uint
   } else {
     eletricoMaximo(m.extremos[x].importadaMaxima[serie], eletricoLido(importada, utc, instanteEmMs));
     eletricoMaximo(m.extremos[x].exportadaMaxima[serie], eletricoLido(exportada, utc, instanteEmMs));
+    if (serie == SERIE_TOTAL) {
+      eletricoMaximo(m.extremos[x].totalMaximo, eletricoLido(importada + exportada, utc, instanteEmMs));
+    }
   }
   if (ignorada) m.amostrasIgnoradas++;
 }
@@ -424,6 +429,7 @@ bool eletricoExtremosParciais(const MotorEletrico& m, ExtremosEletricos& destino
     destino.importadaMaxima[s] = j.importadaMaxima[s];
     destino.exportadaMaxima[s] = j.exportadaMaxima[s];
   }
+  destino.totalMaximo = j.totalMaximo;
   return true;
 }
 
@@ -459,6 +465,7 @@ void eletricoRetomarExtremos(MotorEletrico& m, const ExtremosEletricos& extremos
     eletricoMaximo(j.importadaMaxima[s], extremos.importadaMaxima[s]);
     eletricoMaximo(j.exportadaMaxima[s], extremos.exportadaMaxima[s]);
   }
+  eletricoMaximo(j.totalMaximo, extremos.totalMaximo);
 }
 
 // ---------------------------------------------------------------------------
@@ -572,6 +579,8 @@ void eletricoExtremosDoMinuto(const MinutoEletrico& minuto, ExtremosEletricos& d
     destino.importadaMaxima[s] = e;
     e.valor           = minuto.exportada[s];
     destino.exportadaMaxima[s] = e;
+    e.valor           = minuto.aparente[s];
+    if (s == SERIE_TOTAL) destino.totalMaximo = e;
   }
 }
 
@@ -653,6 +662,7 @@ void eletricoIndicadores(const ResumoDoDia* dias, const LigacoesDoMotorEletrico&
         eletricoMaximo(destino.aparente[s].maxima, j.importadaMaxima[s]);
         eletricoMaximo(destino.aparente[s].maxima, j.exportadaMaxima[s]);
       }
+      eletricoMaximo(destino.aparente[SERIE_TOTAL].maxima, j.totalMaximo);
     }
   }
 
@@ -701,6 +711,10 @@ int32_t eletricoDataDaJanelaHoraria(uint8_t inicio, uint8_t fim, const HoraLegal
 
 int64_t eletricoLimiarDoIcp(uint8_t toleranciaEmDecimas, int64_t limiteVa) {
   return limiteVa * (int64_t)toleranciaEmDecimas / 10LL;
+}
+
+bool eletricoIcpControlaAsFases(int64_t contratadaVa, bool soASoma, int64_t contratadaMaximaDaSomaVa) {
+  return !soASoma || contratadaVa > contratadaMaximaDaSomaVa;
 }
 
 int64_t eletricoLimiteDoIcpPorFase(int64_t contratadaVa, int64_t potenciaMaximaPorFaseVa,
