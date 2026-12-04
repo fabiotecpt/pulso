@@ -40,6 +40,7 @@
   // Os dias UTC já fechados guardam-se em memória: o passado não muda, e voltar atrás no gráfico não pede de novo.
   const cache = new Map();
   const DIA = 86400;
+  // Um bloco de registos, sem o guardar: serve também para ler muitos meses e deitar fora.
   async function lerBloco(familia, desde, quantos) {
     const f = FAMILIAS[familia];
     const b = await P.api.binario(`/api/ler?familia=${familia}&desde=${desde}&quantos=${quantos}`);
@@ -48,7 +49,8 @@
     return out;
   }
   // Os registos de [desde, ate), um por intervalo da família; os que faltam vêm com vazio = true.
-  async function ler(familia, desde, ate) {
+  // aoLer recebe a fração já lida, de 0 a 1.
+  async function ler(familia, desde, ate, aoLer = () => {}) {
     const f = FAMILIAS[familia], agora = P.agoraUtc();
     desde = Math.floor(desde / f.passo) * f.passo;
     const out = [];
@@ -57,6 +59,7 @@
       for (let t = desde; t < Math.min(ate, agora); t += 30 * DIA) {
         const n = Math.min(30 * DIA, ate - t) / f.passo;
         for (const r of await lerBloco(familia, t, Math.min(65535, Math.ceil(n)))) if (r.utc < ate) out.push(r);
+        aoLer(Math.min(1, (t + 30 * DIA - desde) / (ate - desde)));
       }
       return out;
     }
@@ -70,6 +73,7 @@
       }
       // o registo do intervalo em curso ainda não fechou: fica de fora
       for (const r of regs) if (r.utc >= desde && r.utc < ate && r.utc + f.passo <= agora) out.push(r);
+      aoLer(Math.min(1, Math.max(0, dia + DIA - desde) / (ate - desde)));
     }
     return out;
   }
@@ -171,6 +175,6 @@
     return { pagina: soma, mostrador, diferencaWh: dif, bate: dif <= Math.max(50, total * 0.02) };
   }
 
-  P.registos = { FAMILIAS, ler, quartos, classificador, PERIODOS, opcaoDosGraficos, conferirHoje, tabelaErse };
+  P.registos = { FAMILIAS, ler, lerBloco, quartos, classificador, PERIODOS, opcaoDosGraficos, conferirHoje, tabelaErse };
   P.hora = { partes, meiaNoite, inicioDoDia, somarDias, inicioDoMes, somarMeses };
 })();

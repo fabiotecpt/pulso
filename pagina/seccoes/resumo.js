@@ -96,7 +96,6 @@ Pulso.seccao({
       h('div', { class: 'v' }, h('b', { class: alto ? 'alto' : '' }, val, uni ? h('em', {}, uni) : null),
         TRI && fases ? h('div', { class: 'f' }, fases.map((x, i) => [i ? ' · ' : '', h('span', { class: altoF && altoF[i] ? 'alto' : '' }, x)])) : null));
     const va = w => w == null ? '—' : P.potencia(w).replace(/ k?W$/, '');
-    const uva = w => w != null && Math.abs(w) >= 10000 ? 'kVA' : 'VA';
     const eurHora = mil => mil == null ? '—' : mil === 0 ? '0,00' : mil < 10 ? '< 0,01' : P.num(mil / 1000, 2, 2);
     const eur = c => c == null ? '—' : P.num(c / 100, 2, 2);
     const kwh = wh => wh == null ? '—' : P.kwh(wh);
@@ -115,14 +114,10 @@ Pulso.seccao({
     // As explicações criam-se uma vez: refeitas a cada leitura, o balão fechava-se sozinho.
     const DESFASADAS = 'O contador não dá todas as grandezas no mesmo instante: lê-as uma a seguir à outra. Por isso, por momentos, os valores podem não bater certo entre si, sobretudo quando se liga ou desliga um aparelho.';
     const infoAparente = P.botaoInfo(DESFASADAS, { abaixo: true }), infoRede = P.botaoInfo(DESFASADAS, { abaixo: true });
-    // O consumo fantasma: o texto do ⓘ diz as horas da janela, lidas dos parâmetros (as duas horas incluídas:
-    // 3 e 4 é das 03:00 às 04:59). A janela pode ser a qualquer hora: não se diz se é noite ou dia.
+    // O consumo fantasma: o texto do ⓘ diz as horas da janela, lidas dos parâmetros.
     const infoFantasma = P.botaoInfo('', { fundo: true });
     function explicarFantasma(ini, fim) {
-      if (ini == null || fim == null) return;
-      const hh = n => String(n).padStart(2, '0');
-      infoFantasma.querySelector('.balao').textContent = `O consumo mais baixo, medido entre as ${hh(ini)}:00 e as ${hh(fim)}:59. `
-        + 'É o que gastam os aparelhos que nunca se desligam: o frigorífico, o router e tudo o que fica em espera.';
+      if (ini != null && fim != null) infoFantasma.querySelector('.balao').textContent = P.textoDoFantasma(ini, fim);
     }
 
     // O período em vigor é o do Mostrador (`periodoTarifario`, 10005); a hora a que muda calcula-se aqui,
@@ -173,11 +168,11 @@ Pulso.seccao({
       P.troca(elFantasma, linha({ rot: ['Consumo fantasma', infoFantasma], val: va(x[N.fantasma]), uni: x[N.fantasma] != null && Math.abs(x[N.fantasma]) >= 10000 ? 'kW' : 'W',
         fases: lista(N.fantasmaF).map(va) }));
       P.troca(elAparente, h('div', { class: 'topo' }, h('span', { class: 'ico' }, P.svg('potencia', 18)), 'Potência aparente', infoAparente),
-        linha({ rot: 'Agora', val: va(x[N.aparente]), uni: uva(x[N.aparente]), fases: apF.map(va), ir: 'potencia',
+        linha({ rot: 'Agora', val: P.aparente(x[N.aparente]), uni: P.uniAparente(), fases: apF.map(P.aparente), ir: 'potencia',
           alto: x[N.aparente] > kva, altoF: apF.map(w => w > kvaF) }),
-        linha({ rot: 'Máxima de hoje', val: va(x[N.maxHoje]), uni: uva(x[N.maxHoje]), fases: maxF.map(va), ir: 'potencia',
+        linha({ rot: 'Máxima de hoje', val: P.aparente(x[N.maxHoje]), uni: P.uniAparente(), fases: maxF.map(P.aparente), ir: 'potencia',
           alto: x[N.maxHoje] > kva, altoF: maxF.map(w => w > kvaF) }),
-        linha({ rot: 'Contratada', val: P.num(M.kva, 2, 2), uni: 'kVA', fases: [P.num(M.kva / 3, 2, 2) + ' por fase'] }));
+        linha({ rot: 'Contratada', val: M.kva == null ? '—' : P.aparente(kva), uni: P.uniAparente(), fases: [P.aparente(kvaF) + ' por fase'] }));
       // A melhor alternativa que o Mostrador conhece (os tarifários que o cliente escreveu): a combinação, com exportação; de resto, o consumo.
       const melhor = EXP && x[N.poupaCombinado] != null ? x[N.poupaCombinado] : x[N.poupaConsumo];
       P.troca(elDinheiro, topo('Dinheiro', 'custos'),

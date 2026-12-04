@@ -1,82 +1,231 @@
-// A potência: uma linha só, a média da aparente, com a área até à máxima dos extremos e a linha
-// da potência contratada. A aparente é a que o ICP julga; a agregacao_eletrica não guarda a
-// ativa nem a injetada, nem o mínimo da aparente. A potência recomendada é só com a subscrição,
-// e espera pelo motor elétrico no browser (a página, nas gerais).
+// A potência aparente, a que o disjuntor do contador (o ICP) julga: os valores em cartões, o gráfico da
+// média com o máximo momentâneo, e a potência contratada recomendada (com a subscrição).
+// A agregacao_eletrica não guarda a ativa nem a injetada, nem o mínimo da aparente.
 'use strict';
 Pulso.seccao({
   id: 'potencia', rotulo: 'Potência', icone: 'potencia',
   async abrir(v) {
-    const P = Pulso, h = P.h, M = P.mundo, R = P.registos;
-    const kva = M.kva || 0;
-    P.add(v, P.cabeca('Potência', `A potência aparente, contra os ${P.num(kva, 2)} kVA contratados`));
+    const P = Pulso, h = P.h, M = P.mundo, R = P.registos, UNI = P.uniAparente();
+    const contratada = (M.kva || 0) * 1000, porFase = contratada / 3;
+    const FASES = M.tri ? [1, 2, 3] : [];
+    const va = x => `${P.aparente(x)} ${UNI}`;
+    P.add(v, P.cabeca('Potência', 'A potência aparente da sua casa, comparada com a contratada'));
 
-    // ── o resumo: agora, a máxima de hoje e a dos 30 dias, e o ICP
-    const N = { agora: 1005, hMax: 15210, hMed: 15212, mMax: 15410, mMed: 15412, limiar: 15090, excesso: 15092, disparo: 15093, minimaAtiva: 15071 };
-    const resumo = h('div', { class: 'grelha' }); P.add(v, resumo);
-    const kVA = va => P.num((va || 0) / 1000, 2, 2);
-    const pct = va => kva ? Math.round((va || 0) / (kva * 10)) : 0;
-    try {
-      const { v: x } = await P.api.estados(Object.values(N));
-      const barra = va => h('div', { class: 'barra', style: `width:${Math.min(100, pct(va))}%;background:${P.cor(pct(va) > 100 ? 'bad' : 'accent')}` });
-      P.troca(resumo,
-        h('div', { class: 'mos' }, h('small', {}, 'Agora'), h('div', { class: 'v' }, kVA(x[N.agora]), h('em', {}, 'kVA')), h('div', { class: 'd' }, pct(x[N.agora]) + ' % da contratada'), barra(x[N.agora])),
-        h('div', { class: 'mos' }, h('small', {}, 'Máxima de hoje'), h('div', { class: 'v' }, kVA(x[N.hMax]), h('em', {}, 'kVA')), h('div', { class: 'd' }, `média ${kVA(x[N.hMed])} kVA`), barra(x[N.hMax])),
-        h('div', { class: 'mos' }, h('small', {}, 'Máxima em 30 dias'), h('div', { class: 'v' }, kVA(x[N.mMax]), h('em', {}, 'kVA')), h('div', { class: 'd' }, `média ${kVA(x[N.mMed])} kVA`), barra(x[N.mMax])),
-        h('div', { class: 'mos' }, h('small', {}, 'Consumo de base'), h('div', { class: 'v' }, x[N.minimaAtiva] == null ? '—' : P.num(x[N.minimaAtiva]), h('em', {}, 'W')), h('div', { class: 'd' }, 'a potência ativa mínima, de noite')),
-        h('div', { class: 'mos' + (x[N.excesso] ? ' click' : '') }, h('small', {}, 'Disjuntor (ICP)'),
-          h('div', { class: 'v' + (x[N.excesso] ? ' loss' : '') }, x[N.excesso] ? 'Em excesso' : 'Normal'),
-          h('div', { class: 'd' }, x[N.limiar] == null ? '' : `dispara acima de ${kVA(x[N.limiar])} kVA`)));
-    } catch (e) { P.troca(resumo, P.falha(e)); }
+    // ── os cartões: do total e, num trifásico, os mesmos de cada fase, que abrem ao carregar na linha
+    const N = f => ({ agora: 1005 + f, hMax: 15210 + 40 * f, hMed: 15212 + 40 * f, mMax: 15410 + 40 * f, mMed: 15412 + 40 * f, fantasma: 15071 + 2 * f });
+    const JANELA = [15002, 15003], series = [0, ...FASES], numeros = [...series.flatMap(f => Object.values(N(f))), ...JANELA];
+    const elCartoes = series.map(() => h('div', { class: 'grelha quatro' }, P.carregar()));
+    P.add(v, elCartoes[0]);
+    if (M.tri) {
+      const fases = h('div', { class: 'fases', hidden: true }, FASES.map(f => [h('h3', {}, 'Fase ' + f), elCartoes[f]]));
+      const rot = h('span', {}, 'Ver por fase');
+      P.add(v, h('button', { type: 'button', class: 'abre-fases', 'aria-expanded': 'false', onclick: e => {
+        fases.hidden = !fases.hidden; e.currentTarget.setAttribute('aria-expanded', String(!fases.hidden)); rot.textContent = fases.hidden ? 'Ver por fase' : 'Esconder as fases'; } },
+        rot, P.svg('depois', 16)), fases);
+    }
+    // As explicações criam-se uma vez: refeitas a cada leitura, o balão fechava-se sozinho.
+    const infos = series.map(() => P.botaoInfo(P.textoDoFantasma(), { abaixo: true }));
+    const cartao = (rot, valor, uni, nota, alto) => h('div', { class: 'mos' }, h('small', {}, rot), h('div', { class: 'v' + (alto ? ' alto' : '') }, valor, h('em', {}, uni)), nota ? h('div', { class: 'd' }, nota) : null);
+    async function lerCartoes() {
+      const { v: x } = await P.api.estados(numeros);
+      for (const f of series) {
+        const n = N(f), lim = f ? porFase : contratada, acima = y => lim > 0 && y > lim;
+        infos[f].querySelector('.balao').textContent = P.textoDoFantasma(x[JANELA[0]], x[JANELA[1]]);
+        const w = x[n.fantasma] == null ? ['—', 'W'] : P.potencia(x[n.fantasma]).split(/\s(?=k?W$)/);
+        P.troca(elCartoes[f],
+          cartao('Agora', P.aparente(x[n.agora]), UNI, lim && x[n.agora] != null ? Math.round(x[n.agora] / lim * 100) + ' % da contratada' : null, acima(x[n.agora])),
+          cartao('Máximo de hoje', P.aparente(x[n.hMax]), UNI, `Média ${va(x[n.hMed])}`, acima(x[n.hMax])),
+          cartao('Máximo em 30 dias', P.aparente(x[n.mMax]), UNI, `Média ${va(x[n.mMed])}`, acima(x[n.mMax])),
+          cartao(['Consumo fantasma', infos[f]], w[0], w[1]));
+      }
+    }
+    lerCartoes().catch(e => P.troca(elCartoes[0], P.falha(e)));
+    P.cada(5000, () => { if (!document.hidden) lerCartoes().catch(() => {}); });
 
     // ── o gráfico
-    const sel = P.intervalo({ chave: 'potencia', aoMudar: () => desenhar() });
-    const elG = h('div', { class: 'grafico alto' }), nota = h('p', { class: 'note' });
-    P.add(v, h('div', { class: 'panel' }, sel.el, elG,
-      P.legenda([['Média da aparente', 'accent'], ['Até à máxima', 'accent'], ['Potência contratada', 'bad', true]]), nota));
-    P.add(v, h('div', { class: 'panel' }, h('div', { class: 'row between' }, h('h3', {}, 'A potência contratada recomendada'), h('span', { class: 'tag subs' }, 'Subscrição')),
-      h('p', { class: 'sub' }, P.subAtiva()
-        ? 'Em preparação: o Mostrador vai simular o disjuntor em cada escalão, com o seu consumo, e dizer qual a potência mais barata que não dispara.'
-        : 'Com a subscrição, o Mostrador simula o disjuntor em cada escalão, com o seu consumo, e diz qual a potência mais barata que não dispara. Subscreva em pulso.fabiotec.pt.')));
+    // Cada série tem a linha da média e, a partir dela, o sombreado até ao máximo momentâneo, que ocupa os
+    // 5 min inteiros em que aconteceu. No trifásico escolhe-se o que se vê, e começa só com o total.
+    const SERIES = M.tri ? [['Total', 'accent'], ['Fase 1', 'fora'], ['Fase 2', 'l2'], ['Fase 3', 'l3']] : [['Total', 'accent']];
+    const visivel = SERIES.map((_, k) => k === 0);
+    const sel = P.intervalo({ chave: 'potencia', modos: ['hora', 'meiodia', 'dia', 'semana', 'mes', 'escolha'], aoMudar: () => desenhar() });
+    const elG = h('div', { class: 'grafico alto' }), legenda = h('div', { class: 'legenda' }), nota = h('p', { class: 'note' });
+    const amostra = (cor, op = 1) => h('i', { style: `background:${P.cor(cor)};opacity:${op}` });
+    const caixas = M.tri ? h('div', { class: 'legenda' }, SERIES.map(([rot, cor], k) => h('label', {},
+      h('input', { type: 'checkbox', checked: visivel[k], onchange: e => { visivel[k] = e.target.checked; if (dados) pintar(); } }), amostra(cor), rot))) : null;
+    P.add(v, h('div', { class: 'panel' }, sel.el, elG, caixas, legenda, nota));
+    const duracao = s => s === 60 ? 'ao minuto' : s < 3600 ? `de ${s / 60} min` : `de ${s / 3600} h`;
 
     const g = P.grafico(elG, d => {
-      const base = P.base();
-      return { ...base, grid: { ...base.grid, top: 16 },
+      const base = P.base(), emKva = UNI === 'kVA';
+      const linhaFixa = (valor, rot) => ({ ...P.linhaFixa(valor, `${rot} ${va(valor)}`, 'bad'), data: [{ yAxis: valor }] });
+      const primeiraFase = SERIES.findIndex((_, k) => k && visivel[k]);
+      return { ...base, grid: { ...base.grid, top: 26 },
         xAxis: P.eixoTempo(d.de, d.ate),
-        yAxis: P.eixoValor({ min: 0, max: d.ymax, name: 'kVA', nameTextStyle: { color: P.cor('muted'), align: 'right' }, axisLabel: { color: P.cor('muted'), formatter: x => P.num(x, 1).replace(/,0$/, '') } }),
-        tooltip: { ...base.tooltip, formatter: ps => { const p = ps.find(p => p.seriesName === 'Média'); if (!p || p.value[1] == null) return '';
-          const k = d.max.get(Math.floor(p.value[0] / 1000 / d.passo) * d.passo);
-          return `<b>${P.horaLegal(p.value[0], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b><br>${p.marker}Média: <b>${P.num(p.value[1], 2, 2)} kVA</b>` +
-            (k != null ? `<br>Máxima: ${P.num(k, 2, 2)} kVA` : ''); } },
+        yAxis: P.eixoValor({ min: 0, max: d.topo, name: UNI, nameTextStyle: { color: P.cor('muted'), align: 'right' },
+          axisLabel: { color: P.cor('muted'), formatter: x => emKva ? P.num(x / 1000, 1) : P.num(x) } }),
+        tooltip: { ...base.tooltip, formatter: ps => {
+          const t = Math.floor(ps[0].value[0] / 1000 / d.passo) * d.passo;
+          const linhas = d.series.map(s => { const p = s.mapa.get(t); return p ? `${M.tri ? `<b>${SERIES[s.k][0]}</b> · ` : ''}média <b>${va(Math.round(p[0]))}</b>` + (p[1] != null ? ` · máximo <b>${va(p[1])}</b>` : '') : null; }).filter(Boolean);
+          return linhas.length ? `<b>${P.horaLegal(t * 1000, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b><br>${linhas.join('<br>')}` : ''; } },
         dataZoom: P.zoom(),
-        series: [...P.banda('b', 'accent', d.banda, { opacidade: 0.32 }),
-          { type: 'line', name: 'Média', data: d.media, symbol: 'none', lineStyle: { width: 1.6, color: P.cor('accent') }, itemStyle: { color: P.cor('accent') }, z: 3,
-            markLine: kva ? { ...P.linhaFixa(kva, P.num(kva, 2) + ' kVA', 'bad'), data: [{ yAxis: kva }] } : undefined }]
-      };
+        series: d.series.flatMap(({ k, pontos }) => {
+          const cor = P.cor(SERIES[k][1]), comum = { type: 'line', step: 'end', stack: 's' + k, symbol: 'none', itemStyle: { color: cor } };
+          return [
+            { ...comum, id: 'media' + k, data: pontos.map(([t, a]) => [t, a]), lineStyle: { width: 1.7, color: cor }, z: 3,
+              markLine: !contratada ? undefined : k === 0 ? linhaFixa(contratada, 'Contratada') : k === primeiraFase ? linhaFixa(porFase, 'Por fase') : undefined },
+            { ...comum, id: 'maximo' + k, data: pontos.map(([t, a, m]) => [t, a == null ? null : Math.max(0, (m ?? a) - a)]), lineStyle: { opacity: 0 }, areaStyle: { color: cor, opacity: 0.34 }, silent: true, z: 2 }
+          ];
+        }) };
     });
 
-    let pedido = 0;
-    async function desenhar() {
-      const meu = ++pedido, { de, ate, ateAgora } = sel.atual(), dur = ate - de;
-      P.troca(nota, P.carregar());
-      try {
-        const passo = P.resolucao(dur, 60), passoExt = Math.max(300, passo);
-        const [min, ext] = await Promise.all([R.ler(M.tri ? 'tri_eletrico' : 'mono_eletrico', de, ateAgora), R.ler(M.tri ? 'tri_extremos' : 'mono_extremos', de, ateAgora)]);
-        if (meu !== pedido) return;
-        // A aparente total: num trifásico, a soma das fases nas médias, e a máxima agregada nos extremos.
-        const total = r => { let s = 0, ok = false; for (const x of r.s) if (x != null) { s += x; ok = true; } return ok ? s : null; };
-        const bm = P.agrupar(min, passo, { s: [total, 'media'] });
-        const be = P.agrupar(ext, passoExt, { s: [r => r.smaxTotal, 'max'] });
-        const mapaMax = new Map(be.filter(b => b.s != null).map(b => [b.utc, b.s / 1000]));
-        // A área vai da média do balde até à máxima: um balde de extremos tem a média dos que lhe caem dentro.
-        const mediaExt = P.agrupar(min, passoExt, { s: [total, 'media'] }), mm = new Map(mediaExt.filter(b => b.s != null).map(b => [b.utc, b.s / 1000]));
-        const banda = P.comLacunas(be, passoExt, b => b).map(([t, b]) => [t, b ? (mm.get(b.utc) ?? null) : null, b && b.s != null ? b.s / 1000 : null]);
-        const maior = Math.max(kva, ...be.map(b => (b.s || 0) / 1000));
-        g.definir({ de, ate, passo: passoExt, ymax: Math.ceil(maior * 1.1), media: P.comLacunas(bm, passo, b => b.s == null ? null : b.s / 1000), banda, max: mapaMax });
-        const acima = be.filter(b => b.s / 1000 > kva).length;
-        P.troca(nota, be.length ? `A máxima no intervalo foi ${P.num(maior, 2, 2)} kVA` + (kva ? `, ${Math.round(maior / kva * 100)} % da contratada.` : '.') +
-          (acima ? ` Passou da contratada em ${acima} intervalo${acima > 1 ? 's' : ''} de ${passoExt / 60} min.` : '') : 'Sem registos neste intervalo.');
-      } catch (e) { if (meu === pedido) P.troca(nota, P.falha(e)); }
+    // Os registos ficam em memória: aproximar refaz as médias com mais pormenor, sem os voltar a pedir.
+    let dados = null, pedido = 0, passoAVista = 0;
+    const totalDe = r => { let s = null; for (const x of r.s) if (x != null) s = (s || 0) + x; return s; };
+    const valorMedio = k => k ? r => r.s[k - 1] : totalDe, valorMaximo = k => k ? r => r.smax[k - 1] : r => r.smaxTotal;
+    function construir(de, ate, passo) {
+      const dentro = r => r.utc >= de && r.utc < ate, min = dados.min.filter(dentro), ext = dados.ext.filter(dentro);
+      return SERIES.map((_, k) => k).filter(k => visivel[k]).map(k => {
+        const passoExt = Math.max(300, passo);
+        const maximos = new Map(P.agrupar(ext, passoExt, { m: [valorMaximo(k), 'max'] }).map(b => [b.utc, b.m]));
+        const pontos = [], mapa = new Map(); let fim = null, ultimo = null;
+        for (const b of P.agrupar(min, passo, { s: [valorMedio(k), 'media'] })) {
+          if (b.s == null) continue;
+          // Um intervalo em falta parte a linha, depois de o último valor durar o tempo dele.
+          if (fim != null && b.utc !== fim) pontos.push([fim * 1000, ultimo[0], ultimo[1]], [fim * 1000 + 1, null, null]);
+          const m = maximos.get(Math.floor(b.utc / passoExt) * passoExt) ?? null;
+          ultimo = [b.s, m]; fim = b.utc + passo;
+          mapa.set(b.utc, ultimo); pontos.push([b.utc * 1000, b.s, m]);
+        }
+        if (ultimo) pontos.push([fim * 1000, ultimo[0], ultimo[1]]);
+        return { k, pontos, mapa };
+      });
     }
+    function escreverLegenda(passo) {
+      const textos = [`Média ${duracao(passo)}`, 'Máximo momentâneo'];
+      P.troca(legenda, M.tri ? `Linha: ${textos[0].toLowerCase()}. Sombreado: ${textos[1].toLowerCase()}.`
+        : [h('span', {}, amostra('accent'), textos[0]), h('span', {}, amostra('accent', 0.34), textos[1])]);
+    }
+    function pintar() {
+      const { de, ate } = dados, passo = passoAVista = P.resolucao(ate - de, 60), s = construir(de, ate, passo);
+      // O topo: o maior valor à vista, com a linha da contratada sempre dentro.
+      let maior = visivel[0] ? contratada : visivel.some(Boolean) ? porFase : 1000;
+      for (const { mapa } of s) for (const [a, m] of mapa.values()) maior = Math.max(maior, a, m || 0);
+      const degrau = maior > 20000 ? 5000 : maior > 4000 ? 1000 : 500;
+      escreverLegenda(passo);
+      g.definir({ de, ate, passo, topo: Math.ceil(maior * 1.08 / degrau) * degrau, series: s });
+    }
+    // Aproximar num intervalo longo troca os valores médios por outros mais finos, só na parte à vista.
+    g.aoAproximar((de, ate) => {
+      if (!dados) return;
+      const passo = P.resolucao(ate - de, 60), margem = ate - de;
+      if (passo === passoAVista && passo === P.resolucao(dados.ate - dados.de, 60)) return;
+      passoAVista = passo; escreverLegenda(passo); g.refinar({ passo, series: construir(Math.max(dados.de, de - margem), Math.min(dados.ate, ate + margem), passo) });
+    });
+
+    async function desenhar() {
+      const meu = ++pedido, { de, ate, ateAgora } = sel.atual();
+      const aLer = f => { if (meu === pedido) g.aLer(f); };
+      P.troca(nota); aLer(0);
+      try {
+        const min = await R.ler(M.tri ? 'tri_eletrico' : 'mono_eletrico', de, ateAgora, f => aLer(f * 0.7));
+        const ext = await R.ler(M.tri ? 'tri_extremos' : 'mono_extremos', de, ateAgora, f => aLer(0.7 + f * 0.3));
+        if (meu !== pedido) return;
+        dados = { de, ate, min, ext }; pintar();
+        const maximo = ext.reduce((a, r) => Math.max(a, r.smaxTotal || 0), 0);
+        P.troca(nota, maximo ? `O máximo no intervalo foi ${va(maximo)}` + (contratada ? `, ${Math.round(maximo / contratada * 100)} % da contratada.` : '.') : 'Sem registos neste intervalo.');
+      } catch (e) { if (meu === pedido) g.falhou(e); }
+    }
+    P.add(v, recomendada());
     sel.iniciar();
+
+    // ── a potência contratada recomendada
+    function recomendada() {
+      const K = M.tri ? '1,3' : '1,2';
+      const info = P.botaoInfo(`O disjuntor do contador não corta a luz logo que se passa da potência contratada: só conta acima de ${K} vezes esse valor, e corta tanto mais depressa quanto maior for o excesso.`, { abaixo: true });
+      const painel = h('div', { class: 'panel' }, h('div', { class: 'row between' }, h('h3', {}, 'Potência contratada recomendada ', info), P.marcaDaSubscricao()));
+      if (!P.subAtiva()) return convidar(painel);
+      const PERIODOS = [[1, 'Último mês'], [3, '3 meses'], [6, '6 meses'], [12, '12 meses'], [0, 'Todos os dados']];
+      const escolha = h('select', { 'aria-label': 'Período em análise' }, PERIODOS.map(([m, rot]) => h('option', { value: m }, rot)));
+      const botao = h('button', { type: 'button', class: 'btn pri', onclick: () => simular(Number(escolha.value)) }, 'Simular'), saida = h('div', { class: 'simulacao' });
+      P.add(painel, h('p', { class: 'texto sub' }, 'Simula o disjuntor com o consumo da sua casa, e diz qual é a potência mais baixa que não lhe cortava a luz.'),
+        h('div', { class: 'row' }, escolha, botao), saida);
+
+      async function simular(meses) {
+        botao.disabled = true;
+        const roda = P.roda('A ler e a simular'); P.troca(saida, roda);
+        try {
+          const r = await correr(meses, f => roda.andar(f));
+          if (saida.isConnected) P.troca(saida, mostrar(r));
+        } catch (e) { P.troca(saida, P.falha(e)); }
+        botao.disabled = false;
+      }
+      return painel;
+    }
+
+    // Sem a subscrição: a pergunta, com os dias que o Mostrador já tem, e uma tabela desfocada sem números verdadeiros.
+    function convidar(painel) {
+      const dias = h('span', {}, 'O Pulso já está a guardar os dados que respondem.');
+      primeiroRegisto().then(t => { const n = t ? Math.floor((P.agoraUtc() - t) / 86400) : 0; if (n > 1) dias.textContent = `O Pulso já tem ${P.num(n)} dias de dados da sua casa para responder.`; }).catch(() => {});
+      return P.add(painel, h('div', { class: 'convite' },
+        h('div', {}, h('b', {}, 'Está a pagar potência a mais?'), h('p', { class: 'texto' }, dias, ' Com a subscrição, simula o disjuntor em cada potência e diz-lhe qual é a mais baixa que não lhe corta a luz.'),
+          h('a', { class: 'btn pri', href: 'https://pulso.fabiotec.pt', target: '_blank', rel: 'noopener' }, 'Subscrever')),
+        h('table', { class: 'desfocada', 'aria-hidden': 'true' }, h('tbody', {}, ['00 cortes', '0 cortes', 'nenhum', 'nenhum'].map((t, i) =>
+          h('tr', { class: i === 2 ? 'recomendada' : '' }, h('td', {}, '0,00 kVA'), h('td', { class: 'r' }, t))))))), painel;
+    }
+
+    // O primeiro registo das médias: o mês mais antigo vem do armazenamento, e o dia procura-se nele.
+    async function primeiroRegisto() {
+      const { v: x } = await P.api.estados([7015, 7017]);
+      const iso = (M.tri && x[7017]) || x[7015]; if (!iso) return null;
+      const familia = M.tri ? 'tri_extremos' : 'mono_extremos', inicio = Math.floor(Date.parse(iso) / 1000), r = (await R.lerBloco(familia, inicio, 32 * 288)).find(r => !r.vazio);
+      return r ? r.utc : inicio;
+    }
+
+    async function correr(meses, aoAndar) {
+      const agora = Math.floor(P.agoraUtc() / 300) * 300, primeiro = await primeiroRegisto();
+      if (!primeiro) throw new Error('Ainda não há registos da potência.');
+      const hoje = P.hora.partes(agora), de = meses ? P.hora.meiaNoite(hoje.ano, hoje.mes - meses, hoje.dia) : primeiro;
+      // Os parâmetros da curva, e os de fábrica quando não se podem ler.
+      const { v: x } = await P.api.estados([15004, 15005, 15006, 15007]);
+      const k = (M.tri ? x[15006] ?? 13 : x[15005] ?? 12) / 10;
+      const escaloes = [...new Set([...P.dinheiro.ESCALOES.map(e => Math.round(e * 1000)), contratada])].filter(Boolean).sort((a, b) => a - b);
+      const horas = new Map(), dia = utc => { const hk = Math.floor(utc / 3600); if (!horas.has(hk)) { const p = P.hora.partes(utc); horas.set(hk, `${p.ano}-${p.mes}-${p.dia}`); } return horas.get(hk); };
+      const sim = P.disjuntor.criar({ tri: M.tri, contratada, escaloes, q: x[15004] ?? 50, k, maximaPorFase: x[15007] || 0, dia });
+      // Aos blocos de 10 dias, que se deitam fora: um ano em memória era demais para um telemóvel.
+      const BLOCO = 10 * 86400, inicio = Math.max(de, Math.floor(primeiro / 300) * 300);
+      for (let t = inicio; t < agora; t += BLOCO) {
+        const ate = Math.min(agora, t + BLOCO);
+        const ext = await R.lerBloco(M.tri ? 'tri_extremos' : 'mono_extremos', t, (ate - t) / 300);
+        const min = await R.lerBloco(M.tri ? 'tri_eletrico' : 'mono_eletrico', t, (ate - t) / 60);
+        sim.somar(min, ext); aoAndar((ate - inicio) / (agora - inicio));
+      }
+      const r = sim.resultado();
+      return { ...r, de, ate: agora, conhecido: r.minutosConhecidos * 60 / (agora - de) };
+    }
+
+    function mostrar(r) {
+      const kva = x => P.num(x / 1000, 2, 2) + ' kVA', rec = r.recomendada, iRec = r.linhas.findIndex(l => l.va === rec), iSua = r.linhas.findIndex(l => l.va === contratada);
+      // Duas potências abaixo da mais baixa das duas que interessam, e uma acima da mais alta.
+      const pontas = [iRec, iSua].filter(i => i >= 0), a = pontas.length ? Math.max(0, Math.min(...pontas) - 2) : 0, b = iRec < 0 ? r.linhas.length : Math.max(...pontas) + 2;
+      const celula = (n, d) => h('td', { class: 'r' }, n ? [h('span', { class: 'loss' }, n === 1 ? '1 corte' : `${P.num(n)} cortes`), h('small', {}, d === 1 ? 'em 1 dia' : `em ${d} dias`)] : 'nenhum');
+      const data = u => P.horaLegal(u * 1000, { day: 'numeric', month: 'long', year: 'numeric' });
+      const conclusao = rec == null ? 'Qualquer das potências teria tido cortes.' : rec < contratada ? `Com ${kva(rec)} não teria tido nenhum corte.`
+        : rec === contratada ? `A sua potência, ${kva(rec)}, é a mais baixa que não teria tido cortes.` : `Para não ter cortes, precisava de ${kva(rec)}.`;
+      // Num trifásico, o que obriga a esta potência: o que corta na que está logo abaixo dela.
+      let limita = null;
+      const abaixo = M.tri && iRec > 0 ? r.linhas[iRec - 1] : null;
+      if (abaixo) {
+        const f = FASES.filter(i => abaixo.cortes[i]).sort((i, j) => abaixo.cortes[j] - abaixo.cortes[i]), quais = f.length > 1 ? `são as fases ${f.slice(0, -1).join(', ')} e ${f[f.length - 1]}` : `é a fase ${f[0]}`;
+        limita = h('p', { class: 'texto' }, !f.length ? 'Quem limita é o total, e não uma das fases.' : abaixo.cortes[0] ? `Quem limita ${quais}, e também o total. ` : `Quem limita ${quais}, e não o total. `,
+          f.length ? `Cada fase só pode usar um terço da potência: com ${kva(abaixo.va)}, são ${kva(abaixo.va / 3)} por fase. ` + (f.length < 3 && !abaixo.cortes[0] ? 'Passar aparelhos para outra fase pode evitar uma potência mais alta.' : '') : null);
+      }
+      return [h('div', { class: 'tbl' }, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', {}, 'Potência'), h('th', { class: 'r' }, 'Total'), FASES.map(f => h('th', { class: 'r' }, 'Fase ' + f)))),
+        h('tbody', {}, r.linhas.slice(a, b).map(l => h('tr', { class: l.va === rec ? 'recomendada' : '' },
+          h('td', {}, kva(l.va), l.va === rec ? h('small', {}, l.va === contratada ? 'recomendada, a sua' : 'recomendada') : l.va === contratada ? h('small', {}, 'a sua') : null),
+          l.cortes.map((n, s) => celula(n, l.dias[s]))))))),
+        h('b', {}, conclusao), limita,
+        h('p', { class: 'note' }, `Valor simulado, com os dados de ${data(r.de)} a ${data(r.ate)} (${P.num(Math.min(100, Math.round(r.conhecido * 100)))} % conhecidos). Depende sempre das condições técnicas da sua ligação.`)];
+    }
   }
 });

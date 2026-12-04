@@ -19,7 +19,9 @@
 //
 //  O EXCESSO NO ICP. Quando o contador abre o ICP, o Mostrador fica sem
 //  corrente, e o que estava por gravar perde-se. Por isso o excesso e o fim
-//  dele são EVENTO, que a logs grava logo. Julgar se um corte foi o ICP é da
+//  dele são EVENTO, que a logs grava logo; e os extremos dos 5 min em curso
+//  gravam-se durante o excesso, sempre que a máxima da aparente sobe, para o
+//  ficheiro a ter quando a luz cai. Julgar se um corte foi o ICP é da
 //  página, com as médias dos ficheiros: o produto mostra só o que existe.
 //
 //  CADÊNCIA
@@ -889,6 +891,38 @@ static void aelEntregarParciais() {
   aelParciaisEntregues = true;
 }
 
+//  Em excesso no ICP, os extremos dos 5 min em curso vão logo para a posição
+//  deles: se o ICP abrir, o ficheiro fica com a máxima que o fez abrir. Só se
+//  repete quando a máxima de uma série sobe, e o registo final escreve por cima.
+static void aelEntregarExtremosDoExcesso() {
+  static int64_t  utcEntregue = 0;
+  static uint32_t maximaEntregue[ELETRICO_SERIES];
+
+  bool emExcesso = false;
+  for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
+    if (aelSerieExiste(s) && aelIcp[s].emExcesso) emExcesso = true;
+  }
+  ExtremosEletricos x;
+  if (!emExcesso || !eletricoExtremosParciais(aelMotor, x)) return;
+
+  if (x.utc != utcEntregue) {
+    utcEntregue = x.utc;
+    memset(maximaEntregue, 0, sizeof(maximaEntregue));
+  }
+  bool subiu = false;
+  for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
+    const uint32_t maxima = x.aparenteMaxima[s].existe ? (uint32_t)x.aparenteMaxima[s].valor : 0;
+    if (maxima <= maximaEntregue[s]) continue;
+    maximaEntregue[s] = maxima;
+    subiu             = true;
+  }
+  if (!subiu) return;
+
+  uint8_t bytes[TAMANHO_DO_REGISTO_TRI_EXTREMOS];
+  aelMontarExtremos(x, bytes);
+  aelEntregar(aelFamiliaDosExtremos(), x.utc, bytes, aelTamanhoDosExtremos());
+}
+
 // ---------------------------------------------------------------------------
 //  Corpo
 // ---------------------------------------------------------------------------
@@ -926,6 +960,7 @@ static void aelPassagemEmRegime(int64_t agoraUtc) {
 
   aelRecolherLeituras(agoraUtc);
   eletricoFecharPorTempo(aelMotor, agoraUtc);
+  aelEntregarExtremosDoExcesso();
   aelEntregarParciais();
 
   for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {

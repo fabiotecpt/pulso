@@ -13,7 +13,7 @@ Pulso.seccao({
     // ── o resumo: agora, hoje e os últimos 30 dias, por fase
     const N = f => ({ agora: [108, 110, 112][f], hMin: 15240 + 40 * f, hMax: 15242 + 40 * f, hMed: 15244 + 40 * f, mMin: 15440 + 40 * f, mMax: 15442 + 40 * f, mMed: 15444 + 40 * f });
     const ns = FASES.flatMap(f => Object.values(N(f)));
-    const resumo = h('div', { class: 'grelha' }); P.add(v, resumo);
+    const resumo = h('div', { class: 'grelha' }, P.carregar()); P.add(v, resumo);
     try {
       await P.api.descrever(ns);
       const { v: x } = await P.api.estados(ns);
@@ -58,10 +58,13 @@ Pulso.seccao({
     let pedido = 0;
     async function desenhar() {
       const meu = ++pedido, { de, ate, ateAgora } = sel.atual(), dur = ate - de;
-      P.troca(nota, P.carregar());
+      // As duas famílias leem-se uma a seguir à outra (o Mostrador atende um pedido de cada vez).
+      const aLer = f => { if (meu === pedido) graficos.forEach(g => g.aLer(f)); };
+      P.troca(nota); aLer(0);
       try {
         const passo = P.resolucao(dur, 60), passoExt = Math.max(300, passo);
-        const [min, ext] = await Promise.all([R.ler(M.tri ? 'tri_eletrico' : 'mono_eletrico', de, ateAgora), R.ler(M.tri ? 'tri_extremos' : 'mono_extremos', de, ateAgora)]);
+        const min = await R.ler(M.tri ? 'tri_eletrico' : 'mono_eletrico', de, ateAgora, f => aLer(f * 0.6));
+        const ext = await R.ler(M.tri ? 'tri_extremos' : 'mono_extremos', de, ateAgora, f => aLer(0.6 + f * 0.4));
         if (meu !== pedido) return;
         let lo = Infinity, hi = -Infinity;
         const media = [], banda = [], extMapa = [];
@@ -78,7 +81,7 @@ Pulso.seccao({
         const ymin = Math.floor(Math.min(lo, 207) - 2), ymax = Math.ceil(Math.max(hi, 253) + 2);
         graficos.forEach((g, i) => g.definir({ de, ate, passo: passoExt, ymin, ymax, media: media[i], banda: banda[i], ext: extMapa[i] }));
         P.troca(nota, isFinite(lo) ? `No intervalo, de ${P.num(lo, 1, 1)} a ${P.num(hi, 1, 1)} V. ` + (lo < 207 || hi > 253 ? 'Saiu do intervalo de 207 a 253 V.' : 'Sempre dentro do intervalo de 207 a 253 V.') : 'Sem registos neste intervalo.');
-      } catch (e) { if (meu === pedido) P.troca(nota, P.falha(e)); }
+      } catch (e) { if (meu === pedido) graficos.forEach(g => g.falhou(e)); }
     }
     sel.iniciar();
   }

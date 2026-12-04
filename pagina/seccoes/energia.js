@@ -65,8 +65,9 @@ Pulso.seccao({
     async function desenhar() {
       const meu = ++pedido, { de, ate, ateAgora, modo } = sel.atual();
       const passo = modo === 'dia' ? 3600 : 86400;
+      g.aLer(0);
       try {
-        const regs = await R.ler(vista === 'fase' ? 'tri_energia' : 'energia', de - 300, Math.min(ate, ateAgora + 300));
+        const regs = await R.ler(vista === 'fase' ? 'tri_energia' : 'energia', de - 300, Math.min(ate, ateAgora + 300), f => { if (meu === pedido) g.aLer(f); });
         if (meu !== pedido) return;
         const cls = await R.classificador(opcao, M.ciclo);
         // Os baldes: de hora a hora num dia, de dia a dia no resto (os dias legais, com a mudança de hora).
@@ -97,9 +98,9 @@ Pulso.seccao({
         }
         const tot = Object.values(somaC).reduce((a, b) => a + b, 0);
         P.troca(totais, `Consumo no intervalo: ${P.kwh(tot)} kWh (` + Object.entries(somaC).map(([k, w]) => `${k.toLowerCase()} ${P.kwh(w)}`).join(', ') + ')' +
-          (M.exporta && vista !== 'fase' ? ` · injetados ${P.kwh(somaX.t)} kWh` : '') + '. Para aproximar: dois dedos, ou o Shift com a roda.');
+          (M.exporta && vista !== 'fase' ? ` · injetados ${P.kwh(somaX.t)} kWh` : '') + '.');
         g.definir({ de, ate, passo, series });
-      } catch (e) { if (meu === pedido) P.troca(totais, P.falha(e)); }
+      } catch (e) { if (meu === pedido) g.falhou(e); }
     }
     sel.iniciar();
 

@@ -74,7 +74,7 @@ button{font:inherit}
 .cabeca .t small{color:var(--muted);font-size:.85rem}
 .aviso-mundo{font-size:.74rem;font-weight:700;background:var(--warn-bg);color:var(--warn);border-radius:999px;padding:3px 11px}
 .falha{padding:12px 14px;border-radius:12px;background:var(--bad-bg);color:var(--bad);font-weight:600}
-@media (max-width:640px){
+@media (max-width:640px),(max-height:480px){
   :root{--rail:58px}
   .rail{padding-left:6px;padding-right:6px}
   .rail .marca .nome{font-size:.85rem}
@@ -94,9 +94,12 @@ button{font:inherit}
 .grelha{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr));gap:12px}
 .grelha.larga{grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))}
 @media (max-width:640px){.grelha{grid-template-columns:1fr 1fr;gap:8px}}
+/* quatro cartões: numa linha, ou dois a dois */
+.grelha.quatro{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:760px){.grelha.quatro{grid-template-columns:1fr 1fr}}
 
 /* os mosaicos dos valores */
-.mos{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0;position:relative;overflow:hidden}
+.mos{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0;position:relative}
 .mos small{font-size:.76rem;color:var(--muted);font-weight:600}
 .mos .v{font-family:var(--f-display);font-size:1.55rem;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mos .v em{font-style:normal;font-size:.85rem;color:var(--muted);font-weight:500;margin-left:4px;font-family:var(--f-body)}
@@ -105,7 +108,18 @@ button{font:inherit}
 .mos.sol .v{color:var(--sun)}
 .mos.click{cursor:pointer}
 .mos.click:hover{border-color:var(--muted)}
-.mos .barra{position:absolute;left:0;bottom:0;height:3px;background:var(--accent);transition:width .6s}
+.mos .v.alto{color:var(--bad)}
+.mos small .info{vertical-align:-3px;margin-left:4px;position:static}
+.mos .info .balao.abaixo{left:auto;right:0;top:calc(100% + 6px)}
+/* a linha que abre e fecha as fases */
+.abre-fases{display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;color:var(--muted);font-size:.86rem;font-weight:600;cursor:pointer}
+.abre-fases::before,.abre-fases::after{content:"";flex:1;border-top:1px solid var(--line)}
+.abre-fases:hover{color:var(--fg)}
+.abre-fases svg{transition:transform .2s}
+.abre-fases[aria-expanded="true"] svg{transform:rotate(-90deg)}
+.abre-fases[aria-expanded="false"] svg{transform:rotate(90deg)}
+.fases{display:flex;flex-direction:column;gap:12px}
+.fases[hidden]{display:none}
 @media (max-width:640px){.mos{padding:10px 11px}.mos .v{font-size:1.25rem}}
 
 .tabs{display:flex;gap:4px;overflow-x:auto;padding:4px;background:var(--sunk);border-radius:12px;align-self:flex-start;max-width:100%;scrollbar-width:none}
@@ -142,8 +156,22 @@ input.bad{border-color:var(--bad);background:var(--bad-bg)}
 .verdict.err{background:var(--bad-bg);color:var(--bad)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:.92rem;margin:0}
 .kv dt{color:var(--muted)} .kv dd{margin:0;font-weight:600}
-.carregar{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:.86rem;min-height:40px}
-.carregar::before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:roda .8s linear infinite}
+/* enquanto se lê do Mostrador, vê-se: uma roda ao centro, e nos gráficos uma que cresce com a leitura */
+.carregar{display:flex;align-items:center;justify-content:center;gap:12px;color:var(--fg);font-weight:600;font-size:.95rem;min-height:84px;grid-column:1/-1}
+.barra-gravar .carregar{color:inherit;min-height:34px;justify-content:flex-start}
+.leitura{display:flex;flex-direction:column;align-items:center;gap:10px;font-weight:600;font-size:.95rem;color:var(--fg)}
+.leitura circle{fill:none;stroke:var(--line);stroke-width:5}
+.leitura .cheio{stroke:var(--accent);stroke-linecap:round;transition:stroke-dasharray .25s}
+.grafico{position:relative}
+.grafico .tela{transition:opacity .18s}
+.grafico .tela.esbatida{opacity:.18}
+.grafico .tela.apagada{opacity:0}
+.grafico .por-cima{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:2}
+.grafico .por-cima[hidden]{display:none}
+.grafico .dica-roda{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;background:var(--fg);color:var(--bg);font-weight:600;font-size:.92rem;
+  padding:9px 16px;border-radius:999px;white-space:nowrap;opacity:0;transition:opacity .25s;pointer-events:none}
+.grafico .dica-roda.vista{opacity:.92}
+.carregar::before{content:"";width:26px;height:26px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:roda .8s linear infinite}
 @keyframes roda{to{transform:rotate(360deg)}}
 .pulsar{animation:pulsar 1.6s ease-in-out infinite}
 @keyframes pulsar{50%{opacity:.35}}
@@ -164,6 +192,19 @@ input.bad{border-color:var(--bad);background:var(--bad-bg)}
 .pormenor summary::before{content:"›";display:inline-block;transition:transform .2s;font-size:1.1rem}
 .pormenor[open] summary::before{transform:rotate(90deg)}
 .pormenor>div{margin-top:12px;display:flex;flex-direction:column;gap:12px}
+
+.legenda label{display:inline-flex;align-items:center;cursor:pointer;color:var(--fg);font-weight:600}
+.legenda input{margin:0 6px 0 0;accent-color:var(--accent)}
+
+/* a potência recomendada */
+.simulacao{display:flex;flex-direction:column;gap:12px}
+tr.recomendada td{background:var(--good-bg);color:var(--good);font-weight:700}
+tr.recomendada td small{color:inherit}
+.convite{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:18px;align-items:center}
+.convite>div{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.convite b{font-size:1.1rem}
+.convite a{text-decoration:none}
+.desfocada{filter:blur(5px);user-select:none;pointer-events:none}
 
 /* tabelas */
 .tbl{overflow-x:auto}

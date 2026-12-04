@@ -18,7 +18,7 @@
    - 3.4. Servem para ver a página, e não provam nada sobre esses contadores.
    - 3.5. Na mesma zona escolhe-se a subscrição: por omissão, a do Mostrador (a `subscricaoAtiva`, 18022); ativa ou inativa forçam-na só nessa página e nesse browser, para ensaiar, sem mexer no Mostrador.
    - 3.5.1. **O sentido**, na mesma zona: o do Mostrador, ou forçado a importar ou a exportar, para ver os dois efeitos na página. A exportar, num trifásico, uma fase injeta e as outras duas consomem, e o "rende agora" calcula-se a 0,10 €/kWh. Sem exportação no mundo, a exportar não se aplica. Fica no `abrir.js` até ele reiniciar.
-   - 3.6. **Ver como num telemóvel**: o ícone do telemóvel, na barra, ou a escolha na Configuração, abre a página dentro de uma moldura com o tamanho de um telemóvel (360 × 780, 390 × 844 ou 430 × 932). Lá dentro, as regras de largura do CSS valem como num telemóvel. Num ecrã mais baixo, a moldura encolhe para caber, sem mudar as medidas lá dentro. Fica guardado nesse browser até se voltar ao ecrã inteiro.
+   - 3.6. **Ver como num telemóvel**: o ícone do telemóvel, na barra, ou a escolha na Configuração, abre a página dentro de uma moldura com o tamanho de um telemóvel (360 × 780, 390 × 844 ou 430 × 932), de pé ou deitado. Lá dentro, as regras de largura do CSS valem como num telemóvel. Num ecrã mais baixo, a moldura encolhe para caber, sem mudar as medidas lá dentro. Fica guardado nesse browser até se voltar ao ecrã inteiro.
 
 4. **Os ficheiros**: scripts simples, sem módulos nem compilação, para a junção num ficheiro só ser pô-los uns a seguir aos outros, pela ordem do `index.html`.
    - 4.1. `index.html`, `estilo.css`: a moldura e o aspeto (o tema claro e o escuro, as cores dos períodos e das fases).
@@ -26,7 +26,8 @@
    - 4.3. `nucleo\registos.js`: a leitura dos registos pelo `/api/ler`, a hora legal e a energia por período. Esta parte é provisória, até os motores correrem no browser.
    - 4.4. `nucleo\graficos.js`: o ECharts com as cores do tema, e o seletor do intervalo (até 31 dias sem a subscrição).
    - 4.5. `nucleo\dinheiro.js`: o formato dos tarifários e as contas validadas no protótipo dos custos, e os tarifários e os consumos do Mostrador.
-   - 4.6. `seccoes\*.js`: uma secção por ficheiro (Resumo, Contador, Potência, Energia, Tarifários, Custos, Tensão, Ambiente, Armazenamento e Configuração). Nenhuma chama outra. A ordem dos `<script>` no `index.html` é a ordem da barra.
+   - 4.6. `nucleo\disjuntor.js`: a curva do ICP corrida sobre os registos, para a potência contratada recomendada. Também é provisória.
+   - 4.7. `seccoes\*.js`: uma secção por ficheiro (Resumo, Contador, Potência, Energia, Tarifários, Custos, Tensão, Ambiente, Armazenamento e Configuração). Nenhuma chama outra. A ordem dos `<script>` no `index.html` é a ordem da barra.
 
 5. **O ensaio das faturas**:
    ```

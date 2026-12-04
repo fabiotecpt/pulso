@@ -5,16 +5,50 @@
   const P = Pulso, h = P.h;
 
   // Um gráfico num elemento. Redesenha-se ao mudar o tema e ao mudar o tamanho; morre com a secção.
+  // Enquanto se lê, o gráfico antigo esbate-se e uma roda cresce por cima dele (aLer, com a fração de
+  // 0 a 1); o novo aparece a desvanecer, sem as linhas a andarem para o lado.
   P.grafico = (el, construir) => {
     if (!window.echarts) { P.troca(el, h('p', { class: 'note' }, 'O ECharts não carregou (sem internet?).')); return { definir() {} }; }
     let g = echarts.init(el, null, { renderer: 'canvas' }), ultimo = null;
     const desenhar = () => { if (ultimo) g.setOption(construir(ultimo), true); };
+    const tela = el.firstElementChild, aviso = h('div', { class: 'por-cima', hidden: true }), dica = h('div', { class: 'dica-roda', 'aria-hidden': 'true' });
+    tela.classList.add('tela'); el.append(aviso, dica);
+    const anel = P.roda(), tapar = (...c) => { P.troca(aviso, ...c); aviso.hidden = false; tela.classList.add('esbatida'); };
+    // Ao aproximar, o eixo passa das datas para as horas, e a secção pode trocar os dados por outros mais finos.
+    let aoAproximar = () => {}, esperaDoZoom = null;
+    g.on('datazoom', () => { clearTimeout(esperaDoZoom); esperaDoZoom = setTimeout(() => {
+      if (g.isDisposed()) return;
+      const z = g.getOption().dataZoom[0], de = z.startValue / 1000, ate = z.endValue / 1000;
+      g.setOption({ xAxis: { axisLabel: { formatter: P.rotuloDoTempo(ate - de) } } });
+      aoAproximar(de, ate); }, 120); });
+    // A roda do rato desce a página, e só com o Shift aproxima: o ECharts não chega a ver a roda sozinha.
+    let sumir = null;
+    const avisar = t => { dica.textContent = t; dica.classList.add('vista'); clearTimeout(sumir); sumir = setTimeout(() => dica.classList.remove('vista'), 1400); };
+    const aRoda = e => { if (e.shiftKey) return; e.stopPropagation(); avisar('Use Shift + roda para aproximar'); };
+    for (const ev of ['wheel', 'mousewheel']) el.addEventListener(ev, aRoda, { capture: true, passive: true });
+    // Um dedo desce a página; o aviso aparece só da primeira vez em cada gráfico.
+    let avisou = false;
+    el.addEventListener('touchmove', e => { if (e.touches.length === 1 && !avisou) { avisou = true; avisar('Use dois dedos para aproximar'); } }, { capture: true, passive: true });
     const aoTema = () => desenhar();
     document.addEventListener('pulso:tema', aoTema);
     const ro = new ResizeObserver(() => g.resize()); ro.observe(el);
     P.aoFechar(() => { document.removeEventListener('pulso:tema', aoTema); ro.disconnect(); g.dispose(); });
     return {
-      definir(dados) { ultimo = dados; desenhar(); },
+      definir(dados) {
+        const primeira = !ultimo; ultimo = dados; aviso.hidden = true;
+        if (primeira) { tela.classList.remove('esbatida'); return desenhar(); }
+        tela.classList.add('apagada');
+        setTimeout(() => { if (g.isDisposed()) return; desenhar(); tela.classList.remove('esbatida', 'apagada'); }, 180);
+      },
+      // Troca os dados por outros mais finos, sem mexer no que está à vista. As séries levam id.
+      refinar(novos) {
+        ultimo = { ...ultimo, ...novos };
+        g.setOption({ series: construir(ultimo).series });
+      },
+      aLer(fracao) { if (aviso.hidden || !anel.isConnected) tapar(anel); anel.andar(fracao); },
+      falhou(e) { tapar(P.falha(e)); },
+      // O intervalo à vista, em segundos UTC, quando se aproxima ou se afasta.
+      aoAproximar(f) { aoAproximar = f; },
       // Muda só as séries (sem refazer o gráfico): para os valores ao vivo.
       atualizar(opcoes) { g.setOption(opcoes); },
       echarts: g
@@ -25,7 +59,7 @@
   P.base = () => {
     const c = P.cor;
     return {
-      animationDuration: 500, animationEasing: 'cubicOut',
+      animation: false,
       textStyle: { fontFamily: 'Manrope, system-ui, sans-serif', color: c('muted') },
       grid: { left: 8, right: 12, top: 28, bottom: 8, containLabel: true },
       tooltip: { trigger: 'axis', backgroundColor: c('surface'), borderColor: c('line'), textStyle: { color: c('fg'), fontSize: 12 },
@@ -36,7 +70,9 @@
   P.eixoTempo = (desde, ate) => ({
     type: 'time', min: desde * 1000, max: ate * 1000,
     axisLine: { lineStyle: { color: P.cor('line') } }, axisTick: { show: false },
-    axisLabel: { color: P.cor('muted'), hideOverlap: true, formatter: P.rotuloDoTempo(ate - desde) },
+    axisLabel: { color: P.cor('muted'), hideOverlap: true, showMaxLabel: false,
+      // o fundo, mesmo invisível, é o que faz o espaço contar quando se escondem as horas que se tocam
+      padding: [0, 5], backgroundColor: 'transparent', formatter: P.rotuloDoTempo(ate - desde) },
     splitLine: { show: false }
   });
   P.eixoValor = (extra = {}) => ({
@@ -46,10 +82,14 @@
   });
   // As horas no fuso da região, e não no do aparelho.
   P.horaLegal = (ms, opcoes) => new Date(ms).toLocaleString('pt-PT', { timeZone: P.fuso(), ...opcoes });
-  P.rotuloDoTempo = (duracao) => ms => duracao <= 2 * 86400 ? P.horaLegal(ms, { hour: '2-digit', minute: '2-digit' })
-    : P.horaLegal(ms, { day: 'numeric', month: 'short' });
-  // Aproximar: com dois dedos no telemóvel, ou com a roda e o Shift no computador (a roda sozinha desce a página).
-  P.zoom = () => [{ type: 'inside', throttle: 50, zoomOnMouseWheel: 'shift', moveOnMouseWheel: false, preventDefaultMouseMove: false }];
+  // Até dois dias, as horas; até cinco, a data à meia-noite e a hora no resto do dia; daí para cima, a data.
+  P.rotuloDoTempo = (duracao) => ms => {
+    const hora = P.horaLegal(ms, { hour: '2-digit', minute: '2-digit' });
+    return duracao <= 2 * 86400 || (duracao <= 5 * 86400 && hora !== '00:00') ? hora : P.horaLegal(ms, { day: 'numeric', month: 'short' });
+  };
+  // Aproximar: com dois dedos no telemóvel, ou com a roda e o Shift no computador (a roda sozinha desce a página),
+  // até um mínimo de 15 minutos à vista.
+  P.zoom = () => [{ type: 'inside', throttle: 50, zoomOnMouseWheel: 'shift', moveOnMouseWheel: false, preventDefaultMouseMove: false, minValueSpan: 900000, filterMode: 'none' }];
   P.legenda = itens => h('div', { class: 'legenda' }, itens.filter(Boolean).map(([rot, cor, tracejado]) =>
     h('span', {}, h('i', { style: tracejado ? `background:none;border-top:2px dashed ${P.cor(cor)};height:0;border-radius:0` : `background:${P.cor(cor)}` }), rot)));
 
@@ -95,17 +135,20 @@
 
   // ───────────── o seletor do intervalo ─────────────
   // Uma linha com o Dia, a Semana, o Mês e À escolha, e as setas para andar para trás e para a frente.
+  // Quem tem registos ao minuto junta a hora e as 12 horas nos modos.
   // Sem a subscrição, um intervalo à escolha vai até 31 dias (a subscrição, nas gerais).
   P.intervalo = ({ chave, aoMudar, modos = ['dia', 'semana', 'mes', 'escolha'], inicial = 'dia' }) => {
     const H = P.hora;
     const s = P.ler('intervalo.' + chave, null) || { modo: inicial, fim: null };
     if (!modos.includes(s.modo)) s.modo = inicial;
     const el = h('div', { class: 'intervalo' });
+    const HORAS = { hora: 3600, meiodia: 43200 };
     let de = null, ate = null;
     const calcular = () => {
       const agora = P.agoraUtc();
       let fim = s.fim && s.fim < agora ? s.fim : null;   // null = até agora
-      if (s.modo === 'dia') { de = H.inicioDoDia(fim ? fim - 1 : agora); ate = H.somarDias(de, 1); }
+      if (HORAS[s.modo]) { ate = fim || Math.ceil(agora / 300) * 300; de = ate - HORAS[s.modo]; }
+      else if (s.modo === 'dia') { de = H.inicioDoDia(fim ? fim - 1 : agora); ate = H.somarDias(de, 1); }
       else if (s.modo === 'semana') { ate = fim || H.somarDias(H.inicioDoDia(agora), 1); de = H.somarDias(ate, -7); }
       else if (s.modo === 'mes') { de = H.inicioDoMes(fim ? fim - 1 : agora); ate = H.somarMeses(de, 1); }
       else { de = s.de || H.somarDias(H.inicioDoDia(agora), -6); ate = s.ate || H.somarDias(H.inicioDoDia(agora), 1); }
@@ -113,7 +156,8 @@
     };
     const andar = (n) => {
       const { de, ate } = calcular();
-      if (s.modo === 'dia') s.fim = H.somarDias(de, n + 1);
+      if (HORAS[s.modo]) s.fim = ate + n * HORAS[s.modo];
+      else if (s.modo === 'dia') s.fim = H.somarDias(de, n + 1);
       else if (s.modo === 'semana') s.fim = H.somarDias(ate, 7 * n);
       else if (s.modo === 'mes') s.fim = H.somarMeses(de, n + 1);
       if (s.fim >= P.agoraUtc()) s.fim = null;
@@ -124,6 +168,7 @@
     let erro = null;
     const rotulo = ({ de, ate }) => {
       const f = (u, o) => P.horaLegal(u * 1000, o);
+      if (HORAS[s.modo]) return f(de, { day: 'numeric', month: 'short' }) + ', ' + f(de, { hour: '2-digit', minute: '2-digit' }) + ' às ' + f(ate, { hour: '2-digit', minute: '2-digit' });
       if (s.modo === 'dia') return f(de, { weekday: 'long', day: 'numeric', month: 'long' });
       if (s.modo === 'mes') return f(de + 43200, { month: 'long', year: 'numeric' });
       return f(de, { day: 'numeric', month: 'short' }) + ' a ' + f(ate - 1, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -131,7 +176,7 @@
     function desenhar() {
       const r = calcular();
       const botoes = h('div', { class: 'tabs', role: 'tablist' }, modos.map(m => h('button', { role: 'tab', 'aria-selected': String(s.modo === m),
-        onclick: () => { s.modo = m; s.fim = null; mudou(); } }, { dia: 'Dia', semana: '7 dias', mes: 'Mês', escolha: 'À escolha' }[m])));
+        onclick: () => { s.modo = m; s.fim = null; mudou(); } }, { hora: '1 h', meiodia: '12 h', dia: 'Dia', semana: '7 dias', mes: 'Mês', escolha: 'À escolha' }[m])));
       const nav = s.modo === 'escolha' ? (() => {
         const a = h('input', { type: 'date', value: dataIso(r.de), 'aria-label': 'De' }), b = h('input', { type: 'date', value: dataIso(r.ate - 1), 'aria-label': 'Até' });
         const aplicar = () => { if (!a.value || !b.value) return; s.de = deIso(a.value); s.ate = H.somarDias(deIso(b.value), 1); mudou(); };
@@ -146,7 +191,7 @@
     function mudou() {
       P.guardar('intervalo.' + chave, s);
       const r = calcular(), dias = Math.round((r.ate - r.de) / 86400);
-      erro = dias > P.MAX_DIAS_SEM_SUBSCRICAO && !P.subAtiva() ? `Sem a subscrição, até ${P.MAX_DIAS_SEM_SUBSCRICAO} dias de cada vez` : dias < 1 ? 'O fim tem de ser depois do início' : null;
+      erro = dias > P.MAX_DIAS_SEM_SUBSCRICAO && !P.subAtiva() ? `Sem a subscrição, até ${P.MAX_DIAS_SEM_SUBSCRICAO} dias de cada vez` : r.ate <= r.de ? 'O fim tem de ser depois do início' : null;
       desenhar();
       if (!erro) aoMudar(r);
     }

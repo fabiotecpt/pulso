@@ -62,6 +62,10 @@ const Pulso = (() => {
     Math.abs(v).toLocaleString('pt-PT', { minimumFractionDigits: minCasas ?? casas, maximumFractionDigits: casas });
   P.kwh = wh => P.num(wh / 1000, 1);                       // os kWh com 1 casa
   P.eur = (centimos) => P.num(centimos / 100, 2, 2) + ' €';
+  // A aparente: até 9999 VA de potência contratada, tudo em VA; acima disso, tudo em kVA com três casas,
+  // para os valores se compararem uns com os outros e se lerem até à unidade.
+  P.uniAparente = () => M.kva != null && M.kva * 1000 > 9999 ? 'kVA' : 'VA';
+  P.aparente = va => va == null ? '—' : P.uniAparente() === 'kVA' ? P.num(va / 1000, 3, 3) : P.num(va);
   P.potencia = w => Math.abs(w) >= 10000 ? P.num(w / 1000, 1) + ' kW' : P.num(w) + ' W';
 
   // ───────────── a API ─────────────
@@ -175,6 +179,13 @@ const Pulso = (() => {
       P.svg('info', 16), h('div', { class: 'balao' + (abaixo ? ' abaixo' : '') + (fundo ? ' fundo' : ''), role: 'tooltip' }, texto));
     return b;
   };
+  // O que é o consumo fantasma, com as horas da janela (as duas incluídas: 3 e 4 é das 03:00 às 04:59).
+  // A janela pode ser a qualquer hora: não se diz se é noite ou dia.
+  P.textoDoFantasma = (ini, fim) => {
+    const hh = n => String(n).padStart(2, '0');
+    return (ini == null || fim == null ? 'O consumo mais baixo da casa. ' : `O consumo mais baixo, medido entre as ${hh(ini)}:00 e as ${hh(fim)}:59. `)
+      + 'É o que gastam os aparelhos que nunca se desligam: o frigorífico, o router e tudo o que fica em espera.';
+  };
   // Um toque fora fecha o balão aberto (no telemóvel não há rato para o tirar).
   document.addEventListener('click', () => document.querySelectorAll('.com-balao[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false')));
 
@@ -198,21 +209,24 @@ const Pulso = (() => {
   // telemóvel, para as regras de largura do CSS valerem como lá. Só no PC, e guarda-se neste browser.
   P.TAMANHOS_DE_TELEMOVEL = [[360, 780, 'Pequeno'], [390, 844, 'Médio'], [430, 932, 'Grande']];
   P.telemovel = () => P.ler('sim.telemovel', null);
+  P.deitado = () => P.ler('sim.deitado', false);
   P.dentroDaMoldura = window.top !== window;
   P.mudarTelemovel = (tam) => { P.guardar('sim.telemovel', tam); window.top.location.reload(); };
   function montarMoldura(tam) {
-    const [l, a] = tam;
+    const deitado = P.deitado(), [l, a] = deitado ? [tam[1], tam[0]] : tam;
     const ir = h('iframe', { src: location.pathname + location.search + location.hash, title: 'A página num telemóvel', class: 'telemovel-ecra', style: `width:${l}px;height:${a}px` });
     // A secção aberta lá dentro fica no endereço de fora, para um recarregar voltar a ela.
     ir.addEventListener('load', () => { try { ir.contentWindow.addEventListener('hashchange', () => history.replaceState(null, '', ir.contentWindow.location.hash)); } catch (e) {} });
     document.body.replaceChildren(h('div', { class: 'telemovel-fundo' },
       h('div', { class: 'telemovel-barra' }, P.svg('telemovel', 18), h('b', {}, 'Como num telemóvel'),
-        h('div', { class: 'choice' }, P.TAMANHOS_DE_TELEMOVEL.map(t => h('button', { type: 'button', 'aria-pressed': String(t[0] === l), onclick: () => P.mudarTelemovel(t) }, `${t[2]}, ${t[0]} × ${t[1]}`))),
+        h('div', { class: 'choice' }, P.TAMANHOS_DE_TELEMOVEL.map(t => h('button', { type: 'button', 'aria-pressed': String(t[0] === tam[0]), onclick: () => P.mudarTelemovel(t) }, `${t[2]}, ${t[0]} × ${t[1]}`))),
+        h('div', { class: 'choice' }, [[false, 'De pé'], [true, 'Deitado']].map(([d, rot]) => h('button', { type: 'button', 'aria-pressed': String(d === deitado),
+          onclick: () => { P.guardar('sim.deitado', d); P.mudarTelemovel(tam); } }, rot))),
         h('button', { class: 'btn sm', onclick: () => P.mudarTelemovel(null) }, 'Voltar ao ecrã inteiro')),
       h('div', { class: 'telemovel-caixa' }, ir)));
     // Num ecrã mais baixo do que o telemóvel, a moldura encolhe para caber inteira; lá dentro, as medidas não mudam.
     const caixa = document.querySelector('.telemovel-caixa'), barra = document.querySelector('.telemovel-barra');
-    const caber = () => { const k = Math.min(1, (innerHeight - barra.offsetHeight - 52) / (a + 24));
+    const caber = () => { const k = Math.min(1, (innerHeight - barra.offsetHeight - 52) / (a + 24), (innerWidth - 28) / (l + 24));
       caixa.style.transform = `scale(${k})`; caixa.style.transformOrigin = 'top center'; caixa.style.marginBottom = `${(a + 24) * (k - 1)}px`; };
     addEventListener('resize', caber); caber();
   }
@@ -241,7 +255,8 @@ const Pulso = (() => {
 
   // A barra recolhida mostra só os ícones; por extenso, os ícones e os nomes. Fica guardada neste browser.
   // No telemóvel abre por cima da secção, começa sempre recolhida e fecha ao escolher uma.
-  const larguraDeTelemovel = matchMedia('(max-width:640px)'), noTelemovel = () => larguraDeTelemovel.matches;
+  // Um telemóvel deitado é largo, mas baixo: conta também como telemóvel.
+  const larguraDeTelemovel = matchMedia('(max-width:640px), (max-height:480px)'), noTelemovel = () => larguraDeTelemovel.matches;
   let abertaNoTelemovel = false;
   P.barraAberta = () => noTelemovel() ? abertaNoTelemovel : P.ler('barra', true);
   P.mudarBarra = aberta => { if (noTelemovel()) abertaNoTelemovel = aberta; else P.guardar('barra', aberta); desenharBarra(); };
@@ -279,6 +294,15 @@ const Pulso = (() => {
     h('div', { class: 't' }, h('h2', {}, titulo), sub ? h('small', {}, sub) : null),
     h('div', { class: 'row' }, direita, P.avisosDoSimulador()));
   P.nomeDoMundo = m => ({ mono: 'monofásico sem exportação', mono_exp: 'monofásico com exportação', tri: 'trifásico sem exportação', tri_exp: 'trifásico com exportação' })[m] || m;
+  // A roda que cresce com a leitura: andar(fração de 0 a 1). Sem fração, gira.
+  P.roda = (texto = 'A ler do Mostrador') => {
+    const el = h('div', { class: 'leitura', role: 'status' });
+    el.innerHTML = '<svg viewBox="0 0 60 60" width="60" height="60" aria-hidden="true"><circle cx="30" cy="30" r="25"/><circle class="cheio" cx="30" cy="30" r="25" pathLength="100" transform="rotate(-90 30 30)"/></svg>';
+    const rot = h('span', {}, texto + '…'); el.append(rot);
+    el.andar = f => { const pc = Math.round(f * 100); el.querySelector('.cheio').style.strokeDasharray = pc + ' 100'; rot.textContent = `${texto}: ${pc} %`; };
+    el.andar(0);
+    return el;
+  };
   P.carregar = (texto = 'A ler do Mostrador…') => h('div', { class: 'carregar' }, texto);
   P.falha = e => h('div', { class: 'falha', role: 'alert' }, 'Não foi possível ler do Mostrador. ', h('span', { style: 'font-weight:400' }, e && e.message || String(e)));
 

@@ -10,7 +10,7 @@ Pulso.seccao({
     P.add(v, P.cabeca('Ambiente', 'A temperatura e a humidade da divisão onde está o Mostrador'));
 
     const N = { t: 20022, hm: 20024, orv: 20025, tMin: 20200, tMax: 20202, tMed: 20204, hMin: 20210, hMax: 20212, hMed: 20214 };
-    const resumo = h('div', { class: 'grelha' }); P.add(v, resumo);
+    const resumo = h('div', { class: 'grelha' }, P.carregar()); P.add(v, resumo);
     try {
       await P.api.descrever(Object.values(N));
       const { v: x } = await P.api.estados(Object.values(N));
@@ -50,9 +50,9 @@ Pulso.seccao({
     let pedido = 0;
     async function desenhar() {
       const meu = ++pedido, { de, ate, ateAgora } = sel.atual(), dur = ate - de;
-      P.troca(nota, P.carregar());
+      P.troca(nota); g.aLer(0);
       try {
-        const regs = await R.ler('ambiente', de, ateAgora);
+        const regs = await R.ler('ambiente', de, ateAgora, f => { if (meu === pedido) g.aLer(f); });
         if (meu !== pedido) return;
         const passo = Math.max(900, dur > 8 * 86400 ? 3600 : 900);
         const b = P.agrupar(regs, passo, { tmed: [r => r.tmed, 'media'], tmin: [r => r.tmin, 'min'], tmax: [r => r.tmax, 'max'], hmed: [r => r.hmed, 'media'], hmin: [r => r.hmin, 'min'], hmax: [r => r.hmax, 'max'] });
@@ -63,7 +63,7 @@ Pulso.seccao({
           bh: L(x => x).map(([t, x]) => [t, x ? x.hmin : null, x ? x.hmax : null]) });
         const ts = b.filter(x => x.tmin != null);
         P.troca(nota, ts.length ? `No intervalo, a temperatura foi de ${P.num(Math.min(...ts.map(x => x.tmin)) / 10, 1, 1)} a ${P.num(Math.max(...ts.map(x => x.tmax)) / 10, 1, 1)} °C, e a humidade de ${Math.min(...b.map(x => x.hmin ?? 100))} a ${Math.max(...b.map(x => x.hmax ?? 0))} %.` : 'Sem registos neste intervalo.');
-      } catch (e) { if (meu === pedido) P.troca(nota, P.falha(e)); }
+      } catch (e) { if (meu === pedido) g.falhou(e); }
     }
     sel.iniciar();
   }
