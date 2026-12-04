@@ -217,7 +217,8 @@ Pulso.seccao({
       if (abaixo) {
         const f = FASES.filter(i => abaixo.cortes[i]).sort((i, j) => abaixo.cortes[j] - abaixo.cortes[i]), quais = f.length > 1 ? `são as fases ${f.slice(0, -1).join(', ')} e ${f[f.length - 1]}` : `é a fase ${f[0]}`;
         limita = h('p', { class: 'texto' }, !f.length ? 'Quem limita é o total, e não uma das fases.' : abaixo.cortes[0] ? `Quem limita ${quais}, e também o total. ` : `Quem limita ${quais}, e não o total. `,
-          f.length ? `Cada fase só pode usar um terço da potência: com ${kva(abaixo.va)}, são ${kva(abaixo.va / 3)} por fase. ` + (f.length < 3 && !abaixo.cortes[0] ? 'Passar aparelhos para outra fase pode evitar uma potência mais alta.' : '') : null);
+          f.length ? `Cada fase só pode usar um terço da potência: com ${kva(abaixo.va)}, são ${kva(abaixo.va / 3)} por fase.` : null);
+        if (f.length && f.length < 3 && !abaixo.cortes[0]) limita = [limita, h('p', { class: 'texto' }, 'Passar aparelhos para outra fase pode evitar uma potência mais alta.')];
       }
       return [h('div', { class: 'tbl' }, h('table', {},
         h('thead', {}, h('tr', {}, h('th', {}, 'Potência'), h('th', { class: 'r' }, 'Total'), FASES.map(f => h('th', { class: 'r' }, 'Fase ' + f)))),
