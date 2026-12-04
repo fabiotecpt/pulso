@@ -82,13 +82,20 @@ struct ExtremoEletrico {
   bool     adaptado;
 };
 
-//  Um minuto fechado: as médias, como vão para o ficheiro.
+//  Um minuto fechado: as médias, como vão para o ficheiro. A aparente vai
+//  separada pelo sentido, e as duas médias são do minuto inteiro: somam a
+//  aparente que passou nos cabos. Os segundos dizem a parte do minuto a
+//  importar (0 é só exportação, 60 só importação), e com eles sabe-se a
+//  aparente enquanto importava: importada × 60 / segundos.
 struct MinutoEletrico {
   int64_t  utc;                                // o início do minuto
   bool     temTensao[ELETRICO_FASES];
   uint16_t tensao[ELETRICO_FASES];             // décimas de V, quadrática
   bool     temAparente[ELETRICO_SERIES];
-  uint32_t aparente[ELETRICO_SERIES];          // VA
+  uint32_t aparente[ELETRICO_SERIES];          // VA, a importada mais a exportada
+  uint32_t importada[ELETRICO_SERIES];         // VA
+  uint32_t exportada[ELETRICO_SERIES];         // VA
+  uint8_t  segundosAImportar[ELETRICO_SERIES]; // não há no total do trifásico
 };
 
 //  Os extremos de 5 min fechados.
@@ -96,8 +103,16 @@ struct ExtremosEletricos {
   int64_t         utc;                         // o início do intervalo
   ExtremoEletrico tensaoMinima[ELETRICO_FASES];
   ExtremoEletrico tensaoMaxima[ELETRICO_FASES];
-  ExtremoEletrico aparenteMaxima[ELETRICO_SERIES];
+  ExtremoEletrico importadaMaxima[ELETRICO_SERIES];
+  ExtremoEletrico exportadaMaxima[ELETRICO_SERIES];
 };
+
+//  A maior das duas máximas de uma série: a aparente máxima dos indicadores.
+ExtremoEletrico eletricoAparenteMaxima(const ExtremosEletricos& extremos, uint8_t serie);
+
+//  A aparente total de um minuto trifásico, pela soma das fases; sem as três,
+//  fica sem valor.
+void eletricoTotalDasFases(MinutoEletrico& minuto);
 
 struct LigacoesDoMotorEletrico {
   void* contexto;
@@ -126,7 +141,9 @@ struct JanelaDoMinuto {
   int64_t  inicio;                                     // UTC; 0 = livre
   uint64_t somaDosQuadrados[ELETRICO_FASES];           // décimas de V ao quadrado
   uint32_t amostrasDaTensao[ELETRICO_FASES];
-  uint64_t somaDaAparente[ELETRICO_SERIES];            // VA
+  uint64_t somaDaImportada[ELETRICO_SERIES];           // VA
+  uint64_t somaDaExportada[ELETRICO_SERIES];           // VA
+  uint32_t segundosAImportar[ELETRICO_SERIES];         // 60 por leitura a importar
   uint32_t amostrasDaAparente[ELETRICO_SERIES];
 };
 
@@ -134,7 +151,8 @@ struct JanelaDosExtremos {
   int64_t         inicio;                              // UTC; 0 = livre
   ExtremoEletrico tensaoMinima[ELETRICO_FASES];
   ExtremoEletrico tensaoMaxima[ELETRICO_FASES];
-  ExtremoEletrico aparenteMaxima[ELETRICO_SERIES];
+  ExtremoEletrico importadaMaxima[ELETRICO_SERIES];
+  ExtremoEletrico exportadaMaxima[ELETRICO_SERIES];
 };
 
 struct MotorEletrico {
@@ -166,9 +184,11 @@ void eletricoIniciar(MotorEletrico& m, const ParametrosDoMotorEletrico& parametr
 void eletricoAmostrarTensao(MotorEletrico& m, uint8_t fase, int64_t utc, uint16_t valor,
                             int64_t instanteEmMs);
 
-//  Uma leitura nova da aparente de uma série (SERIE_*), em VA.
-void eletricoAmostrarAparente(MotorEletrico& m, uint8_t serie, int64_t utc, uint32_t valor,
-                              int64_t instanteEmMs);
+//  Uma leitura nova da aparente de uma série (SERIE_*), em VA, nos dois
+//  sentidos. Num canal só um deles passa de zero; no total de um trifásico
+//  podem ser os dois, com fases a importar e outras a exportar.
+void eletricoAmostrarAparente(MotorEletrico& m, uint8_t serie, int64_t utc, uint32_t importada,
+                              uint32_t exportada, int64_t instanteEmMs);
 
 //  Fecha os intervalos que já se podem fechar.
 void eletricoFecharPorTempo(MotorEletrico& m, int64_t agoraUtc);
@@ -339,6 +359,33 @@ static const uint8_t ICP_EXCESSO_TERMINOU = 2;
 //  durou.
 uint8_t eletricoAmostrarIcp(ContadorDoIcp& c, int64_t instanteEmMs, int64_t aparenteVa,
                             uint16_t constanteQ, uint8_t toleranciaEmDecimas, int64_t limiteVa);
+
+// ---------------------------------------------------------------------------
+//  A aparente nos ficheiros
+// ---------------------------------------------------------------------------
+//  Quatro bytes por série: 13 bits da importada, 13 da exportada e 6 dos
+//  segundos a importar. Sem valor, é tudo a 1.
+//
+//  Cada potência grava-se num código de 13 bits, com o passo a crescer com o
+//  valor: exata nos consumos de uma casa, e a chegar aos 250 kVA.
+//      0 a 5 kVA      de 1 em 1 VA
+//      5 a 15 kVA     de 5 em 5 VA
+//     15 a 55 kVA     de 50 em 50 VA
+//     55 a 250 kVA    de 500 em 500 VA
+//  Um valor maior grava-se como 250 kVA. Os códigos crescem com a potência,
+//  mas não se somam: as contas fazem-se com os VA já descodificados.
+
+static const uint32_t APARENTE_SEM_VALOR_NO_REGISTO = 0xFFFFFFFFUL;
+static const uint8_t  SEGUNDOS_SEM_VALOR            = 63;   // os extremos não os têm
+
+uint16_t eletricoCodificarVa(uint32_t va);
+uint32_t eletricoDescodificarVa(uint16_t codigo);
+
+uint32_t eletricoJuntarAparente(uint32_t importada, uint32_t exportada, uint8_t segundosAImportar);
+
+//  Falso sem valor.
+bool eletricoSepararAparente(uint32_t registo, uint32_t& importada, uint32_t& exportada,
+                             uint8_t& segundosAImportar);
 
 // ---------------------------------------------------------------------------
 //  Contas

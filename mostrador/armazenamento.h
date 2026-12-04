@@ -132,9 +132,10 @@ static const uint8_t  TAMANHO_DO_REGISTO_DE_TRI_ENERGIA   = 24;   // o A+ e o A�
 static const int64_t  INTERVALO_DOS_REGISTOS_DE_ENERGIA_S = 300LL;
 static const uint32_t REGISTO_SEM_VALOR                   = 0xFFFFFFFFUL;
 
-//  Os da agregacao_eletrica: a tensão em décimas de V, num uint16, e a
-//  aparente em VA, num uint32, como o codec_mundo as dá. A tensão sem valor é
-//  0xFFFF (REGISTO_SEM_VALOR_16); a aparente, REGISTO_SEM_VALOR.
+//  Os da agregacao_eletrica: a tensão em décimas de V, num uint16, como o
+//  codec_mundo a dá, e a aparente em 4 B, com a importada, a exportada e a
+//  parte do minuto a importar (o formato: motor_eletrico.h). A tensão sem
+//  valor é 0xFFFF (REGISTO_SEM_VALOR_16); a aparente, REGISTO_SEM_VALOR.
 //    mono-eletrico   1 min   V, S                                         6 B
 //    tri-eletrico    1 min   V1, V2, V3, S1, S2, S3                      18 B
 //    mono-extremos   5 min   Vmin, Vmax, Smax                             8 B

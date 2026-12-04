@@ -87,6 +87,58 @@ static ExtremoEletrico eletricoLido(uint32_t valor, int64_t utc, int64_t instant
   return e;
 }
 
+ExtremoEletrico eletricoAparenteMaxima(const ExtremosEletricos& extremos, uint8_t serie) {
+  ExtremoEletrico maxima = extremos.importadaMaxima[serie];
+  eletricoMaximo(maxima, extremos.exportadaMaxima[serie]);
+  return maxima;
+}
+
+// ---------------------------------------------------------------------------
+//  A aparente nos ficheiros
+// ---------------------------------------------------------------------------
+
+//  Cada escalão começa no código e na potência em que o anterior acaba. O
+//  último código, 8191, fica para o "sem valor".
+struct EscalaoDaAparente {
+  uint16_t codigo;
+  uint32_t va;
+  uint32_t passo;
+};
+
+static const EscalaoDaAparente ESCALOES_DA_APARENTE[] = {
+    {0, 0, 1}, {5000, 5000, 5}, {7000, 15000, 50}, {7800, 55000, 500}};
+static const uint8_t  NUMERO_DE_ESCALOES_DA_APARENTE = 4;
+static const uint16_t MAIOR_CODIGO_DA_APARENTE       = 8190;   // 250 kVA
+
+uint16_t eletricoCodificarVa(uint32_t va) {
+  uint8_t i = NUMERO_DE_ESCALOES_DA_APARENTE - 1;
+  while (i > 0 && va < ESCALOES_DA_APARENTE[i].va) i--;
+  const EscalaoDaAparente& e      = ESCALOES_DA_APARENTE[i];
+  const uint32_t           codigo = e.codigo + (va - e.va) / e.passo + ((va - e.va) % e.passo * 2 >= e.passo ? 1 : 0);
+  return (codigo > MAIOR_CODIGO_DA_APARENTE) ? MAIOR_CODIGO_DA_APARENTE : (uint16_t)codigo;
+}
+
+uint32_t eletricoDescodificarVa(uint16_t codigo) {
+  uint8_t i = NUMERO_DE_ESCALOES_DA_APARENTE - 1;
+  while (i > 0 && codigo < ESCALOES_DA_APARENTE[i].codigo) i--;
+  const EscalaoDaAparente& e = ESCALOES_DA_APARENTE[i];
+  return e.va + (uint32_t)(codigo - e.codigo) * e.passo;
+}
+
+uint32_t eletricoJuntarAparente(uint32_t importada, uint32_t exportada, uint8_t segundosAImportar) {
+  return ((uint32_t)eletricoCodificarVa(importada) << 19) | ((uint32_t)eletricoCodificarVa(exportada) << 6) |
+         (uint32_t)(segundosAImportar & 0x3F);
+}
+
+bool eletricoSepararAparente(uint32_t registo, uint32_t& importada, uint32_t& exportada,
+                             uint8_t& segundosAImportar) {
+  if (registo == APARENTE_SEM_VALOR_NO_REGISTO) return false;
+  importada         = eletricoDescodificarVa((uint16_t)(registo >> 19));
+  exportada         = eletricoDescodificarVa((uint16_t)((registo >> 6) & 0x1FFF));
+  segundosAImportar = (uint8_t)(registo & 0x3F);
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 //  O motor
 // ---------------------------------------------------------------------------
@@ -117,6 +169,17 @@ static bool eletricoAmostrasChegam(const MotorEletrico& m, uint32_t amostras) {
 
 // --- as médias do minuto ------------------------------------------------------
 
+void eletricoTotalDasFases(MinutoEletrico& r) {
+  if (!r.temAparente[SERIE_L1] || !r.temAparente[SERIE_L2] || !r.temAparente[SERIE_L3]) return;
+  const uint64_t importada = (uint64_t)r.importada[SERIE_L1] + r.importada[SERIE_L2] + r.importada[SERIE_L3];
+  const uint64_t exportada = (uint64_t)r.exportada[SERIE_L1] + r.exportada[SERIE_L2] + r.exportada[SERIE_L3];
+  if (importada + exportada >= 0xFFFFFFFFULL) return;
+  r.temAparente[SERIE_TOTAL] = true;
+  r.aparente[SERIE_TOTAL]    = (uint32_t)(importada + exportada);
+  r.importada[SERIE_TOTAL]   = (uint32_t)importada;
+  r.exportada[SERIE_TOTAL]   = (uint32_t)exportada;
+}
+
 //  As médias de uma janela, como vão para o ficheiro.
 static MinutoEletrico eletricoMediasDaJanela(const MotorEletrico& m, const JanelaDoMinuto& j) {
   MinutoEletrico r = {};
@@ -130,18 +193,19 @@ static MinutoEletrico eletricoMediasDaJanela(const MotorEletrico& m, const Janel
   }
   for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
     if (!eletricoAparenteNoMinuto(m, s) || !eletricoAmostrasChegam(m, j.amostrasDaAparente[s])) continue;
-    const uint64_t v = eletricoMediaAritmetica(j.somaDaAparente[s], j.amostrasDaAparente[s]);
-    if (v >= 0xFFFFFFFFULL) continue;
-    r.temAparente[s] = true;
-    r.aparente[s]    = (uint32_t)v;
+    const uint32_t n          = j.amostrasDaAparente[s];
+    const uint64_t importada  = eletricoMediaAritmetica(j.somaDaImportada[s], n);
+    const uint64_t exportada  = eletricoMediaAritmetica(j.somaDaExportada[s], n);
+    uint64_t       segundos   = eletricoMediaAritmetica(j.segundosAImportar[s], n);
+    if (importada + exportada >= 0xFFFFFFFFULL) continue;
+    if (importada > 0 && segundos == 0) segundos = 1;   // quem lê divide por eles
+    r.temAparente[s]       = true;
+    r.aparente[s]          = (uint32_t)(importada + exportada);
+    r.importada[s]         = (uint32_t)importada;
+    r.exportada[s]         = (uint32_t)exportada;
+    r.segundosAImportar[s] = (uint8_t)segundos;
   }
-  if (m.parametros.trifasico && r.temAparente[SERIE_L1] && r.temAparente[SERIE_L2] && r.temAparente[SERIE_L3]) {
-    const uint64_t soma = (uint64_t)r.aparente[SERIE_L1] + r.aparente[SERIE_L2] + r.aparente[SERIE_L3];
-    if (soma < 0xFFFFFFFFULL) {
-      r.temAparente[SERIE_TOTAL] = true;
-      r.aparente[SERIE_TOTAL]    = (uint32_t)soma;
-    }
-  }
+  if (m.parametros.trifasico) eletricoTotalDasFases(r);
   return r;
 }
 
@@ -192,7 +256,10 @@ static void eletricoFecharExtremos(MotorEletrico& m, uint8_t lugar) {
     r.tensaoMinima[f] = j.tensaoMinima[f];
     r.tensaoMaxima[f] = j.tensaoMaxima[f];
   }
-  for (uint8_t s = 0; s < ELETRICO_SERIES; s++) r.aparenteMaxima[s] = j.aparenteMaxima[s];
+  for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
+    r.importadaMaxima[s] = j.importadaMaxima[s];
+    r.exportadaMaxima[s] = j.exportadaMaxima[s];
+  }
 
   if (j.inicio > m.ultimosExtremosFechados) m.ultimosExtremosFechados = j.inicio;
   j = JanelaDosExtremos();
@@ -248,8 +315,8 @@ void eletricoAmostrarTensao(MotorEletrico& m, uint8_t fase, int64_t utc, uint16_
   if (ignorada) m.amostrasIgnoradas++;
 }
 
-void eletricoAmostrarAparente(MotorEletrico& m, uint8_t serie, int64_t utc, uint32_t valor,
-                              int64_t instanteEmMs) {
+void eletricoAmostrarAparente(MotorEletrico& m, uint8_t serie, int64_t utc, uint32_t importada,
+                              uint32_t exportada, int64_t instanteEmMs) {
   if (serie >= ELETRICO_SERIES || !m.aparenteExiste[serie] || utc <= 0) return;
   if (utc > m.vistoAparente[serie]) m.vistoAparente[serie] = utc;
 
@@ -259,8 +326,11 @@ void eletricoAmostrarAparente(MotorEletrico& m, uint8_t serie, int64_t utc, uint
     if (i < 0) {
       ignorada = true;
     } else {
-      m.minutos[i].somaDaAparente[serie] += valor;
-      m.minutos[i].amostrasDaAparente[serie]++;
+      JanelaDoMinuto& j = m.minutos[i];
+      j.somaDaImportada[serie] += importada;
+      j.somaDaExportada[serie] += exportada;
+      if (importada > 0 || exportada == 0) j.segundosAImportar[serie] += (uint32_t)ELETRICO_MINUTO_S;
+      j.amostrasDaAparente[serie]++;
     }
   }
 
@@ -268,7 +338,8 @@ void eletricoAmostrarAparente(MotorEletrico& m, uint8_t serie, int64_t utc, uint
   if (x < 0) {
     ignorada = true;
   } else {
-    eletricoMaximo(m.extremos[x].aparenteMaxima[serie], eletricoLido(valor, utc, instanteEmMs));
+    eletricoMaximo(m.extremos[x].importadaMaxima[serie], eletricoLido(importada, utc, instanteEmMs));
+    eletricoMaximo(m.extremos[x].exportadaMaxima[serie], eletricoLido(exportada, utc, instanteEmMs));
   }
   if (ignorada) m.amostrasIgnoradas++;
 }
@@ -349,7 +420,10 @@ bool eletricoExtremosParciais(const MotorEletrico& m, ExtremosEletricos& destino
     destino.tensaoMinima[f] = j.tensaoMinima[f];
     destino.tensaoMaxima[f] = j.tensaoMaxima[f];
   }
-  for (uint8_t s = 0; s < ELETRICO_SERIES; s++) destino.aparenteMaxima[s] = j.aparenteMaxima[s];
+  for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
+    destino.importadaMaxima[s] = j.importadaMaxima[s];
+    destino.exportadaMaxima[s] = j.exportadaMaxima[s];
+  }
   return true;
 }
 
@@ -364,7 +438,9 @@ void eletricoRetomarMinuto(MotorEletrico& m, const MinutoEletrico& minuto) {
   }
   for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
     if (!eletricoAparenteNoMinuto(m, s) || !minuto.temAparente[s]) continue;
-    j.somaDaAparente[s] += minuto.aparente[s];
+    j.somaDaImportada[s]   += minuto.importada[s];
+    j.somaDaExportada[s]   += minuto.exportada[s];
+    j.segundosAImportar[s] += minuto.segundosAImportar[s];
     j.amostrasDaAparente[s]++;
   }
 }
@@ -379,7 +455,9 @@ void eletricoRetomarExtremos(MotorEletrico& m, const ExtremosEletricos& extremos
     eletricoMaximo(j.tensaoMaxima[f], extremos.tensaoMaxima[f]);
   }
   for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
-    if (m.aparenteExiste[s]) eletricoMaximo(j.aparenteMaxima[s], extremos.aparenteMaxima[s]);
+    if (!m.aparenteExiste[s]) continue;
+    eletricoMaximo(j.importadaMaxima[s], extremos.importadaMaxima[s]);
+    eletricoMaximo(j.exportadaMaxima[s], extremos.exportadaMaxima[s]);
   }
 }
 
@@ -464,8 +542,9 @@ void eletricoSomarExtremos(ResumoDoDia* dias, const LigacoesDoMotorEletrico& lig
     if (contaNoTempo) r->tensao[f].intervalos++;
   }
   for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
-    if (!extremos.aparenteMaxima[s].existe) continue;
-    eletricoMaximo(r->aparente[s].maxima, extremos.aparenteMaxima[s]);
+    const ExtremoEletrico maxima = eletricoAparenteMaxima(extremos, s);
+    if (!maxima.existe) continue;
+    eletricoMaximo(r->aparente[s].maxima, maxima);
     if (contaNoTempo) r->aparente[s].intervalos++;
   }
 }
@@ -487,10 +566,12 @@ void eletricoExtremosDoMinuto(const MinutoEletrico& minuto, ExtremosEletricos& d
     if (!minuto.temAparente[s]) continue;
     ExtremoEletrico e = {};
     e.existe          = true;
-    e.valor           = minuto.aparente[s];
     e.utc             = minuto.utc;
     e.adaptado        = true;
-    destino.aparenteMaxima[s] = e;
+    e.valor           = minuto.importada[s];
+    destino.importadaMaxima[s] = e;
+    e.valor           = minuto.exportada[s];
+    destino.exportadaMaxima[s] = e;
   }
 }
 
@@ -568,7 +649,10 @@ void eletricoIndicadores(const ResumoDoDia* dias, const LigacoesDoMotorEletrico&
         eletricoMinimo(destino.tensao[f].minima, j.tensaoMinima[f]);
         eletricoMaximo(destino.tensao[f].maxima, j.tensaoMaxima[f]);
       }
-      for (uint8_t s = 0; s < ELETRICO_SERIES; s++) eletricoMaximo(destino.aparente[s].maxima, j.aparenteMaxima[s]);
+      for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
+        eletricoMaximo(destino.aparente[s].maxima, j.importadaMaxima[s]);
+        eletricoMaximo(destino.aparente[s].maxima, j.exportadaMaxima[s]);
+      }
     }
   }
 

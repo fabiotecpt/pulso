@@ -171,8 +171,8 @@ static void ensaiarMotorMonofasico() {
   const int64_t t = DIA + 600;   // 00:10:00
   eletricoAmostrarTensao(motor, 0, t + 5, 2300, 1);
   eletricoAmostrarTensao(motor, 0, t + 35, 2400, 2);
-  eletricoAmostrarAparente(motor, SERIE_TOTAL, t + 5, 1000, 1);
-  eletricoAmostrarAparente(motor, SERIE_TOTAL, t + 35, 2001, 2);
+  eletricoAmostrarAparente(motor, SERIE_TOTAL, t + 5, 1000, 0, 1);
+  eletricoAmostrarAparente(motor, SERIE_TOTAL, t + 35, 2001, 0, 2);
   eletricoAmostrarTensao(motor, 1, t + 35, 2400, 2);   // a L2 não existe: ignora-se sem contar
 
   eletricoFecharPorTempo(motor, t + 59);
@@ -180,7 +180,7 @@ static void ensaiarMotorMonofasico() {
 
   //  Uma leitura de cada canal no minuto seguinte fecha-o.
   eletricoAmostrarTensao(motor, 0, t + 65, 2350, 3);
-  eletricoAmostrarAparente(motor, SERIE_TOTAL, t + 65, 1500, 3);
+  eletricoAmostrarAparente(motor, SERIE_TOTAL, t + 65, 1500, 0, 3);
   eletricoFecharPorTempo(motor, t + 66);
   conferir("o minuto fecha pelas leituras", minutosFechados, 1);
   conferir("a tensão quadrática", ultimoMinuto.tensao[0], 2351);
@@ -199,8 +199,8 @@ static void ensaiarMotorMonofasico() {
   conferir("a tensão mínima", ultimosExtremos.tensaoMinima[0].valor, 2000);
   conferir("a tensão máxima", ultimosExtremos.tensaoMaxima[0].valor, 2400);
   conferir("o instante da máxima", ultimosExtremos.tensaoMaxima[0].instanteEmMs, 2);
-  conferir("a aparente máxima", ultimosExtremos.aparenteMaxima[SERIE_TOTAL].valor, 2001);
-  conferir("medida", ultimosExtremos.aparenteMaxima[SERIE_TOTAL].medido, 1);
+  conferir("a aparente máxima", eletricoAparenteMaxima(ultimosExtremos, SERIE_TOTAL).valor, 2001);
+  conferir("medida", eletricoAparenteMaxima(ultimosExtremos, SERIE_TOTAL).medido, 1);
 }
 
 static void ensaiarMotorTrifasico() {
@@ -213,10 +213,10 @@ static void ensaiarMotorTrifasico() {
   for (uint8_t f = 0; f < ELETRICO_FASES; f++) {
     eletricoAmostrarTensao(motor, f, t + 1, 2300, 1);
     eletricoAmostrarTensao(motor, f, t + 31, 2300, 2);
-    eletricoAmostrarAparente(motor, (uint8_t)(SERIE_L1 + f), t + 1, (uint32_t)(1000 * (f + 1)), 1);
+    eletricoAmostrarAparente(motor, (uint8_t)(SERIE_L1 + f), t + 1, (uint32_t)(1000 * (f + 1)), 0, 1);
   }
-  eletricoAmostrarAparente(motor, SERIE_L3, t + 31, 3000, 2);
-  eletricoAmostrarAparente(motor, SERIE_TOTAL, t + 1, 6100, 1);
+  eletricoAmostrarAparente(motor, SERIE_L3, t + 31, 3000, 0, 2);
+  eletricoAmostrarAparente(motor, SERIE_TOTAL, t + 1, 6100, 0, 1);
   eletricoFecharPorTempo(motor, t + 120);
   conferir("o minuto fecha pelo relógio", minutosFechados, 1);
   conferir("tensão da L2", ultimoMinuto.tensao[1], 2300);
@@ -255,7 +255,7 @@ static void ensaiarResumos() {
     x.utc               = ontem + i * 300;
     x.tensaoMinima[0]   = {true, false, (uint32_t)(i == 100 ? 2210 : 2290), x.utc, 0};
     x.tensaoMaxima[0]   = {true, false, 2310, x.utc, 0};
-    x.aparenteMaxima[SERIE_TOTAL] = {true, false, (uint32_t)(i == 200 ? 9000 : 700), x.utc, 0};
+    x.importadaMaxima[SERIE_TOTAL] = {true, false, (uint32_t)(i == 200 ? 9000 : 700), x.utc, 0};
     eletricoSomarExtremos(dias, LIGACOES, x);
   }
   ExtremosEletricos hoje = {};
@@ -393,7 +393,88 @@ static void ensaiarEmpateERetoma() {
   conferir("máxima", ultimosExtremos.tensaoMaxima[0].valor, 2400);
 }
 
+static void ensaiarFormatoDaAparente() {
+  titulo("A aparente nos ficheiros");
+  //  Todos os VA até 250 kVA: o erro máximo de cada escalão, e a ordem.
+  int64_t erro[4] = {0, 0, 0, 0}, desordem = 0;
+  uint16_t anterior = 0;
+  for (uint32_t va = 0; va <= 250000; va++) {
+    const uint16_t c = eletricoCodificarVa(va);
+    int64_t        e = (int64_t)eletricoDescodificarVa(c) - (int64_t)va;
+    if (e < 0) e = -e;
+    const uint8_t i = va < 5000 ? 0 : va < 15000 ? 1 : va < 55000 ? 2 : 3;
+    if (e > erro[i]) erro[i] = e;
+    if (c < anterior) desordem++;
+    anterior = c;
+  }
+  conferir("até 5 kVA é exato", erro[0], 0);
+  conferir("até 15 kVA, erro máximo", erro[1], 2);
+  conferir("até 55 kVA", erro[2], 25);
+  conferir("até 250 kVA", erro[3], 250);
+  conferir("os códigos crescem com a potência", desordem, 0);
+  int64_t diferentes = 0;
+  for (uint16_t c = 0; c <= 8190; c++) if (eletricoCodificarVa(eletricoDescodificarVa(c)) != c) diferentes++;
+  conferir("ida e volta dos 8191 códigos", diferentes, 0);
+  conferir("300 kVA ficam em 250", eletricoDescodificarVa(eletricoCodificarVa(300000)), 250000);
+  conferir("o maior VA possível também", eletricoDescodificarVa(eletricoCodificarVa(0xFFFFFFFFUL)), 250000);
+
+  uint32_t i = 0, e = 0;
+  uint8_t  s = 0;
+  conferir("junta e separa", eletricoSepararAparente(eletricoJuntarAparente(5000, 2000, 30), i, e, s), 1);
+  conferir("importada", i, 5000);
+  conferir("exportada", e, 2000);
+  conferir("segundos", s, 30);
+  conferir("tudo a 1 é sem valor", eletricoSepararAparente(0xFFFFFFFFUL, i, e, s), 0);
+  conferir("os dois no máximo não são o sem valor",
+           eletricoJuntarAparente(999999, 999999, SEGUNDOS_SEM_VALOR) != APARENTE_SEM_VALOR_NO_REGISTO, 1);
+}
+
+static void ensaiarSentidos() {
+  titulo("Um minuto com os dois sentidos");
+  ParametrosDoMotorEletrico p = {false, 0};
+  eletricoIniciar(motor, p, LIGACOES);
+  const int64_t t = DIA + 7200;
+  //  30 s a importar 10 kVA e 30 s a exportar 4 kVA, de 10 em 10 s.
+  for (int64_t k = 0; k < 6; k++) {
+    eletricoAmostrarAparente(motor, SERIE_TOTAL, t + k * 10, k < 3 ? 10000 : 0, k < 3 ? 0 : 4000, k + 1);
+  }
+  MinutoEletrico parcial;
+  eletricoMinutoParcial(motor, parcial);
+  eletricoFecharPorTempo(motor, t + 600);
+  conferir("importada", ultimoMinuto.importada[SERIE_TOTAL], 5000);
+  conferir("exportada", ultimoMinuto.exportada[SERIE_TOTAL], 2000);
+  conferir("a soma", ultimoMinuto.aparente[SERIE_TOTAL], 7000);
+  conferir("segundos a importar", ultimoMinuto.segundosAImportar[SERIE_TOTAL], 30);
+  conferir("máxima importada", ultimosExtremos.importadaMaxima[SERIE_TOTAL].valor, 10000);
+  conferir("máxima exportada", ultimosExtremos.exportadaMaxima[SERIE_TOTAL].valor, 4000);
+
+  eletricoIniciar(motor, p, LIGACOES);
+  eletricoRetomarMinuto(motor, parcial);
+  eletricoFecharPorTempo(motor, t + 600);
+  conferir("retomado: importada", ultimoMinuto.importada[SERIE_TOTAL], 5000);
+  conferir("retomado: segundos", ultimoMinuto.segundosAImportar[SERIE_TOTAL], 30);
+
+  eletricoIniciar(motor, p, LIGACOES);
+  eletricoAmostrarAparente(motor, SERIE_TOTAL, t, 0, 4000, 1);
+  eletricoFecharPorTempo(motor, t + 600);
+  conferir("só a exportar: 0 s", ultimoMinuto.segundosAImportar[SERIE_TOTAL], 0);
+
+  titulo("Trifásico: duas fases a importar 3 kVA e uma a exportar 4");
+  ParametrosDoMotorEletrico tri = {true, 0};
+  eletricoIniciar(motor, tri, LIGACOES);
+  eletricoAmostrarAparente(motor, SERIE_L1, t, 3000, 0, 1);
+  eletricoAmostrarAparente(motor, SERIE_L2, t, 3000, 0, 1);
+  eletricoAmostrarAparente(motor, SERIE_L3, t, 0, 4000, 1);
+  eletricoAmostrarAparente(motor, SERIE_TOTAL, t, 6000, 4000, 1);
+  eletricoFecharPorTempo(motor, t + 600);
+  conferir("total importada", ultimoMinuto.importada[SERIE_TOTAL], 6000);
+  conferir("total exportada", ultimoMinuto.exportada[SERIE_TOTAL], 4000);
+  conferir("a máxima do total é a do maior sentido", eletricoAparenteMaxima(ultimosExtremos, SERIE_TOTAL).valor, 6000);
+}
+
 extern "C" int correr() {
+  ensaiarFormatoDaAparente();
+  ensaiarSentidos();
   ensaiarContas();
   ensaiarIcp();
   ensaiarJanelaHoraria();

@@ -272,16 +272,38 @@ static uint8_t aelTamanhoDosExtremos() {
 //  armazenamento.h tem a forma de cada um. A aparente total do trifásico não
 //  se guarda no minuto: é a soma das fases, e refaz-se ao ler.
 
+static uint32_t aelAparenteDoMinuto(const MinutoEletrico& m, uint8_t serie) {
+  if (!m.temAparente[serie]) return REGISTO_SEM_VALOR;
+  return eletricoJuntarAparente(m.importada[serie], m.exportada[serie], m.segundosAImportar[serie]);
+}
+
+static bool aelLerAparenteDoMinuto(const uint8_t* bytes, uint8_t serie, MinutoEletrico& m) {
+  if (!eletricoSepararAparente(aelLer32(bytes), m.importada[serie], m.exportada[serie],
+                               m.segundosAImportar[serie])) {
+    return false;
+  }
+  m.temAparente[serie] = true;
+  m.aparente[serie]    = m.importada[serie] + m.exportada[serie];
+  return true;
+}
+
+static uint32_t aelAparenteDosExtremos(const ExtremosEletricos& x, uint8_t serie) {
+  const ExtremoEletrico& importada = x.importadaMaxima[serie];
+  const ExtremoEletrico& exportada = x.exportadaMaxima[serie];
+  if (!importada.existe && !exportada.existe) return REGISTO_SEM_VALOR;
+  return eletricoJuntarAparente(importada.existe ? importada.valor : 0, exportada.existe ? exportada.valor : 0,
+                                SEGUNDOS_SEM_VALOR);
+}
+
 static void aelMontarMinuto(const MinutoEletrico& m, uint8_t* bytes) {
   if (!aelTrifasico) {
     aelEscrever16(bytes, m.temTensao[0] ? m.tensao[0] : REGISTO_SEM_VALOR_16);
-    aelEscrever32(bytes + 2, m.temAparente[SERIE_TOTAL] ? m.aparente[SERIE_TOTAL] : REGISTO_SEM_VALOR);
+    aelEscrever32(bytes + 2, aelAparenteDoMinuto(m, SERIE_TOTAL));
     return;
   }
   for (uint8_t f = 0; f < ELETRICO_FASES; f++) {
     aelEscrever16(bytes + 2 * f, m.temTensao[f] ? m.tensao[f] : REGISTO_SEM_VALOR_16);
-    const uint8_t s = (uint8_t)(SERIE_L1 + f);
-    aelEscrever32(bytes + 6 + 4 * f, m.temAparente[s] ? m.aparente[s] : REGISTO_SEM_VALOR);
+    aelEscrever32(bytes + 6 + 4 * f, aelAparenteDoMinuto(m, (uint8_t)(SERIE_L1 + f)));
   }
 }
 
@@ -292,77 +314,69 @@ static bool aelDescodificarMinuto(const uint8_t* bytes, int64_t utc, MinutoEletr
   bool algum = false;
   if (!aelTrifasico) {
     const uint16_t v = aelLer16(bytes);
-    const uint32_t s = aelLer32(bytes + 2);
     if (v != REGISTO_SEM_VALOR_16) {
       m.temTensao[0] = algum = true;
       m.tensao[0]    = v;
     }
-    if (s != REGISTO_SEM_VALOR) {
-      m.temAparente[SERIE_TOTAL] = algum = true;
-      m.aparente[SERIE_TOTAL]    = s;
-    }
+    if (aelLerAparenteDoMinuto(bytes + 2, SERIE_TOTAL, m)) algum = true;
     return algum;
   }
-  uint64_t soma  = 0;
-  uint8_t  fases = 0;
   for (uint8_t f = 0; f < ELETRICO_FASES; f++) {
     const uint16_t v = aelLer16(bytes + 2 * f);
-    const uint32_t s = aelLer32(bytes + 6 + 4 * f);
     if (v != REGISTO_SEM_VALOR_16) {
       m.temTensao[f] = algum = true;
       m.tensao[f]    = v;
     }
-    if (s != REGISTO_SEM_VALOR) {
-      m.temAparente[SERIE_L1 + f] = algum = true;
-      m.aparente[SERIE_L1 + f]    = s;
-      soma += s;
-      fases++;
-    }
+    if (aelLerAparenteDoMinuto(bytes + 6 + 4 * f, (uint8_t)(SERIE_L1 + f), m)) algum = true;
   }
-  if (fases == ELETRICO_FASES && soma < REGISTO_SEM_VALOR) {
-    m.temAparente[SERIE_TOTAL] = true;
-    m.aparente[SERIE_TOTAL]    = (uint32_t)soma;
-  }
+  eletricoTotalDasFases(m);
   return algum;
 }
 
 static void aelMontarExtremos(const ExtremosEletricos& x, uint8_t* bytes) {
-  auto tensao   = [](const ExtremoEletrico& e) { return e.existe ? (uint16_t)e.valor : REGISTO_SEM_VALOR_16; };
-  auto aparente = [](const ExtremoEletrico& e) { return e.existe ? e.valor : REGISTO_SEM_VALOR; };
+  auto tensao = [](const ExtremoEletrico& e) { return e.existe ? (uint16_t)e.valor : REGISTO_SEM_VALOR_16; };
   if (!aelTrifasico) {
     aelEscrever16(bytes, tensao(x.tensaoMinima[0]));
     aelEscrever16(bytes + 2, tensao(x.tensaoMaxima[0]));
-    aelEscrever32(bytes + 4, aparente(x.aparenteMaxima[SERIE_TOTAL]));
+    aelEscrever32(bytes + 4, aelAparenteDosExtremos(x, SERIE_TOTAL));
     return;
   }
   for (uint8_t f = 0; f < ELETRICO_FASES; f++) {
     aelEscrever16(bytes + 4 * f, tensao(x.tensaoMinima[f]));
     aelEscrever16(bytes + 4 * f + 2, tensao(x.tensaoMaxima[f]));
-    aelEscrever32(bytes + 12 + 4 * f, aparente(x.aparenteMaxima[SERIE_L1 + f]));
+    aelEscrever32(bytes + 12 + 4 * f, aelAparenteDosExtremos(x, (uint8_t)(SERIE_L1 + f)));
   }
-  aelEscrever32(bytes + 24, aparente(x.aparenteMaxima[SERIE_TOTAL]));
+  aelEscrever32(bytes + 24, aelAparenteDosExtremos(x, SERIE_TOTAL));
+}
+
+static void aelLerAparenteDosExtremos(const uint8_t* bytes, uint8_t serie, int64_t utc, ExtremosEletricos& x) {
+  uint32_t importada = 0, exportada = 0;
+  uint8_t  segundos  = 0;
+  if (!eletricoSepararAparente(aelLer32(bytes), importada, exportada, segundos)) return;
+  x.importadaMaxima[serie] = aelExtremoDoFicheiro(importada, REGISTO_SEM_VALOR, utc);
+  x.exportadaMaxima[serie] = aelExtremoDoFicheiro(exportada, REGISTO_SEM_VALOR, utc);
 }
 
 static bool aelDescodificarExtremos(const uint8_t* bytes, int64_t utc, ExtremosEletricos& x) {
   x     = ExtremosEletricos();
   x.utc = utc;
   if (!aelTrifasico) {
-    x.tensaoMinima[0]             = aelExtremoDoFicheiro(aelLer16(bytes), REGISTO_SEM_VALOR_16, utc);
-    x.tensaoMaxima[0]             = aelExtremoDoFicheiro(aelLer16(bytes + 2), REGISTO_SEM_VALOR_16, utc);
-    x.aparenteMaxima[SERIE_TOTAL] = aelExtremoDoFicheiro(aelLer32(bytes + 4), REGISTO_SEM_VALOR, utc);
+    x.tensaoMinima[0] = aelExtremoDoFicheiro(aelLer16(bytes), REGISTO_SEM_VALOR_16, utc);
+    x.tensaoMaxima[0] = aelExtremoDoFicheiro(aelLer16(bytes + 2), REGISTO_SEM_VALOR_16, utc);
+    aelLerAparenteDosExtremos(bytes + 4, SERIE_TOTAL, utc, x);
   } else {
     for (uint8_t f = 0; f < ELETRICO_FASES; f++) {
       x.tensaoMinima[f] = aelExtremoDoFicheiro(aelLer16(bytes + 4 * f), REGISTO_SEM_VALOR_16, utc);
       x.tensaoMaxima[f] = aelExtremoDoFicheiro(aelLer16(bytes + 4 * f + 2), REGISTO_SEM_VALOR_16, utc);
-      x.aparenteMaxima[SERIE_L1 + f] = aelExtremoDoFicheiro(aelLer32(bytes + 12 + 4 * f), REGISTO_SEM_VALOR, utc);
+      aelLerAparenteDosExtremos(bytes + 12 + 4 * f, (uint8_t)(SERIE_L1 + f), utc, x);
     }
-    x.aparenteMaxima[SERIE_TOTAL] = aelExtremoDoFicheiro(aelLer32(bytes + 24), REGISTO_SEM_VALOR, utc);
+    aelLerAparenteDosExtremos(bytes + 24, SERIE_TOTAL, utc, x);
   }
   for (uint8_t f = 0; f < ELETRICO_FASES; f++) {
     if (x.tensaoMinima[f].existe || x.tensaoMaxima[f].existe) return true;
   }
   for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
-    if (x.aparenteMaxima[s].existe) return true;
+    if (x.importadaMaxima[s].existe) return true;
   }
   return false;
 }
@@ -425,8 +439,9 @@ static void aelExtremosFechados(void*, const ExtremosEletricos& x) {
     else                          aelUltimosExtremosTensaoMaxima[f]->semValor();
   }
   for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
-    if (x.aparenteMaxima[s].existe) aelUltimosExtremosAparenteMaxima[s]->definir(x.aparenteMaxima[s].valor);
-    else                            aelUltimosExtremosAparenteMaxima[s]->semValor();
+    const ExtremoEletrico maxima = eletricoAparenteMaxima(x, s);
+    if (maxima.existe) aelUltimosExtremosAparenteMaxima[s]->definir(maxima.valor);
+    else               aelUltimosExtremosAparenteMaxima[s]->semValor();
   }
 }
 
@@ -565,9 +580,16 @@ struct LeituraDoCodec {
   int64_t instanteEmMs;
 };
 
+//  A aparente de uma série: a derivada do codec_mundo (o valor e o instante),
+//  e a mesma repartida pelos dois sentidos.
+struct LeituraDaAparente : LeituraDoCodec {
+  int64_t importada;
+  int64_t exportada;
+};
+
 struct LeiturasEletricas {
-  LeituraDoCodec tensao[ELETRICO_FASES];
-  LeituraDoCodec aparente[ELETRICO_SERIES];
+  LeituraDoCodec    tensao[ELETRICO_FASES];
+  LeituraDaAparente aparente[ELETRICO_SERIES];
   LeituraDoCodec ativa[ELETRICO_SERIES];
 };
 
@@ -581,21 +603,55 @@ static LeituraDoCodec aelLeitura(const Dado<V, true>& dado) {
   return l;
 }
 
+//  O contador diz a importada e a exportada; no HAN V0, que não as tem, a
+//  derivada vai toda para o sentido da potência ativa.
+static LeituraDaAparente aelLeituraDaAparente(const Dado<uint32_t, true>& derivada,
+                                              const Dado<uint32_t, true>& importada,
+                                              const Dado<uint32_t, true>& exportada, const LeituraDoCodec& ativa) {
+  LeituraDaAparente l = {};
+  static_cast<LeituraDoCodec&>(l) = aelLeitura(derivada);
+  if (!l.tem) return l;
+  if (importada.existeNoContadorFuncao()) {
+    l.importada = (int64_t)importada.valor;
+    l.exportada = exportada.existeNoContadorFuncao() ? (int64_t)exportada.valor : 0;
+  } else if (ativa.tem && ativa.valor < 0) {
+    l.exportada = l.valor;
+  } else {
+    l.importada = l.valor;
+  }
+  return l;
+}
+
 static void aelCopiarLeituras(const EstadoCodecMundo& e, void* contexto) {
   LeiturasEletricas& l = *static_cast<LeiturasEletricas*>(contexto);
   l.tensao[0] = aelLeitura(e.tensaoL1);
   l.tensao[1] = aelLeitura(e.tensaoL2);
   l.tensao[2] = aelLeitura(e.tensaoL3);
 
-  l.aparente[SERIE_TOTAL] = aelLeitura(e.potenciaAparente);
-  l.aparente[SERIE_L1]    = aelLeitura(e.potenciaAparenteL1);
-  l.aparente[SERIE_L2]    = aelLeitura(e.potenciaAparenteL2);
-  l.aparente[SERIE_L3]    = aelLeitura(e.potenciaAparenteL3);
-
   l.ativa[SERIE_TOTAL] = aelLeitura(e.potenciaAtiva);
   l.ativa[SERIE_L1]    = aelLeitura(e.potenciaAtivaL1);
   l.ativa[SERIE_L2]    = aelLeitura(e.potenciaAtivaL2);
   l.ativa[SERIE_L3]    = aelLeitura(e.potenciaAtivaL3);
+
+  l.aparente[SERIE_TOTAL] = aelLeituraDaAparente(e.potenciaAparente, e.potenciaAparenteImportada,
+                                                 e.potenciaAparenteExportada, l.ativa[SERIE_TOTAL]);
+  l.aparente[SERIE_L1]    = aelLeituraDaAparente(e.potenciaAparenteL1, e.potenciaAparenteImportadaL1,
+                                                 e.potenciaAparenteExportadaL1, l.ativa[SERIE_L1]);
+  l.aparente[SERIE_L2]    = aelLeituraDaAparente(e.potenciaAparenteL2, e.potenciaAparenteImportadaL2,
+                                                 e.potenciaAparenteExportadaL2, l.ativa[SERIE_L2]);
+  l.aparente[SERIE_L3]    = aelLeituraDaAparente(e.potenciaAparenteL3, e.potenciaAparenteImportadaL3,
+                                                 e.potenciaAparenteExportadaL3, l.ativa[SERIE_L3]);
+
+  //  O total de um trifásico no HAN V0 soma as fases de cada sentido, que não
+  //  se descontam umas às outras.
+  LeituraDaAparente& total = l.aparente[SERIE_TOTAL];
+  if (total.tem && l.aparente[SERIE_L1].tem && !e.potenciaAparenteImportada.existeNoContadorFuncao()) {
+    total.importada = total.exportada = 0;
+    for (uint8_t s = SERIE_L1; s <= SERIE_L3; s++) {
+      total.importada += l.aparente[s].importada;
+      total.exportada += l.aparente[s].exportada;
+    }
+  }
 }
 
 //  Uma leitura nova: com valor, com um instante que avançou, e com hora. As
@@ -612,17 +668,15 @@ static bool aelLeituraNova(const LeituraDoCodec& l, int64_t& ultimo, int64_t ago
   return true;
 }
 
-//  A aparente que o ICP vê numa série: a derivada do codec_mundo, que existe
-//  em qualquer versão do HAN. Com o controlo da exportação desligado (anexo
-//  B1), a série a injetar (a ativa negativa) conta como zero; ligado, conta
-//  nos dois sentidos. Falso sem as duas leituras.
+//  A aparente que o ICP vê numa série (anexo B1): a importada. Com o controlo
+//  da exportação ligado, a maior das duas, que num trifásico podem existir ao
+//  mesmo tempo no total. Falso sem leitura.
 static bool aelAparenteDoIcp(const LeiturasEletricas& l, uint8_t serie, int64_t& va, int64_t& instanteEmMs) {
-  const LeituraDoCodec& s = l.aparente[serie];
-  const LeituraDoCodec& p = l.ativa[serie];
-  if (!s.tem || !p.tem) return false;
-  va           = s.valor;
-  instanteEmMs = (p.instanteEmMs > s.instanteEmMs) ? p.instanteEmMs : s.instanteEmMs;
-  if (!aelTrabalho.controloDaExportacaoNoIcp.valor && p.valor < 0) va = 0;
+  const LeituraDaAparente& s = l.aparente[serie];
+  if (!s.tem) return false;
+  va           = s.importada;
+  instanteEmMs = s.instanteEmMs;
+  if (aelTrabalho.controloDaExportacaoNoIcp.valor && s.exportada > va) va = s.exportada;
   return true;
 }
 
@@ -656,7 +710,8 @@ static void aelRecolherLeituras(int64_t agoraUtc) {
     if (!aelSerieExiste(s)) continue;
     int64_t utc = 0;
     if (aelLeituraNova(l.aparente[s], aelUltimaAparente[s], agoraUtc, utc)) {
-      eletricoAmostrarAparente(aelMotor, s, utc, (uint32_t)l.aparente[s].valor, l.aparente[s].instanteEmMs);
+      eletricoAmostrarAparente(aelMotor, s, utc, (uint32_t)l.aparente[s].importada,
+                               (uint32_t)l.aparente[s].exportada, l.aparente[s].instanteEmMs);
     }
     //  A potência mínima só com o agora dentro da janela: uma leitura
     //  atrasada de uma janela que já acabou não mexe em nada.
@@ -911,7 +966,7 @@ static void aelEntregarExtremosDoExcesso() {
   }
   bool subiu = false;
   for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
-    const uint32_t maxima = x.aparenteMaxima[s].existe ? (uint32_t)x.aparenteMaxima[s].valor : 0;
+    const uint32_t maxima = eletricoAparenteMaxima(x, s).valor;   // sem extremo, é zero
     if (maxima <= maximaEntregue[s]) continue;
     maximaEntregue[s] = maxima;
     subiu             = true;

@@ -419,10 +419,8 @@ DADO(OrigemDoValor, potenciaAtivaMinimaDaJanelaEmCursoL3Origem, BLOCO_DA_AGREGAC
 //  A curva de disparo do DEF-C44-506 corrida sobre as leituras: o total
 //  contra a potência contratada e, no trifásico, cada fase contra o limite
 //  por fase. O excesso é estar acima do limiar (k vezes o limite); o disparo
-//  previsto é quando o ICP abriria se a aparente ficasse como está. A
-//  aparente é a derivada do codec_mundo, que existe em qualquer versão do
-//  HAN; com o controlo da exportação desligado, uma série com a ativa
-//  negativa (a injetar) conta como zero.
+//  previsto é quando o ICP abriria se a aparente ficasse como está. Conta a
+//  aparente importada; com o controlo da exportação ligado, a maior das duas.
 
 DADO(uint32_t, limiarDoIcp, BLOCO_DA_AGREGACAO_ELETRICA + 90, 1, SEM_VALOR,
      .rotulo = "Limiar do ICP", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA, .grupo = "icp")

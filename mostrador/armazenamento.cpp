@@ -182,7 +182,6 @@ static const uint8_t ARMAZENAMENTO_MAXIMO_APAGADOS_POR_PASSAGEM = 24;
 // --- o cabeçalho ------------------------------------------------------------
 static const uint8_t  ARMAZENAMENTO_TAMANHO_DO_CABECALHO = 20;
 static const uint16_t ARMAZENAMENTO_ASSINATURA           = 0x4D58;   // "MX"
-static const uint8_t  ARMAZENAMENTO_VERSAO_DO_FORMATO    = 1;
 
 //  O maior nome, "/tri-energia-2026-10.bin.quarentena", são 35 caracteres;
 //  com o temporário de um nome de outros ficheiros também cabe. Fica folga.
@@ -215,23 +214,24 @@ struct ArmazenamentoFamilia {
   int64_t          intervaloEmSegundos;
   uint8_t          tamanhoDoRegisto;
   bool             rotativo;            // sai ao 13.º mês
+  uint8_t          versaoDoFormato;     // no cabeçalho; sobe quando o registo muda de sentido
 };
 
 static constexpr ArmazenamentoFamilia ARMAZENAMENTO_FAMILIAS[] = {
     {FAMILIA_ENERGIA,     PREFIXO_ENERGIA,     INTERVALO_DOS_REGISTOS_DE_ENERGIA_S,
-     TAMANHO_DO_REGISTO_DE_ENERGIA,     false},
+     TAMANHO_DO_REGISTO_DE_ENERGIA,     false, 1},
     {FAMILIA_TRI_ENERGIA, PREFIXO_TRI_ENERGIA, INTERVALO_DOS_REGISTOS_DE_ENERGIA_S,
-     TAMANHO_DO_REGISTO_DE_TRI_ENERGIA, true},
+     TAMANHO_DO_REGISTO_DE_TRI_ENERGIA, true, 1},
     {FAMILIA_MONO_ELETRICO, PREFIXO_MONO_ELETRICO, INTERVALO_DOS_REGISTOS_ELETRICOS_S,
-     TAMANHO_DO_REGISTO_MONO_ELETRICO, true},
+     TAMANHO_DO_REGISTO_MONO_ELETRICO, true, 2},
     {FAMILIA_TRI_ELETRICO, PREFIXO_TRI_ELETRICO, INTERVALO_DOS_REGISTOS_ELETRICOS_S,
-     TAMANHO_DO_REGISTO_TRI_ELETRICO, true},
+     TAMANHO_DO_REGISTO_TRI_ELETRICO, true, 2},
     {FAMILIA_MONO_EXTREMOS, PREFIXO_MONO_EXTREMOS, INTERVALO_DOS_REGISTOS_DE_EXTREMOS_S,
-     TAMANHO_DO_REGISTO_MONO_EXTREMOS, true},
+     TAMANHO_DO_REGISTO_MONO_EXTREMOS, true, 2},
     {FAMILIA_TRI_EXTREMOS, PREFIXO_TRI_EXTREMOS, INTERVALO_DOS_REGISTOS_DE_EXTREMOS_S,
-     TAMANHO_DO_REGISTO_TRI_EXTREMOS, true},
+     TAMANHO_DO_REGISTO_TRI_EXTREMOS, true, 2},
     {FAMILIA_AMBIENTE, PREFIXO_AMBIENTE, INTERVALO_DOS_REGISTOS_DE_AMBIENTE_S,
-     TAMANHO_DO_REGISTO_DE_AMBIENTE, true}};
+     TAMANHO_DO_REGISTO_DE_AMBIENTE, true, 1}};
 
 static_assert(sizeof(ARMAZENAMENTO_FAMILIAS) / sizeof(ARMAZENAMENTO_FAMILIAS[0]) ==
                   NUMERO_DE_FAMILIAS_DE_REGISTO,
@@ -712,7 +712,7 @@ static void armazenamentoMontarCabecalho(uint8_t* cabecalho, uint8_t familia, in
   memset(cabecalho, 0, ARMAZENAMENTO_TAMANHO_DO_CABECALHO);   // a reserva vai a zero
   cabecalho[0]  = (uint8_t)(ARMAZENAMENTO_ASSINATURA >> 8);
   cabecalho[1]  = (uint8_t)(ARMAZENAMENTO_ASSINATURA & 0xFF);
-  cabecalho[2]  = ARMAZENAMENTO_VERSAO_DO_FORMATO;
+  cabecalho[2]  = ARMAZENAMENTO_FAMILIAS[familia].versaoDoFormato;
   cabecalho[3]  = familia;
   cabecalho[4]  = (uint8_t)(t0 >> 24);
   cabecalho[5]  = (uint8_t)(t0 >> 16);
