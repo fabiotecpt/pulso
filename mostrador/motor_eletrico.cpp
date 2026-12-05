@@ -87,11 +87,20 @@ static ExtremoEletrico eletricoLido(uint32_t valor, int64_t utc, int64_t instant
   return e;
 }
 
-ExtremoEletrico eletricoAparenteMaxima(const ExtremosEletricos& extremos, uint8_t serie) {
+ExtremoEletrico eletricoAparenteMaxima(const ExtremosEletricos& extremos, uint8_t serie, bool contaExportacao) {
   ExtremoEletrico maxima = extremos.importadaMaxima[serie];
-  eletricoMaximo(maxima, extremos.exportadaMaxima[serie]);
-  if (serie == SERIE_TOTAL) eletricoMaximo(maxima, extremos.totalMaximo);
+  if (contaExportacao) eletricoMaximo(maxima, extremos.exportadaMaxima[serie]);
   return maxima;
+}
+
+//  Numa série com um só sentido de cada vez, a média dos dois juntos é a soma.
+//  No total de um trifásico podem existir ao mesmo tempo, e conta o maior.
+uint32_t eletricoAparenteMedia(const MinutoEletrico& minuto, uint8_t serie, bool contaExportacao) {
+  const uint32_t importada = minuto.importada[serie];
+  const uint32_t exportada = minuto.exportada[serie];
+  if (!contaExportacao) return importada;
+  if (serie == SERIE_TOTAL && minuto.temAparente[SERIE_L1]) return (exportada > importada) ? exportada : importada;
+  return importada + exportada;
 }
 
 // ---------------------------------------------------------------------------
@@ -129,6 +138,24 @@ uint32_t eletricoDescodificarVa(uint16_t codigo) {
 uint32_t eletricoJuntarAparente(uint32_t importada, uint32_t exportada, uint8_t segundosAImportar) {
   return ((uint32_t)eletricoCodificarVa(importada) << 19) | ((uint32_t)eletricoCodificarVa(exportada) << 6) |
          (uint32_t)(segundosAImportar & 0x3F);
+}
+
+uint8_t eletricoPontoDoTotal(uint32_t importada, uint32_t exportada, uint32_t total) {
+  //  Os limites são os que quem lê vai ter: já arredondados.
+  importada            = eletricoDescodificarVa(eletricoCodificarVa(importada));
+  exportada            = eletricoDescodificarVa(eletricoCodificarVa(exportada));
+  const uint32_t maior = (importada > exportada) ? importada : exportada;
+  const uint32_t menor = (importada > exportada) ? exportada : importada;
+  if (menor == 0 || total <= maior) return 0;
+  const uint32_t ponto = ((total - maior) * PASSOS_DO_TOTAL + menor / 2) / menor;
+  return (ponto > PASSOS_DO_TOTAL) ? PASSOS_DO_TOTAL : (uint8_t)ponto;
+}
+
+uint32_t eletricoTotalDoPonto(uint32_t importada, uint32_t exportada, uint8_t ponto) {
+  const uint32_t maior = (importada > exportada) ? importada : exportada;
+  const uint32_t menor = (importada > exportada) ? exportada : importada;
+  if (ponto > PASSOS_DO_TOTAL) return maior;
+  return maior + (menor * ponto + PASSOS_DO_TOTAL / 2) / PASSOS_DO_TOTAL;
 }
 
 bool eletricoSepararAparente(uint32_t registo, uint32_t& importada, uint32_t& exportada,
@@ -533,7 +560,7 @@ void eletricoSomarMinuto(ResumoDoDia* dias, const LigacoesDoMotorEletrico& ligac
   }
   for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
     if (!minuto.temAparente[s]) continue;
-    r->aparente[s].somaDasMedias += minuto.aparente[s];
+    r->aparente[s].somaDasMedias += eletricoAparenteMedia(minuto, s, ligacoes.contaExportacao);
     r->aparente[s].minutos++;
   }
 }
@@ -549,7 +576,7 @@ void eletricoSomarExtremos(ResumoDoDia* dias, const LigacoesDoMotorEletrico& lig
     if (contaNoTempo) r->tensao[f].intervalos++;
   }
   for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
-    const ExtremoEletrico maxima = eletricoAparenteMaxima(extremos, s);
+    const ExtremoEletrico maxima = eletricoAparenteMaxima(extremos, s, ligacoes.contaExportacao);
     if (!maxima.existe) continue;
     eletricoMaximo(r->aparente[s].maxima, maxima);
     if (contaNoTempo) r->aparente[s].intervalos++;
@@ -579,8 +606,6 @@ void eletricoExtremosDoMinuto(const MinutoEletrico& minuto, ExtremosEletricos& d
     destino.importadaMaxima[s] = e;
     e.valor           = minuto.exportada[s];
     destino.exportadaMaxima[s] = e;
-    e.valor           = minuto.aparente[s];
-    if (s == SERIE_TOTAL) destino.totalMaximo = e;
   }
 }
 
@@ -660,9 +685,8 @@ void eletricoIndicadores(const ResumoDoDia* dias, const LigacoesDoMotorEletrico&
       }
       for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
         eletricoMaximo(destino.aparente[s].maxima, j.importadaMaxima[s]);
-        eletricoMaximo(destino.aparente[s].maxima, j.exportadaMaxima[s]);
+        if (ligacoes.contaExportacao) eletricoMaximo(destino.aparente[s].maxima, j.exportadaMaxima[s]);
       }
-      eletricoMaximo(destino.aparente[SERIE_TOTAL].maxima, j.totalMaximo);
     }
   }
 

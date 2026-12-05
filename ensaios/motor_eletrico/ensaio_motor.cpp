@@ -203,8 +203,8 @@ static void ensaiarMotorMonofasico() {
   conferir("a tensão mínima", ultimosExtremos.tensaoMinima[0].valor, 2000);
   conferir("a tensão máxima", ultimosExtremos.tensaoMaxima[0].valor, 2400);
   conferir("o instante da máxima", ultimosExtremos.tensaoMaxima[0].instanteEmMs, 2);
-  conferir("a aparente máxima", eletricoAparenteMaxima(ultimosExtremos, SERIE_TOTAL).valor, 2001);
-  conferir("medida", eletricoAparenteMaxima(ultimosExtremos, SERIE_TOTAL).medido, 1);
+  conferir("a aparente máxima", eletricoAparenteMaxima(ultimosExtremos, SERIE_TOTAL, false).valor, 2001);
+  conferir("medida", eletricoAparenteMaxima(ultimosExtremos, SERIE_TOTAL, false).medido, 1);
 }
 
 static void ensaiarMotorTrifasico() {
@@ -242,6 +242,7 @@ static void ensaiarResumos() {
     m.tensao[0]      = 2300;
     m.temAparente[SERIE_TOTAL] = true;
     m.aparente[SERIE_TOTAL]    = 500;
+    m.importada[SERIE_TOTAL]   = 500;
     eletricoSomarMinuto(dias, LIGACOES, m);
   }
   for (int64_t i = 0; i < 720; i++) {
@@ -251,6 +252,7 @@ static void ensaiarResumos() {
     m.tensao[0]      = 2400;
     m.temAparente[SERIE_TOTAL] = true;
     m.aparente[SERIE_TOTAL]    = 800;
+    m.importada[SERIE_TOTAL]   = 800;
     eletricoSomarMinuto(dias, LIGACOES, m);
   }
   //  Os extremos de ontem, de um ficheiro, e um de hoje, medido.
@@ -473,8 +475,37 @@ static void ensaiarSentidos() {
   eletricoFecharPorTempo(motor, t + 600);
   conferir("total importada", ultimoMinuto.importada[SERIE_TOTAL], 6000);
   conferir("total exportada", ultimoMinuto.exportada[SERIE_TOTAL], 4000);
-  conferir("a máxima do total é a soma dos módulos", eletricoAparenteMaxima(ultimosExtremos, SERIE_TOTAL).valor, 10000);
-  conferir("e a de uma fase, a dela", eletricoAparenteMaxima(ultimosExtremos, SERIE_L3).valor, 4000);
+  conferir("a máxima que conta é a importada", eletricoAparenteMaxima(ultimosExtremos, SERIE_TOTAL, false).valor, 6000);
+  conferir("a média também", eletricoAparenteMedia(ultimoMinuto, SERIE_TOTAL, false), 6000);
+  conferir("a fase que só exporta: zero", eletricoAparenteMaxima(ultimosExtremos, SERIE_L3, false).valor, 0);
+  conferir("com o controlo da exportação, a dela", eletricoAparenteMaxima(ultimosExtremos, SERIE_L3, true).valor, 4000);
+  conferir("e no total, o maior sentido", eletricoAparenteMedia(ultimoMinuto, SERIE_TOTAL, true), 6000);
+  conferir("nos cabos, os dois", ultimosExtremos.totalMaximo.valor, 10000);
+
+  titulo("O máximo nos cabos, em 6 bits");
+  conferir("7 a importar, 4 a exportar, 10 nos cabos: ponto", eletricoPontoDoTotal(7000, 4000, 10000), 47);
+  conferir("lido", eletricoTotalDoPonto(7000, 4000, 47), 10032);
+  conferir("nunca juntos", eletricoTotalDoPonto(7000, 4000, eletricoPontoDoTotal(7000, 4000, 7000)), 7000);
+  conferir("no mesmo instante", eletricoTotalDoPonto(7000, 4000, eletricoPontoDoTotal(7000, 4000, 11000)), 11000);
+  conferir("sem exportação", eletricoTotalDoPonto(7000, 0, eletricoPontoDoTotal(7000, 0, 7000)), 7000);
+  conferir("um registo antigo: o maior dos dois", eletricoTotalDoPonto(7000, 4000, 63), 7000);
+  //  Um varrimento largo: o erro nunca passa de 0,8 % do valor, mais o
+  //  arredondamento dos próprios VA.
+  uint32_t piores = 0;
+  for (uint32_t i = 0; i <= 60000; i += 377) {
+    for (uint32_t e = 0; e <= 60000; e += 491) {
+      const uint32_t maior = i > e ? i : e, menor = i > e ? e : i;
+      for (uint32_t k = 0; k <= 8; k++) {
+        const uint32_t total = maior + menor * k / 8;
+        const uint32_t ri = eletricoDescodificarVa(eletricoCodificarVa(i)), re = eletricoDescodificarVa(eletricoCodificarVa(e));
+        const uint32_t lido  = eletricoTotalDoPonto(ri, re, eletricoPontoDoTotal(i, e, total));
+        const uint32_t erro  = lido > total ? lido - total : total - lido;
+        const uint32_t folga = (maior > 55000) ? 502 : (maior > 15000) ? 52 : 7;
+        if (erro > total * 81 / 10000 + folga) piores++;
+      }
+    }
+  }
+  conferir("valores com erro a mais", piores, 0);
 }
 
 extern "C" int correr() {

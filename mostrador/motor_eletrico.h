@@ -105,12 +105,14 @@ struct ExtremosEletricos {
   ExtremoEletrico tensaoMaxima[ELETRICO_FASES];
   ExtremoEletrico importadaMaxima[ELETRICO_SERIES];
   ExtremoEletrico exportadaMaxima[ELETRICO_SERIES];
-  ExtremoEletrico totalMaximo;                 // a maior soma dos dois sentidos no total
+  ExtremoEletrico totalMaximo;                 // a maior soma dos dois sentidos no total: o que passou nos cabos
 };
 
-//  A aparente máxima de uma série: no total, a soma dos dois sentidos na mesma
-//  leitura. Não se grava: num registo do ficheiro, é a do maior sentido.
-ExtremoEletrico eletricoAparenteMaxima(const ExtremosEletricos& extremos, uint8_t serie);
+//  A aparente que conta, nos indicadores e no ICP: a importada. Com o controlo
+//  da exportação ligado no contador, a do maior sentido. O contador trata os
+//  dois sentidos em separado, e nunca os soma.
+ExtremoEletrico eletricoAparenteMaxima(const ExtremosEletricos& extremos, uint8_t serie, bool contaExportacao);
+uint32_t        eletricoAparenteMedia(const MinutoEletrico& minuto, uint8_t serie, bool contaExportacao);
 
 //  A aparente total de um minuto trifásico, pela soma das fases; sem as três,
 //  fica sem valor.
@@ -128,6 +130,10 @@ struct LigacoesDoMotorEletrico {
   //  Os extremos de 5 min fechados: o registo do ficheiro de extremos. Pode
   //  ser nulo.
   void (*extremosFechados)(void* contexto, const ExtremosEletricos& extremos);
+
+  //  O controlo da exportação no ICP: com ele, os indicadores da aparente
+  //  contam também a exportada.
+  bool contaExportacao = false;
 };
 
 struct ParametrosDoMotorEletrico {
@@ -383,6 +389,14 @@ uint8_t eletricoAmostrarIcp(ContadorDoIcp& c, int64_t instanteEmMs, int64_t apar
 
 static const uint32_t APARENTE_SEM_VALOR_NO_REGISTO = 0xFFFFFFFFUL;
 static const uint8_t  SEGUNDOS_SEM_VALOR            = 63;   // os extremos não os têm
+
+//  Nos extremos do total de um trifásico, os 6 bits dizem o máximo que passou
+//  nos cabos (os dois sentidos somados na mesma leitura). Está sempre entre o
+//  maior dos dois máximos e a soma deles: grava-se o ponto desse intervalo, de
+//  0 a 62. Com 63, não se sabe, e fica o maior.
+static const uint8_t PASSOS_DO_TOTAL = 62;
+uint8_t  eletricoPontoDoTotal(uint32_t importada, uint32_t exportada, uint32_t total);
+uint32_t eletricoTotalDoPonto(uint32_t importada, uint32_t exportada, uint8_t ponto);
 
 uint16_t eletricoCodificarVa(uint32_t va);
 uint32_t eletricoDescodificarVa(uint16_t codigo);

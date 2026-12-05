@@ -490,7 +490,8 @@ DADO(int64_t, disparoDoIcpPrevistoL3EmMs, BLOCO_DA_AGREGACAO_ELETRICA + 99, 1, S
 //  logo. Por série:
 //    tensão     a mínima e a máxima das leituras, com o instante e a origem,
 //               e a média quadrática das médias de 1 min
-//    aparente   a máxima das leituras, com o instante e a origem, e a média
+//    aparente   só a importada, ou também a exportada com o controlo dela no ICP:
+//               a máxima das leituras, com o instante e a origem, e a média
 //               aritmética das médias de 1 min
 //  e o tempo conhecido de cada um, em % da janela. Um extremo de um ficheiro
 //  tem como instante o início do intervalo de 5 min dele, ou o do minuto, se

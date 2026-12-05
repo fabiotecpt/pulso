@@ -1,7 +1,7 @@
 // A potência aparente, a que o disjuntor do contador (o ICP) julga: os valores em cartões, o gráfico da
 // média com o máximo momentâneo, e a potência contratada recomendada (com a subscrição).
 // Só o consumo conta para a contratada, se o contador não controlar a exportação: o gráfico mostra a
-// injetada abaixo do zero. Os cartões mostram a que circula nos cabos, que num trifásico é a soma das fases.
+// injetada abaixo do zero, e os cartões mostram o consumo, com o sentido escrito.
 'use strict';
 Pulso.seccao({
   id: 'potencia', rotulo: 'Potência', icone: 'potencia',
@@ -13,8 +13,8 @@ Pulso.seccao({
     P.add(v, P.cabeca('Potência', 'A potência aparente da sua casa, comparada com a contratada'));
 
     // ── os cartões: do total e, num trifásico, os mesmos de cada fase, que abrem ao carregar na linha
-    const N = f => ({ agora: 1005 + f, ativa: 1001 + f, hMax: 15210 + 40 * f, hMed: 15212 + 40 * f, mMax: 15410 + 40 * f, mMed: 15412 + 40 * f, fantasma: 15071 + 2 * f });
-    const JANELA = [15002, 15003], series = [0, ...FASES], numeros = [...series.flatMap(f => Object.values(N(f))), ...JANELA];
+    const N = f => ({ hMax: 15210 + 40 * f, hMed: 15212 + 40 * f, mMax: 15410 + 40 * f, mMed: 15412 + 40 * f, fantasma: 15071 + 2 * f });
+    const JANELA = [15002, 15003], series = [0, ...FASES], numeros = [...P.NUMEROS_DA_APARENTE, ...series.flatMap(f => Object.values(N(f))), ...JANELA];
     const elCartoes = series.map(() => h('div', { class: 'grelha quatro' }, P.carregar()));
     P.add(v, elCartoes[0]);
     if (M.tri) {
@@ -28,19 +28,18 @@ Pulso.seccao({
     const infos = series.map(() => P.botaoInfo(P.textoDoFantasma(), { abaixo: true }));
     const cartao = (rot, valor, uni, nota, alto) => h('div', { class: 'mos' }, h('small', {}, rot), h('div', { class: 'v' + (alto ? ' alto' : '') }, valor, h('em', {}, uni)), nota ? h('div', { class: 'd' }, nota) : null);
     async function lerCartoes() {
-      const { v: x, nascimentos } = await P.api.estados(numeros), ap = series.map(f => x[N(f).agora]), at = series.map(f => x[N(f).ativa]);
+      const { v: x, nascimentos } = await P.api.estados(numeros);
       for (const f of series) {
-        const n = N(f), lim = f ? porFase : contratada, conta = P.aparenteQueConta(ap, at, f);
-        const [hoje, mes] = await Promise.all([n.hMax, n.mMax].map(k => R.maximoPassa(x[k], nascimentos[k], f, lim)));
+        const n = N(f), lim = f ? porFase : contratada, a = P.aparenteAgora(x, f);
         infos[f].querySelector('.balao').textContent = P.textoDoFantasma(x[JANELA[0]], x[JANELA[1]]);
         const w = x[n.fantasma] == null ? ['—', 'W'] : P.potencia(x[n.fantasma]).split(/\s(?=k?W$)/);
-        // Num trifásico com fases a consumir e outras a injetar, a percentagem é só a das que consomem.
-        const misto = !f && M.tri && !M.icp.exportacao && conta > 0 && at.slice(1).some(y => y < 0), pct = `${Math.round(conta / lim * 100)} % da contratada`;
-        const nota = !lim || ap[f] == null ? null : !conta && ap[f] ? 'A injetar' : misto ? `${va(conta)} a consumir, ${pct}` : pct;
+        // Sem exportação só há um sentido, e não se diz.
+        const notas = (...t) => { const s = t.filter(Boolean).join(' · '); return s ? s[0].toUpperCase() + s.slice(1) : null; };
+        const [hoje, mes] = await Promise.all([n.hMax, n.mMax].map(k => M.exporta && x[k] != null ? R.sentidoDoMaximo(nascimentos[k], f) : null));
         P.troca(elCartoes[f],
-          cartao('Agora', P.aparente(ap[f]), UNI, nota, lim > 0 && conta > lim),
-          cartao('Máximo de hoje', P.aparente(x[n.hMax]), UNI, `Média ${va(x[n.hMed])}`, hoje),
-          cartao('Máximo em 30 dias', P.aparente(x[n.mMax]), UNI, `Média ${va(x[n.mMed])}`, mes),
+          cartao('Agora', P.aparente(a.va), UNI, notas(M.exporta && a.va ? (a.injeta ? 'a injetar' : 'a consumir') : null, lim && a.conta != null && (a.conta || !a.injeta) ? `${Math.round(a.conta / lim * 100)} % da contratada` : null), lim > 0 && a.conta > lim),
+          cartao('Máximo de hoje', P.aparente(x[n.hMax]), UNI, notas(hoje, `média ${va(x[n.hMed])}`), lim > 0 && x[n.hMax] > lim),
+          cartao('Máximo em 30 dias', P.aparente(x[n.mMax]), UNI, notas(mes, `média ${va(x[n.mMed])}`), lim > 0 && x[n.mMax] > lim),
           cartao(['Consumo fantasma', infos[f]], w[0], w[1]));
       }
     }
@@ -112,10 +111,10 @@ Pulso.seccao({
       const dentro = r => r.utc >= de && r.utc < ate, min = dados.min.filter(dentro), ext = dados.ext.filter(dentro);
       return SERIES.map((_, k) => k).filter(k => visivel[k]).map(k => {
         const passoExt = Math.max(300, passo), media = valorMedio(k), maxima = valorMaximo(k), campo = (f, c) => r => { const x = f(r); return x && x[c]; };
-        const maximos = new Map(P.agrupar(ext, passoExt, { i: [campo(maxima, 'i'), 'max'], e: [campo(maxima, 'e'), 'max'] }).map(b => [b.utc, b]));
+        const maximos = new Map(P.agrupar(ext, passoExt, { i: [campo(maxima, 'i'), 'max'], e: [campo(maxima, 'e'), 'max'], c: [r => { const x = maxima(r); return x && R.nosCabos(x); }, 'max'] }).map(b => [b.utc, b]));
         const baldes = P.agrupar(min, passo, { i: [campo(media, 'i'), 'media'], e: [campo(media, 'e'), 'media'] }).filter(b => b.i != null)
-          .map(b => ({ utc: b.utc, i: b.i, e: b.e, m: maximos.get(Math.floor(b.utc / passoExt) * passoExt) || { i: null, e: null } }));
-        if (juntar) return { k, acima: lado(baldes.map(b => [b.utc, b.i + b.e, b.m.i == null ? null : Math.max(b.m.i, b.m.e)]), passo), abaixo: lado([], passo) };
+          .map(b => ({ utc: b.utc, i: b.i, e: b.e, m: maximos.get(Math.floor(b.utc / passoExt) * passoExt) || { i: null, e: null, c: null } }));
+        if (juntar) return { k, acima: lado(baldes.map(b => [b.utc, b.i + b.e, b.m.c]), passo), abaixo: lado([], passo) };
         // Cada lado só se desenha quando houve alguma coisa nele: sem isso, ficava uma linha em cima do zero.
         return { k, acima: lado(baldes.filter(b => b.i || b.m.i || !b.e).map(b => [b.utc, b.i, b.m.i]), passo), abaixo: lado(baldes.filter(b => b.e || b.m.e).map(b => [b.utc, b.e, b.m.e]), passo) };
       });

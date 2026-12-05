@@ -291,8 +291,10 @@ static uint32_t aelAparenteDosExtremos(const ExtremosEletricos& x, uint8_t serie
   const ExtremoEletrico& importada = x.importadaMaxima[serie];
   const ExtremoEletrico& exportada = x.exportadaMaxima[serie];
   if (!importada.existe && !exportada.existe) return REGISTO_SEM_VALOR;
-  return eletricoJuntarAparente(importada.existe ? importada.valor : 0, exportada.existe ? exportada.valor : 0,
-                                SEGUNDOS_SEM_VALOR);
+  const uint32_t i = importada.existe ? importada.valor : 0;
+  const uint32_t e = exportada.existe ? exportada.valor : 0;
+  const bool     comTotal = aelTrifasico && serie == SERIE_TOTAL && x.totalMaximo.existe;
+  return eletricoJuntarAparente(i, e, comTotal ? eletricoPontoDoTotal(i, e, x.totalMaximo.valor) : SEGUNDOS_SEM_VALOR);
 }
 
 static void aelMontarMinuto(const MinutoEletrico& m, uint8_t* bytes) {
@@ -351,10 +353,13 @@ static void aelMontarExtremos(const ExtremosEletricos& x, uint8_t* bytes) {
 
 static void aelLerAparenteDosExtremos(const uint8_t* bytes, uint8_t serie, int64_t utc, ExtremosEletricos& x) {
   uint32_t importada = 0, exportada = 0;
-  uint8_t  segundos  = 0;
-  if (!eletricoSepararAparente(aelLer32(bytes), importada, exportada, segundos)) return;
+  uint8_t  ponto     = 0;
+  if (!eletricoSepararAparente(aelLer32(bytes), importada, exportada, ponto)) return;
   x.importadaMaxima[serie] = aelExtremoDoFicheiro(importada, REGISTO_SEM_VALOR, utc);
   x.exportadaMaxima[serie] = aelExtremoDoFicheiro(exportada, REGISTO_SEM_VALOR, utc);
+  if (serie == SERIE_TOTAL) {
+    x.totalMaximo = aelExtremoDoFicheiro(eletricoTotalDoPonto(importada, exportada, ponto), REGISTO_SEM_VALOR, utc);
+  }
 }
 
 static bool aelDescodificarExtremos(const uint8_t* bytes, int64_t utc, ExtremosEletricos& x) {
@@ -439,16 +444,16 @@ static void aelExtremosFechados(void*, const ExtremosEletricos& x) {
     else                          aelUltimosExtremosTensaoMaxima[f]->semValor();
   }
   for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
-    const ExtremoEletrico maxima = eletricoAparenteMaxima(x, s);
+    const ExtremoEletrico maxima = eletricoAparenteMaxima(x, s, aelLigacoes().contaExportacao);
     if (maxima.existe) aelUltimosExtremosAparenteMaxima[s]->definir(maxima.valor);
     else               aelUltimosExtremosAparenteMaxima[s]->semValor();
   }
 }
 
-static const LigacoesDoMotorEletrico AEL_LIGACOES = {nullptr, aelHoraLegal, aelMinutoFechado,
-                                                     aelExtremosFechados};
+//  Só o contaExportacao muda, e só no arranque: vem do parâmetro (aelPreparar).
+static LigacoesDoMotorEletrico aelLigacoesDoMotor = {nullptr, aelHoraLegal, aelMinutoFechado, aelExtremosFechados};
 
-static const LigacoesDoMotorEletrico& aelLigacoes() { return AEL_LIGACOES; }
+static const LigacoesDoMotorEletrico& aelLigacoes() { return aelLigacoesDoMotor; }
 
 // ---------------------------------------------------------------------------
 //  Os indicadores
@@ -482,7 +487,7 @@ static void aelDefinirTensao(CampoDaTensao* campo, const ExtremoEletrico& e) {
 static void aelPublicarIndicadores(int64_t agoraUtc) {
   for (uint8_t a = 0; a < NUMERO_DE_AMBITOS_ELETRICOS; a++) {
     IndicadoresEletricos r;
-    eletricoIndicadores(aelDias, AEL_LIGACOES, DIAS_DOS_AMBITOS_ELETRICOS[a], agoraUtc, &aelMotor, r);
+    eletricoIndicadores(aelDias, aelLigacoes(), DIAS_DOS_AMBITOS_ELETRICOS[a], agoraUtc, &aelMotor, r);
     Dado<int64_t, false>& inicio =
         (a == AMBITO_ELETRICO_HOJE) ? aelTrabalho.hojeInicioEmUtc : aelTrabalho.ultimos30DiasInicioEmUtc;
     if (r.inicioUtc > 0) inicio.definir(r.inicioUtc);
@@ -773,8 +778,9 @@ static void aelPreparar(const RetratoDoMundo& mundo) {
                                                   aelTolerancia);
   }
 
+  aelLigacoesDoMotor.contaExportacao = d.controloDaExportacaoNoIcp.valor;
   ParametrosDoMotorEletrico p = {aelTrifasico, d.minimoDeAmostrasPorMedia.valor};
-  eletricoIniciar(aelMotor, p, AEL_LIGACOES);
+  eletricoIniciar(aelMotor, p, aelLigacoes());
   eletricoLimparResumos(aelDias);
 
   for (uint8_t f = 0; f < ELETRICO_FASES; f++) aelUltimaTensao[f] = 0;
@@ -881,7 +887,7 @@ static void aelReconstruir(int64_t agoraUtc) {
                                retomarExtremos  = true;
                                return;
                              }
-                             eletricoSomarExtremos(aelDias, AEL_LIGACOES, x, true, &diaDosExtremos);
+                             eletricoSomarExtremos(aelDias, aelLigacoes(), x, true, &diaDosExtremos);
                            });
     if (falhouNosExtremos) {
       registarLog(LOG_AVISO, LOG_RECONSTRUCAO_ELETRICA_FALHOU, (int32_t)aelFamiliaDosExtremos());
@@ -897,13 +903,13 @@ static void aelReconstruir(int64_t agoraUtc) {
                                retomarMinuto  = true;
                                return;
                              }
-                             eletricoSomarMinuto(aelDias, AEL_LIGACOES, m, &diaDosMinutos);
+                             eletricoSomarMinuto(aelDias, aelLigacoes(), m, &diaDosMinutos);
 
                              //  A média também como extremo, adaptado: preenche os
                              //  intervalos que perderam os extremos.
                              ExtremosEletricos x;
                              eletricoExtremosDoMinuto(m, x);
-                             eletricoSomarExtremos(aelDias, AEL_LIGACOES, x, false, &diaDosMinutos);
+                             eletricoSomarExtremos(aelDias, aelLigacoes(), x, false, &diaDosMinutos);
 
                              if (utc < desdeDaPotenciaMinima) return;
                              int64_t instante = 0;

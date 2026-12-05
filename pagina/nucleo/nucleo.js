@@ -146,11 +146,19 @@ const Pulso = (() => {
   // O que cada fase pode usar, em VA: um terço da contratada. Sem valor quando o contador só controla a
   // soma das fases (até 6,9 kVA, de fábrica).
   P.fasesControladas = va => M.tri && !(M.icp.soASoma && va <= M.icp.somaAte);
-  // A parte da aparente que conta para a contratada: a das séries a consumir (a ativa não é negativa).
-  // ap e at são as listas [total, fase 1, 2, 3]; f é a série.
-  P.aparenteQueConta = (ap, at, f) => {
-    const daFase = i => at[i] < 0 && !M.icp.exportacao ? 0 : ap[i];
-    return f || !M.tri || M.icp.exportacao || [1, 2, 3].some(i => ap[i] == null) ? daFase(f) : daFase(1) + daFase(2) + daFase(3);
+  // A aparente de uma série (0 é o total, 1 a 3 as fases), como o contador a trata: a consumir e a injetar em
+  // separado, sem nunca as somar. Mostra-se só o consumo, ou o maior dos dois sentidos se o contador controlar a
+  // exportação; a casa que só injeta mostra o que injeta. conta é a parte que se compara com a contratada.
+  // x são os valores dos NUMEROS_DA_APARENTE. O total vem dos dois valores do contador; num que não os dê, das fases.
+  P.NUMEROS_DA_APARENTE = [177, 178, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008];
+  P.aparenteAgora = (x, f) => {
+    const da = i => x[1005 + i] == null ? null : x[1001 + i] < 0 ? [0, x[1005 + i]] : [x[1005 + i], 0];
+    let s = da(f);
+    if (!f && x[177] != null) s = [x[177], x[178] || 0];
+    else if (!f && M.tri && [1, 2, 3].every(da)) s = [1, 2, 3].map(da).reduce((a, b) => [a[0] + b[0], a[1] + b[1]]);
+    if (!s) return { va: null, conta: null, injeta: false };
+    const injeta = M.icp.exportacao ? s[1] > s[0] : !s[0] && s[1] > 0;
+    return { va: s[injeta ? 1 : 0], conta: M.icp.exportacao ? Math.max(...s) : s[0], injeta };
   };
   P.limitePorFase = () => M.kva && P.fasesControladas(M.kva * 1000) ? M.kva * 1000 / 3 : null;
   P.lerMundo = lerMundo;
