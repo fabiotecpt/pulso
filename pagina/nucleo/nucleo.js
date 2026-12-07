@@ -160,6 +160,14 @@ const Pulso = (() => {
     const injeta = M.icp.exportacao ? s[1] > s[0] : !s[0] && s[1] > 0;
     return { va: s[injeta ? 1 : 0], conta: M.icp.exportacao ? Math.max(...s) : s[0], injeta };
   };
+  // O que conta para a contratada, para um ⓘ: o nome do controlo é o rótulo do 15008, o mesmo da Configuração
+  // (quem o mostrar pede antes a descrição dele).
+  P.textoDoQueConta = () => {
+    const r = (P.descricao(15008) || {}).rotulo, nome = r ? `«${r}»` : 'controlo da exportação';
+    return M.icp.exportacao
+      ? `Contam a potência consumida e a injetada, porque o ${nome} está ligado. O contador vigia cada uma em separado, e mostra-se a maior, que é a que está mais perto do corte.`
+      : `Conta só a potência consumida, porque o ${nome} está desligado: o contador não corta a luz pela potência injetada.`;
+  };
   P.limitePorFase = () => M.kva && P.fasesControladas(M.kva * 1000) ? M.kva * 1000 / 3 : null;
   P.lerMundo = lerMundo;
   // O fuso da região, para a hora legal no browser (a conversão provisória: a página, nas gerais).

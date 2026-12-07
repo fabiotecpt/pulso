@@ -14,7 +14,7 @@ Pulso.seccao({
     const fase = n => [n + 1, n + 2, n + 3];
     const N = {
       ativa: 1001, fases: [1002, 1003, 1004], aparente: 1005, aparenteF: [1006, 1007, 1008],
-      sentidos: [177, 178], maxHoje: 15210, maxHojeF: [15250, 15290, 15330],
+      sentidos: [177, 178], icp: 15008, maxHoje: 15210, maxHojeF: [15250, 15290, 15330],
       // o consumo fantasma: a ativa mínima da última janela que fechou, e as horas da janela (incluídas)
       fantasma: 15071, fantasmaF: [15073, 15075, 15077], janelaInicio: 15002, janelaFim: 15003,
       v: [108, 110, 112], i: [109, 111, 113], freq: 127, fp: 123, fpF: fase(123),
@@ -105,15 +105,15 @@ Pulso.seccao({
     // Todos os cartões em duas colunas, e cada um encosta ao de cima, sem vazios: à esquerda a potência
     // ativa, o Dinheiro e a Rede; à direita a aparente, o Hoje e a Casa. No telemóvel, uma coluna só,
     // pela ordem (o style order).
-    const elAtiva = h('div', { class: 'cartao' }, topo('Potência ativa', 'energia', vivo), h('div', { class: 'meio' }, fluxo), elFantasma);
+    const DESFASADAS = 'O contador não dá todas as grandezas no mesmo instante: lê-as uma a seguir à outra. Por isso, por momentos, os valores podem não bater certo entre si, sobretudo quando se liga ou desliga um aparelho.';
+    const infoAtiva = P.botaoInfo(DESFASADAS, { abaixo: true }), infoAparente = EXP ? P.botaoInfo(P.textoDoQueConta(), { abaixo: true }) : null, infoRede = P.botaoInfo(DESFASADAS, { abaixo: true });
+    const elAtiva = h('div', { class: 'cartao' }, topo(['Potência ativa', infoAtiva], 'energia', vivo), h('div', { class: 'meio' }, fluxo), elFantasma);
     P.add(v, P.cabeca('Resumo', 'Visão geral da sua ligação'));
     P.add(v, h('div', { class: 'cartoes' },
       h('div', { class: 'coluna' }, elAtiva, elDinheiro, elRede), h('div', { class: 'coluna' }, elAparente, elHoje, elCasa)));
     [elAtiva, elAparente, elDinheiro, elHoje, elRede, elCasa].forEach((el, i) => { el.style.order = i; });
     const marca = h('div', { class: 'pe' }, P.marcaDaSubscricao());
     // As explicações criam-se uma vez: refeitas a cada leitura, o balão fechava-se sozinho.
-    const DESFASADAS = 'O contador não dá todas as grandezas no mesmo instante: lê-as uma a seguir à outra. Por isso, por momentos, os valores podem não bater certo entre si, sobretudo quando se liga ou desliga um aparelho.';
-    const infoAparente = P.botaoInfo(DESFASADAS, { abaixo: true }), infoRede = P.botaoInfo(DESFASADAS, { abaixo: true });
     // O consumo fantasma: o texto do ⓘ diz as horas da janela, lidas dos parâmetros.
     const infoFantasma = P.botaoInfo('', { fundo: true });
     function explicarFantasma(ini, fim) {

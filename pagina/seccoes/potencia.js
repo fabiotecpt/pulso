@@ -26,6 +26,9 @@ Pulso.seccao({
     }
     // As explicações criam-se uma vez: refeitas a cada leitura, o balão fechava-se sozinho.
     const infos = series.map(() => P.botaoInfo(P.textoDoFantasma(), { abaixo: true }));
+    // O que conta para a contratada, só quando há o que injetar.
+    if (M.exporta) await P.api.descrever([15008]);
+    const infosDoQueConta = series.map(() => M.exporta ? P.botaoInfo(P.textoDoQueConta(), { abaixo: true }) : null);
     const cartao = (rot, valor, uni, nota, alto) => h('div', { class: 'mos' }, h('small', {}, rot), h('div', { class: 'v' + (alto ? ' alto' : '') }, valor, h('em', {}, uni)), nota ? h('div', { class: 'd' }, nota) : null);
     async function lerCartoes() {
       const { v: x, nascimentos } = await P.api.estados(numeros);
@@ -37,7 +40,7 @@ Pulso.seccao({
         const notas = (...t) => { const s = t.filter(Boolean).join(' · '); return s ? s[0].toUpperCase() + s.slice(1) : null; };
         const [hoje, mes] = await Promise.all([n.hMax, n.mMax].map(k => M.exporta && x[k] != null ? R.sentidoDoMaximo(nascimentos[k], f) : null));
         P.troca(elCartoes[f],
-          cartao('Agora', P.aparente(a.va), UNI, notas(M.exporta && a.va ? (a.injeta ? 'a injetar' : 'a consumir') : null, lim && a.conta != null && (a.conta || !a.injeta) ? `${Math.round(a.conta / lim * 100)} % da contratada` : null), lim > 0 && a.conta > lim),
+          cartao(['Agora', infosDoQueConta[f]], P.aparente(a.va), UNI, notas(M.exporta && a.va ? (a.injeta ? 'a injetar' : 'a consumir') : null, lim && a.conta != null && (a.conta || !a.injeta) ? `${Math.round(a.conta / lim * 100)} % da contratada` : null), lim > 0 && a.conta > lim),
           cartao('Máximo de hoje', P.aparente(x[n.hMax]), UNI, notas(hoje, `média ${va(x[n.hMed])}`), lim > 0 && x[n.hMax] > lim),
           cartao('Máximo em 30 dias', P.aparente(x[n.mMax]), UNI, notas(mes, `média ${va(x[n.mMed])}`), lim > 0 && x[n.mMax] > lim),
           cartao(['Consumo fantasma', infos[f]], w[0], w[1]));

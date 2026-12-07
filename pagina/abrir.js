@@ -129,16 +129,14 @@ function simularEstados(corpoTexto, pedidos) {
     if (p != null) {
       const alvo = sentido === 'exportar' && exporta() ? -Math.abs(p || 1500) : Math.abs(p);
       muda[1001] = { existe: true, valor: alvo };
-      if (tri()) {
-        const fases = alvo < 0 ? [alvo * 1.3, -alvo * 0.2, -alvo * 0.1] : PESOS_DA_APARENTE.map(w => alvo * w);
-        fases.forEach((v, f) => { muda[1002 + f] = { existe: true, valor: Math.round(v) }; });
-      }
-      // a aparente nos dois sentidos: a de cada fase vai para o sentido dela
-      const s = valorDe(1005);
-      if (s != null) {
-        const injetada = alvo >= 0 ? 0 : tri() ? Math.round(s * PESOS_DA_APARENTE[0]) : s;
-        muda[177] = { existe: true, valor: s - injetada }; muda[178] = { existe: true, valor: injetada };
-      }
+      // A aparente acompanha a ativa: cada fase com o fator de potência da bancada, e nunca abaixo da ativa.
+      // Cada sentido soma as fases que estão nele, sem descontar as do outro.
+      const s = valorDe(1005), razao = s && p ? Math.max(1, s / Math.abs(p)) : 1 / 0.95;
+      const fases = !tri() ? [alvo] : alvo < 0 ? [alvo * 1.3, -alvo * 0.2, -alvo * 0.1] : PESOS_DA_APARENTE.map(w => alvo * w);
+      const ap = fases.map(v => Math.round(Math.abs(v) * razao)), soma = sentidoDe => ap.reduce((t, a, f) => t + (sentidoDe(fases[f]) ? a : 0), 0);
+      if (tri()) fases.forEach((v, f) => { muda[1002 + f] = { existe: true, valor: Math.round(v) }; muda[1006 + f] = { existe: true, valor: ap[f] }; });
+      muda[1005] = { existe: true, valor: ap.reduce((t, a) => t + a, 0) };
+      muda[177] = { existe: true, valor: soma(v => v >= 0) }; muda[178] = { existe: true, valor: soma(v => v < 0) };
       if (alvo < 0) muda[21024] = { existe: true, valor: Math.round(-alvo / 10) };   // milésimos de €/h, a 0,10 €/kWh
     }
   }
