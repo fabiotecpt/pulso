@@ -122,6 +122,7 @@ typedef Dado<uint32_t, true>       CampoDaAparente;
 typedef Dado<uint16_t, false>      CampoDecimas;
 typedef Dado<uint32_t, false>      CampoVa;
 typedef Dado<OrigemDoValor, false> CampoDaOrigem;
+typedef Dado<SentidoDaAparente, false> CampoDoSentido;
 
 static void* aelIndicador[NUMERO_DE_AMBITOS_ELETRICOS][ELETRICO_SERIES][NUMEROS_POR_SERIE_ELETRICA];
 
@@ -518,6 +519,11 @@ static void aelPublicarIndicadores(int64_t agoraUtc) {
         else                 maxima->semValor();
       }
       aelDefinirOrigem(aelCampo<CampoDaOrigem>(a, s, INDICADOR_APARENTE_MAXIMA_ORIGEM), p.maxima);
+      CampoDoSentido* sentido = aelCampo<CampoDoSentido>(a, s, INDICADOR_APARENTE_MAXIMA_SENTIDO);
+      if (sentido != nullptr) {
+        if (p.maxima.existe) sentido->definir(p.maxima.injetada ? APARENTE_INJETADA : APARENTE_CONSUMIDA);
+        else                 sentido->semValor();
+      }
       CampoVa* media = aelCampo<CampoVa>(a, s, INDICADOR_APARENTE_MEDIA);
       if (media != nullptr) {
         if (p.temMedia) media->definir(p.media);
@@ -795,6 +801,7 @@ static void aelPreparar(const RetratoDoMundo& mundo) {
   if (aelContratada > 0) {
     d.limiarDoIcp.definir((uint32_t)eletricoLimiarDoIcp(aelTolerancia, aelContratada));
     if (aelTrifasico && aelLimitePorFase > 0) {
+      d.limiteDoIcpPorFase.definir((uint32_t)aelLimitePorFase);
       d.limiarDoIcpPorFase.definir((uint32_t)eletricoLimiarDoIcp(aelTolerancia, aelLimitePorFase));
     }
   }

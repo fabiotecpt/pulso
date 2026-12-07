@@ -72,7 +72,7 @@ const Pulso = (() => {
   async function pedir(caminho, opcoes = {}) {
     let r;
     try { r = await fetch(caminho, { cache: 'no-store', ...opcoes }); }
-    catch (e) { throw new Error('Sem resposta do Mostrador'); }
+    catch (e) { throw new Error('Sem resposta do Monitor'); }
     if (!r.ok) { const t = await r.text().catch(() => ''); throw new Error(`${r.status}: ${t.slice(0, 200) || r.statusText}`); }
     return r;
   }
@@ -143,8 +143,10 @@ const Pulso = (() => {
       icp: { exportacao: v[15008] === true, soASoma: v[15009] !== false, somaAte: v[15017] ?? 6900 } });
     return M;
   }
-  // O que cada fase pode usar, em VA: um terço da contratada. Sem valor quando o contador só controla a
-  // soma das fases (até 6,9 kVA, de fábrica).
+  // Se o contador controla cada fase numa contratada va: não, quando só controla a soma das fases (até
+  // 6,9 kVA, de fábrica). Só para simular outras contratadas; a de agora tem o limite por fase do Mostrador
+  // (limiteDoIcpPorFase, 15089), que não existe quando as fases não contam.
+  P.LIMITE_POR_FASE = 15089;
   P.fasesControladas = va => M.tri && !(M.icp.soASoma && va <= M.icp.somaAte);
   // A aparente de uma série (0 é o total, 1 a 3 as fases), como o contador a trata: a consumir e a injetar em
   // separado, sem nunca as somar. Mostra-se só o consumo, ou o maior dos dois sentidos se o contador controlar a
@@ -165,10 +167,40 @@ const Pulso = (() => {
   P.textoDoQueConta = () => {
     const r = (P.descricao(15008) || {}).rotulo, nome = r ? `«${r}»` : 'controlo da exportação';
     return M.icp.exportacao
-      ? `Contam a potência consumida e a injetada, porque o ${nome} está ligado. O contador vigia cada uma em separado, e mostra-se a maior, que é a que está mais perto do corte.`
+      ? `Contam a potência consumida e a injetada, porque o ${nome} está ligado. O contador vigia cada uma em separado, e mostra-se a maior.`
       : `Conta só a potência consumida, porque o ${nome} está desligado: o contador não corta a luz pela potência injetada.`;
   };
-  P.limitePorFase = () => M.kva && P.fasesControladas(M.kva * 1000) ? M.kva * 1000 / 3 : null;
+  // O sentido de um máximo publicado (o sentidoDaAparente, no número seguinte ao da origem), em texto. Sem
+  // exportação há um só sentido, e não se diz.
+  P.sentidoDoMaximo = s => !M.exporta || !s ? null : s === 'injetada' ? 'a injetar' : 'a consumir';
+  // Quando aconteceu um máximo, pelo nascimento dele: só a hora se foi hoje, e o dia e a hora se não.
+  P.quandoDoMaximo = iso => {
+    if (!iso) return null;
+    const ms = Date.parse(iso), hora = P.horaLegal(ms, { hour: '2-digit', minute: '2-digit' });
+    const dia = o => P.horaLegal(o, { year: 'numeric', month: '2-digit', day: '2-digit' });
+    // O dia e o mês pedem-se em separado: juntos, o pt-PT escreve 17/11, e não 17 nov.
+    return dia(ms) === dia(P.agoraUtc() * 1000) ? `às ${hora}` : `${P.horaLegal(ms, { day: 'numeric' })} ${P.horaLegal(ms, { month: 'short' })}, ${hora}`;
+  };
+  // A bolinha do "Ao vivo": diz a idade da leitura sem mostrar números. Pisca quando chega uma leitura nova
+  // do contador (muda o nascimento da potenciaAtiva, 1001), fica cinzenta quando a leitura tem mais de
+  // IDADE_MAXIMA_S, e vermelha quando o Mostrador não responde (falhou).
+  P.aoVivo = () => {
+    const IDADE_MAXIMA_S = 30, ponto = h('span', { class: 'ponto-vivo' }), texto = h('span', {}, 'Ao vivo');
+    const el = h('span', { class: 'vivo' }, ponto, texto);
+    let ultimo = null;
+    el.leu = nascimento => {
+      const idade = nascimento ? P.agoraUtc() - Date.parse(nascimento) / 1000 : Infinity;
+      ponto.classList.remove('parado');
+      ponto.classList.toggle('velho', idade > IDADE_MAXIMA_S);
+      texto.textContent = idade > IDADE_MAXIMA_S ? 'Sem leituras novas' : 'Ao vivo';
+      if (nascimento && nascimento !== ultimo) {
+        ultimo = nascimento;
+        ponto.classList.remove('pisca'); void ponto.offsetWidth; ponto.classList.add('pisca');
+      }
+    };
+    el.falhou = () => { ponto.classList.remove('velho'); ponto.classList.add('parado'); texto.textContent = 'Sem resposta'; };
+    return el;
+  };
   P.lerMundo = lerMundo;
   // O fuso da região, para a hora legal no browser (a conversão provisória: a página, nas gerais).
   P.fuso = () => ({ madeira: 'Atlantic/Madeira', acores: 'Atlantic/Azores' })[M.regiao] || 'Europe/Lisbon';
@@ -201,9 +233,16 @@ const Pulso = (() => {
   // abaixo: o balão abre para baixo do título (num cartão do topo da página, para cima sairia do ecrã);
   // fundo: abre por baixo do cartão (para uma linha no fundo dele).
   P.botaoInfo = (texto, { abaixo = false, fundo = false } = {}) => {
-    const b = h('button', { type: 'button', class: 'info com-balao', 'aria-label': 'Informação', 'aria-expanded': 'false',
-      onclick: e => { e.stopPropagation(); b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); } },
-      P.svg('info', 16), h('div', { class: 'balao' + (abaixo ? ' abaixo' : '') + (fundo ? ' fundo' : ''), role: 'tooltip' }, texto));
+    const balao = h('div', { class: 'balao' + (abaixo ? ' abaixo' : '') + (fundo ? ' fundo' : ''), role: 'tooltip' }, texto);
+    // O balão abre para o lado onde cabe: o que sairia pela esquerda da secção (para trás da barra) vira-se.
+    const virar = () => requestAnimationFrame(() => {
+      balao.classList.remove('vira');
+      const limite = (document.getElementById('main') || document.body).getBoundingClientRect().left;
+      if (balao.getBoundingClientRect().left < limite + 4) balao.classList.add('vira');
+    });
+    const b = h('button', { type: 'button', class: 'info com-balao', 'aria-label': 'Informação', 'aria-expanded': 'false', onmouseenter: virar, onfocus: virar,
+      onclick: e => { e.stopPropagation(); b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); virar(); } },
+      P.svg('info', 16), balao);
     return b;
   };
   // O que é o consumo fantasma, com as horas da janela (as duas incluídas: 3 e 4 é das 03:00 às 04:59).
@@ -230,7 +269,7 @@ const Pulso = (() => {
     await fetch('/simular?sentido=' + encodeURIComponent(s), { method: 'POST' });
     await lerSimulador(); abrir(atual, true);
   };
-  P.SENTIDOS = { mostrador: 'O do Mostrador', importar: 'A importar', exportar: 'A exportar' };
+  P.SENTIDOS = { mostrador: 'O do Monitor', importar: 'A importar', exportar: 'A exportar' };
   P.MAX_DIAS_SEM_SUBSCRICAO = 31;
   // Ver como num telemóvel: a página abre-se dentro de si própria, numa moldura do tamanho de um
   // telemóvel, para as regras de largura do CSS valerem como lá. Só no PC, e guarda-se neste browser.
@@ -322,7 +361,7 @@ const Pulso = (() => {
     h('div', { class: 'row' }, direita, P.avisosDoSimulador()));
   P.nomeDoMundo = m => ({ mono: 'monofásico sem exportação', mono_exp: 'monofásico com exportação', tri: 'trifásico sem exportação', tri_exp: 'trifásico com exportação' })[m] || m;
   // A roda que cresce com a leitura: andar(fração de 0 a 1). Sem fração, gira.
-  P.roda = (texto = 'A ler do Mostrador') => {
+  P.roda = (texto = 'A ler do Monitor') => {
     const el = h('div', { class: 'leitura', role: 'status' });
     el.innerHTML = '<svg viewBox="0 0 60 60" width="60" height="60" aria-hidden="true"><circle cx="30" cy="30" r="25"/><circle class="cheio" cx="30" cy="30" r="25" pathLength="100" transform="rotate(-90 30 30)"/></svg>';
     const rot = h('span', {}, texto + '…'); el.append(rot);
@@ -330,8 +369,8 @@ const Pulso = (() => {
     el.andar(0);
     return el;
   };
-  P.carregar = (texto = 'A ler do Mostrador…') => h('div', { class: 'carregar' }, texto);
-  P.falha = e => h('div', { class: 'falha', role: 'alert' }, 'Não foi possível ler do Mostrador. ', h('span', { style: 'font-weight:400' }, e && e.message || String(e)));
+  P.carregar = (texto = 'A ler do Monitor…') => h('div', { class: 'carregar' }, texto);
+  P.falha = e => h('div', { class: 'falha', role: 'alert' }, 'Não foi possível ler do Monitor. ', h('span', { style: 'font-weight:400' }, e && e.message || String(e)));
 
   async function abrir(id, forcar) {
     const s = SECCOES.find(x => x.id === id) || SECCOES[0];

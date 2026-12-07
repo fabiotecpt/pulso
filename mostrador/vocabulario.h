@@ -391,6 +391,7 @@ enum IndicadorEletrico : uint8_t {
   INDICADOR_APARENTE_MAXIMA                = 10,   // das leituras, em VA
   INDICADOR_APARENTE_MAXIMA_ORIGEM         = 11,
   INDICADOR_APARENTE_MEDIA                 = 12,   // aritmética, das médias de 1 min
+  INDICADOR_APARENTE_MAXIMA_SENTIDO        = 13,   // consumida ou injetada
   INDICADOR_TEMPO_CONHECIDO_TENSAO_MINIMA  = 20,   // em décimas de %
   INDICADOR_TEMPO_CONHECIDO_TENSAO_MAXIMA  = 21,
   INDICADOR_TEMPO_CONHECIDO_TENSAO_MEDIA   = 22,

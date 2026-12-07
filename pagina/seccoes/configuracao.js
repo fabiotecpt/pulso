@@ -19,8 +19,8 @@ Pulso.seccao({
           'A bancada é monofásica com exportação, e passa tal como está. Os outros três inventam as fases e tiram a exportação a partir dela: servem para ver a página, e não provam nada sobre esses contadores.'),
         escolha('O sentido', Object.entries(P.SENTIDOS), P.pc.sentido || 'mostrador', s => P.mudarSentido(s),
           'Força a ativa a importar ou a exportar, para ver os dois efeitos na página. A exportar, num trifásico, uma fase injeta e as outras consomem, e o "rende agora" calcula-se a 0,10 €/kWh. Sem exportação no mundo, a exportar não se aplica.'),
-        escolha('A subscrição', [['mostrador', 'A do Mostrador'], ['ativa', 'Ativa'], ['inativa', 'Inativa']], P.subscricaoForcada(), s => { P.guardar('sim.subscricao', s); P.reabrir(); },
-          `Por omissão, a do Mostrador (agora ${P.mundo.subscricao ? 'ativa' : 'inativa'}). Ativa ou inativa forçam-na só nesta página e neste browser, para ensaiar: o Mostrador não muda.`),
+        escolha('A subscrição', [['mostrador', 'A do Monitor'], ['ativa', 'Ativa'], ['inativa', 'Inativa']], P.subscricaoForcada(), s => { P.guardar('sim.subscricao', s); P.reabrir(); },
+          `Por omissão, a do Monitor (agora ${P.mundo.subscricao ? 'ativa' : 'inativa'}). Ativa ou inativa forçam-na só nesta página e neste browser, para ensaiar: o Monitor não muda.`),
         escolha('Ver como num telemóvel', [['', 'Não'], ...P.TAMANHOS_DE_TELEMOVEL.map(t => [String(t[0]), `${t[2]}, ${t[0]} × ${t[1]}`])], String((P.telemovel() || [''])[0]),
           k => P.mudarTelemovel(P.TAMANHOS_DE_TELEMOVEL.find(t => String(t[0]) === k) || null),
           'A página abre dentro de uma moldura com a largura e a altura de um telemóvel, e porta-se como lá. Também se liga e desliga pelo ícone do telemóvel, na barra.'),
@@ -102,27 +102,48 @@ Pulso.seccao({
     function atualizarBarra() {
       const invalidos = [...mudancas.values()].filter(x => x === undefined).length, n = mudancas.size;
       barra.hidden = n === 0;
-      P.troca(barra, h('span', {}, invalidos ? `${invalidos} valor${invalidos > 1 ? 'es' : ''} por corrigir` : `${n} alteraç${n > 1 ? 'ões' : 'ão'} por gravar. Gravar reinicia o Mostrador.`),
+      P.troca(barra, h('span', {}, invalidos ? `${invalidos} valor${invalidos > 1 ? 'es' : ''} por corrigir` : `${n} alteraç${n > 1 ? 'ões' : 'ão'} por gravar. Gravar reinicia o Monitor.`),
         h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => P.reabrir() }, 'Desfazer'),
           h('button', { class: 'btn sm pri', disabled: !!invalidos, onclick: confirmar }, 'Gravar e reiniciar')));
     }
     function confirmar() {
-      P.troca(barra, h('span', {}, 'O Mostrador grava e reinicia: fica uns segundos sem responder. Continuar?'),
+      P.troca(barra, h('span', {}, 'O Monitor grava e reinicia: fica uns segundos sem responder. Continuar?'),
         h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: atualizarBarra }, 'Cancelar'), h('button', { class: 'btn sm pri', onclick: gravar }, 'Sim, gravar')));
     }
     async function gravar() {
       const corpo = {}; for (const [n, x] of mudancas) corpo[n] = x;
       P.troca(barra, P.carregar('A gravar…'));
+      // O tempo desde o arranque (tempoDesdeOArranqueMs, 8005) antes de gravar: o Monitor voltou quando ele
+      // recomeça e a API responde (um 503, ainda a arrancar, conta como não ter voltado). Uma resposta antes
+      // do reinício traz o tempo a crescer, e não recarrega a página.
+      const TEMPO = 8005, ESPERA_S = 180;
+      let antes = null;
+      try { antes = (await P.api.estados([TEMPO])).v[TEMPO] ?? null; } catch (e) { /* sem o tempo, basta a resposta */ }
       try { await P.api.post('/api/configuracao', JSON.stringify(corpo)); }
-      catch (e) { P.troca(barra, h('span', {}, 'O Mostrador recusou: ' + e.message), h('button', { class: 'btn sm', onclick: atualizarBarra }, 'Voltar')); return; }
-      P.troca(barra, P.carregar('Gravado. À espera de que o Mostrador volte…'));
-      const t0 = Date.now();
-      const espera = async () => {
-        await new Promise(r => setTimeout(r, 3000));
-        try { await P.api.estados([8001]); location.reload(); }
-        catch (e) { if (Date.now() - t0 < 90000) espera(); else P.troca(barra, h('span', {}, 'O Mostrador não voltou em 90 s. Recarregue a página mais tarde.')); }
-      };
-      espera();
+      catch (e) { P.troca(barra, h('span', {}, 'O Monitor recusou: ' + e.message), h('button', { class: 'btn sm', onclick: atualizarBarra }, 'Voltar')); return; }
+      esperar();
+      // A contagem decrescente; no fim, a pergunta para tentar outra vez.
+      function esperar() {
+        const t0 = Date.now(), texto = h('span', {});
+        P.troca(barra, h('div', { class: 'carregar' }, texto));
+        const contar = () => {
+          const falta = Math.max(0, ESPERA_S - Math.floor((Date.now() - t0) / 1000));
+          texto.textContent = `Gravado. À espera de que o Monitor volte… ${Math.floor(falta / 60)}:${String(falta % 60).padStart(2, '0')}`;
+        };
+        contar();
+        const relogio = setInterval(contar, 1000);
+        const tentar = async () => {
+          if (!barra.isConnected) { clearInterval(relogio); return; }
+          try {
+            const agora = (await P.api.estados([TEMPO])).v[TEMPO];
+            if (agora != null && (antes == null || agora < antes)) { clearInterval(relogio); location.reload(); return; }
+          } catch (e) { /* ainda não voltou */ }
+          if (Date.now() - t0 < ESPERA_S * 1000) { setTimeout(tentar, 2000); return; }
+          clearInterval(relogio);
+          P.troca(barra, h('span', {}, 'Está a demorar mais do que o costume.'), h('button', { class: 'btn sm pri', onclick: esperar }, 'Tentar outra vez'));
+        };
+        setTimeout(tentar, 2000);
+      }
     }
   }
 });

@@ -72,7 +72,8 @@ static const uint16_t ELETRICO_DIAS_DOS_RESUMOS = 31;
 //  deste arranque, com o instante dela; o de um ficheiro tem o início do
 //  intervalo de 5 min e o instante a zero. Adaptado é o que veio de uma
 //  média de 1 min, e não de leituras: uma origem indireta. Num empate, fica
-//  o mais recente; no mesmo segundo, a leitura ganha à média.
+//  o mais recente; no mesmo segundo, a leitura ganha à média. Injetada só se
+//  marca na aparente que conta, quando o maior sentido foi o exportado.
 struct ExtremoEletrico {
   bool     existe;
   bool     medido;
@@ -80,6 +81,7 @@ struct ExtremoEletrico {
   int64_t  utc;
   int64_t  instanteEmMs;   // 0 = do ficheiro
   bool     adaptado;
+  bool     injetada;
 };
 
 //  Um minuto fechado: as médias, como vão para o ficheiro. A aparente vai

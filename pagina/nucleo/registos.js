@@ -139,20 +139,6 @@
   // em que ponto está entre o maior dos dois e a soma deles; sem eles, é o maior.
   const nosCabos = x => { const maior = Math.max(x.i, x.e), menor = Math.min(x.i, x.e); return x.seg > 62 ? maior : maior + Math.round(menor * x.seg / 62); };
 
-  // O sentido em que aconteceu um máximo publicado. Só se a exportação contar para o disjuntor é que pode ser a
-  // injetar, e vê-se no registo dos 5 min em que aconteceu (o nascimento dele). fase: 0 é o total.
-  const sentidos = new Map();
-  async function sentidoDoMaximo(nascimento, fase) {
-    if (!P.mundo.icp.exportacao) return 'a consumir';
-    if (!nascimento) return null;
-    const t = Math.floor(Date.parse(nascimento) / 300000) * 300, k = t + '|' + fase;
-    if (sentidos.has(k)) return sentidos.get(k);
-    const [r] = await lerBloco(P.mundo.tri ? 'tri_extremos' : 'mono_extremos', t, 1).catch(() => []), x = r && (fase ? r.smax[fase - 1] : r.smaxTotal);
-    const s = x ? (x.e > x.i ? 'a injetar' : 'a consumir') : null;
-    if (s && t + 300 <= P.agoraUtc()) sentidos.set(k, s);
-    return s;
-  }
-
   // A tabela da ERSE, lida uma vez.
   let erse = null;
   async function tabelaErse() { if (!erse) erse = await P.api.json('/api/erse'); return erse; }
@@ -203,6 +189,6 @@
     return { pagina: soma, mostrador, diferencaWh: dif, bate: dif <= Math.max(50, total * 0.02) };
   }
 
-  P.registos = { FAMILIAS, ler, lerBloco, totalDaAparente, nosCabos, sentidoDoMaximo, quartos, classificador, PERIODOS, opcaoDosGraficos, conferirHoje, tabelaErse };
+  P.registos = { FAMILIAS, ler, lerBloco, totalDaAparente, nosCabos, quartos, classificador, PERIODOS, opcaoDosGraficos, conferirHoje, tabelaErse };
   P.hora = { partes, meiaNoite, inicioDoDia, somarDias, inicioDoMes, somarMeses };
 })();

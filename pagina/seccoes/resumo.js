@@ -1,6 +1,6 @@
 // O Resumo: os valores do momento, a secção que abre por defeito. Lê os estados de 2 em 2 s.
-// Em cima, lado a lado, a potência ativa (o fluxo entre a rede e a casa) e a potência aparente (um
-// cartão); por baixo, os cartões do dinheiro, do dia de hoje, da rede e da casa. Todos os cartões
+// Os cartões, por esta ordem: a potência ativa (o fluxo entre a rede e a casa), o dinheiro, a casa, a
+// rede, a potência aparente e o dia de hoje. Todos os cartões
 // têm o mesmo formato: o nome à esquerda, o valor à direita e, num trifásico, as fases por baixo
 // dele, pela ordem e sem L1, L2 ou L3.
 'use strict';
@@ -15,6 +15,8 @@ Pulso.seccao({
     const N = {
       ativa: 1001, fases: [1002, 1003, 1004], aparente: 1005, aparenteF: [1006, 1007, 1008],
       sentidos: [177, 178], icp: 15008, maxHoje: 15210, maxHojeF: [15250, 15290, 15330],
+      // o sentido de cada máxima, e o limite de cada fase no ICP (sem valor quando as fases não contam)
+      sentidoHoje: 15213, sentidoHojeF: [15253, 15293, 15333], limiteF: P.LIMITE_POR_FASE,
       // o consumo fantasma: a ativa mínima da última janela que fechou, e as horas da janela (incluídas)
       fantasma: 15071, fantasmaF: [15073, 15075, 15077], janelaInicio: 15002, janelaFim: 15003,
       v: [108, 110, 112], i: [109, 111, 113], freq: 127, fp: 123, fpF: fase(123),
@@ -84,7 +86,7 @@ Pulso.seccao({
     }
 
     // ── os cartões, todos no mesmo formato ──
-    const vivo = h('span', { class: 'vivo' }, h('span', { class: 'ponto-vivo' }), 'Ao vivo');
+    const vivo = P.aoVivo();
     const topo = (titulo, icone, ...direita) => h('div', { class: 'topo' }, h('span', { class: 'ico' }, P.svg(icone, 18)), titulo,
       direita.length ? h('span', { class: 'direita' }, direita) : null);
     const cartao = (titulo, icone, ...corpo) => h('div', { class: 'cartao' }, topo(titulo, icone), corpo);
@@ -103,15 +105,15 @@ Pulso.seccao({
     const elAparente = h('div', { class: 'cartao' }), elDinheiro = h('div', { class: 'cartao' }), elHoje = h('div', { class: 'cartao' });
     const elRede = h('div', { class: 'cartao' }), elCasa = h('div', { class: 'cartao' }), elFantasma = h('div');
     // Todos os cartões em duas colunas, e cada um encosta ao de cima, sem vazios: à esquerda a potência
-    // ativa, o Dinheiro e a Rede; à direita a aparente, o Hoje e a Casa. No telemóvel, uma coluna só,
+    // ativa, o Dinheiro e a Casa; à direita a Rede, a aparente e o Hoje. No telemóvel, uma coluna só,
     // pela ordem (o style order).
     const DESFASADAS = 'O contador não dá todas as grandezas no mesmo instante: lê-as uma a seguir à outra. Por isso, por momentos, os valores podem não bater certo entre si, sobretudo quando se liga ou desliga um aparelho.';
     const infoAtiva = P.botaoInfo(DESFASADAS, { abaixo: true }), infoAparente = EXP ? P.botaoInfo(P.textoDoQueConta(), { abaixo: true }) : null, infoRede = P.botaoInfo(DESFASADAS, { abaixo: true });
     const elAtiva = h('div', { class: 'cartao' }, topo(['Potência ativa', infoAtiva], 'energia', vivo), h('div', { class: 'meio' }, fluxo), elFantasma);
     P.add(v, P.cabeca('Resumo', 'Visão geral da sua ligação'));
     P.add(v, h('div', { class: 'cartoes' },
-      h('div', { class: 'coluna' }, elAtiva, elDinheiro, elRede), h('div', { class: 'coluna' }, elAparente, elHoje, elCasa)));
-    [elAtiva, elAparente, elDinheiro, elHoje, elRede, elCasa].forEach((el, i) => { el.style.order = i; });
+      h('div', { class: 'coluna' }, elAtiva, elDinheiro, elCasa), h('div', { class: 'coluna' }, elRede, elAparente, elHoje)));
+    [elAtiva, elDinheiro, elCasa, elRede, elAparente, elHoje].forEach((el, i) => { el.style.order = i; });
     const marca = h('div', { class: 'pe' }, P.marcaDaSubscricao());
     // As explicações criam-se uma vez: refeitas a cada leitura, o balão fechava-se sozinho.
     // O consumo fantasma: o texto do ⓘ diz as horas da janela, lidas dos parâmetros.
@@ -143,25 +145,9 @@ Pulso.seccao({
       return mudanca;
     }
 
-    // A bolinha diz a idade da leitura sem mostrar números: pisca quando chega uma leitura nova do
-    // contador (muda o nascimento da potenciaAtiva, 1001), fica cinzenta quando a leitura tem mais de
-    // IDADE_MAXIMA_S, e vermelha quando o Mostrador não responde.
-    const IDADE_MAXIMA_S = 30;
-    let ultimoNascimento = null;
-    function estadoDaBolinha(nascimento) {
-      const ponto = vivo.firstChild, idade = nascimento ? P.agoraUtc() - Date.parse(nascimento) / 1000 : Infinity;
-      ponto.classList.remove('parado');
-      ponto.classList.toggle('velho', idade > IDADE_MAXIMA_S);
-      vivo.lastChild.textContent = idade > IDADE_MAXIMA_S ? 'Sem leituras novas' : 'Ao vivo';
-      if (nascimento && nascimento !== ultimoNascimento) {
-        ultimoNascimento = nascimento;
-        ponto.classList.remove('pisca'); void ponto.offsetWidth; ponto.classList.add('pisca');
-      }
-    }
-
     function desenharCartoes(x, mud, sentidosDoMax) {
       const injeta = (x[N.ativa] || 0) < 0 && EXP;
-      const kva = (M.kva || 0) * 1000, kvaF = P.limitePorFase();
+      const kva = (M.kva || 0) * 1000, kvaF = x[N.limiteF] || null;
       const lista = ns => ns.map(n => x[n]);
       const maxF = lista(N.maxHojeF), apF = lista(N.aparenteF);
       const agora = P.aparenteAgora(x, 0), passa = (f, limite) => limite > 0 && P.aparenteAgora(x, f).conta > limite;
@@ -211,18 +197,18 @@ Pulso.seccao({
     async function ler() {
       try {
         const { v: x, nascimentos } = await P.api.estados(todos);
-        falhas = 0; estadoDaBolinha(nascimentos[N.ativa]);
+        falhas = 0; vivo.leu(nascimentos[N.ativa]);
         const w = x[N.ativa] ?? 0;
         desenharFio(0, x[N.ativa]);
         if (TRI) N.fases.forEach((n, i) => desenharFio(i + 1, x[n]));
         const sol = fluxo.querySelector('.sol');
         if (sol) { sol.classList.toggle('aceso', w < 0); sol.setAttribute('opacity', w < 0 ? '1' : '.35');
           sol.style.stroke = w < 0 ? 'var(--injeta)' : 'var(--faint)'; sol.querySelector('circle').style.fill = w < 0 ? 'var(--injeta-miolo)' : 'none'; }
-        const sentidosDoMax = await Promise.all([N.maxHoje, ...(TRI ? N.maxHojeF : [])].map((n, f) => EXP && x[n] ? P.registos.sentidoDoMaximo(nascimentos[n], f) : null));
+        const sentidosDoMax = [N.sentidoHoje, ...(TRI ? N.sentidoHojeF : [])].map(n => P.sentidoDoMaximo(x[n]));
         desenharCartoes(x, await proximaMudanca(x[N.periodo]).catch(() => null), sentidosDoMax);
       } catch (e) {
         console.error(e);
-        if (++falhas >= 2) { vivo.firstChild.classList.remove('velho'); vivo.firstChild.classList.add('parado'); vivo.lastChild.textContent = 'Sem resposta'; }
+        if (++falhas >= 2) vivo.falhou();
       }
     }
     await ler();

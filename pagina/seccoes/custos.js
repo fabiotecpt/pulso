@@ -13,7 +13,7 @@ Pulso.seccao({
     const guardarVista = () => Pu.guardar('custos', { periodo: V.periodo, vista: V.vista, de: V.de, ate: V.ate });
     const CONTADOR = { ciclo: M.ciclo };
 
-    add(view, Pu.carregar('A ler os tarifários e os consumos do Mostrador…'));
+    add(view, Pu.carregar('A ler os tarifários e os consumos do Monitor…'));
     const [, C] = await Promise.all([T.carregar(true), T.consumosDoMostrador()]);
     const S = T.local;
     const atualDe = parte => S.tarifarios.find(t => t['atual_' + parte] && t[parte]);
@@ -139,7 +139,7 @@ Pulso.seccao({
       const O = opcoes(C.estimativa); if (!O.aC || C.totalEstimativa == null) return null;
       const aqui = Math.round((O.aC.r.total - (O.aX ? O.aX.r.receita : 0)) / 1e9), la = C.totalEstimativa;
       const ok = Math.abs(aqui - la) <= 1;
-      return h('span', { class: 'tag ' + (ok ? 'ok' : 'mau'), title: `Página ${aqui / 100} €, Mostrador ${la / 100} €` }, ok ? 'A estimativa confere com o Mostrador' : `A estimativa difere do Mostrador em ${Pu.num(Math.abs(aqui - la) / 100, 2, 2)} €`);
+      return h('span', { class: 'tag ' + (ok ? 'ok' : 'mau'), title: `Página ${aqui / 100} €, Monitor ${la / 100} €` }, ok ? 'A estimativa confere com o Monitor' : `A estimativa difere do Monitor em ${Pu.num(Math.abs(aqui - la) / 100, 2, 2)} €`);
     }
 
     let pedido = 0;
@@ -170,7 +170,7 @@ Pulso.seccao({
       if (M.exporta) add(corpo, h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'O que comparar' }, [['comb', 'Combinações'], ['cons', 'Energia consumida'], ['exc', 'Energia injetada']].map(([k, l]) =>
         h('button', { role: 'tab', 'aria-selected': String(V.vista === k), onclick: () => { V.vista = k; V.aberta = null; guardarVista(); render(); } }, l))));
       ({ comb: vistaCombinacoes, cons: vistaConsumo, exc: vistaExcedente })[V.vista](corpo, O, per);
-      if (O.fora.length) add(corpo, h('p', { class: 'note' }, `Fora da comparação, porque o Mostrador ainda não os calcula: ${O.fora.join('; ')}.`));
+      if (O.fora.length) add(corpo, h('p', { class: 'note' }, `Fora da comparação, porque o Monitor ainda não os calcula: ${O.fora.join('; ')}.`));
     }
     await render();
   }

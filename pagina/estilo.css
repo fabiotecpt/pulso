@@ -46,18 +46,17 @@ button{font:inherit}
 /* ── a moldura ── */
 .app{display:grid;grid-template-columns:var(--rail) minmax(0,1fr);height:100%}
 .app.barra-aberta{grid-template-columns:var(--rail-aberta) minmax(0,1fr)}
-/* a barra: recolhida, só os ícones (o nome fica na dica); por extenso, os ícones e os nomes inteiros */
+/* a barra: recolhida, só os ícones (o nome fica na dica); por extenso, os ícones e os nomes inteiros. A marca e
+   os ícones ficam no mesmo sítio e do mesmo tamanho nas duas: a marca na largura da barra recolhida, e cada
+   ícone encostado à esquerda, com a folga que o centra nela (a barra menos as margens, menos o ícone, a meias) */
 .rail{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:stretch;gap:2px;min-width:0;
   padding:12px 8px calc(10px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
 .rail::-webkit-scrollbar{display:none}
-.rail .marca{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--accent);padding:2px 0 6px}
+.rail .marca{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--accent);padding:2px 0 6px;width:calc(var(--rail) - 16px);align-self:flex-start}
 .rail .marca .nome{font-family:var(--f-display);font-weight:700;font-size:1rem;letter-spacing:-.01em;line-height:1}
-.barra-aberta .rail .marca{align-items:flex-start;padding:2px 10px 6px}
-.barra-aberta .rail .marca .nome{font-size:1.45rem}
-.rail button{position:relative;display:flex;align-items:center;justify-content:center;gap:12px;background:none;border:0;border-radius:12px;
-  padding:10px;color:var(--muted);cursor:pointer;font-size:.9rem;font-weight:600;line-height:1.2;text-align:left;transition:background .15s,color .15s}
+.rail button{position:relative;display:flex;align-items:center;justify-content:flex-start;gap:12px;background:none;border:0;border-radius:12px;
+  padding:10px calc((var(--rail) - 38px) / 2);color:var(--muted);cursor:pointer;font-size:.9rem;font-weight:600;line-height:1.2;text-align:left;transition:background .15s,color .15s}
 .rail button .lab{display:none;white-space:nowrap}
-.barra-aberta .rail button{justify-content:flex-start}
 .barra-aberta .rail button .lab{display:inline}
 .rail button:hover{background:var(--sunk);color:var(--fg)}
 .rail button[aria-current="page"]{background:var(--accent-soft);color:var(--accent)}
@@ -77,8 +76,9 @@ button{font:inherit}
 @media (max-width:640px),(max-height:480px){
   :root{--rail:58px}
   .rail{padding-left:6px;padding-right:6px}
+  .rail .marca{width:calc(var(--rail) - 12px)}
   .rail .marca .nome{font-size:.85rem}
-  .rail button{padding:10px 6px}
+  .rail button{padding:10px calc((var(--rail) - 34px) / 2)}
   /* no telemóvel, a barra aberta fica por cima da secção, e a secção não encolhe */
   .app.barra-aberta{grid-template-columns:var(--rail) minmax(0,1fr)}
   .barra-aberta .rail{position:fixed;left:0;top:0;bottom:0;width:var(--rail-aberta);z-index:20;box-shadow:0 10px 40px rgba(0,0,0,.3)}
@@ -111,6 +111,10 @@ button{font:inherit}
 .mos .v.alto{color:var(--bad)}
 .mos small .info{vertical-align:-3px;margin-left:4px;position:static}
 .mos .info .balao.abaixo{left:auto;right:0;top:calc(100% + 6px)}
+.mos .info .balao.abaixo.vira{left:0;right:auto}
+/* o "Ao vivo" à direita do título do cartão */
+.mos small.com-vivo{display:flex;align-items:center;gap:0}
+.mos small.com-vivo .vivo{margin-left:auto;padding-left:6px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* a linha que abre e fecha as fases */
 .abre-fases{display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;color:var(--muted);font-size:.86rem;font-weight:600;cursor:pointer}
 .abre-fases::before,.abre-fases::after{content:"";flex:1;border-top:1px solid var(--line)}

@@ -17,8 +17,8 @@
 //
 // O sentido: o do Mostrador, ou forçado a importar ou a exportar, para ver os efeitos dos dois na
 // página (as bolas ao contrário, o sol, o "rende agora"). A exportar, num trifásico, uma fase injeta
-// e as outras duas consomem; o "rende agora" (21024) inventa-se a 0,10 €/kWh. Sem exportação no
-// mundo, a exportar não se aplica.
+// e as outras duas consomem; o "rende agora" (21024) faz-se com o preço do tarifário atual da energia
+// injetada, como o Mostrador o faria. Sem exportação no mundo, a exportar não se aplica.
 
 const http = require('http'), fs = require('fs'), path = require('path'), url = require('url');
 
@@ -58,6 +58,8 @@ const tri = () => mundo.startsWith('tri');
 const exporta = () => mundo.endsWith('_exp');
 // Os pesos das fases: a energia e a aparente de cada fase são o total vezes o peso.
 const PESOS_DO_A_MAIS = [0.5, 0.3, 0.2], PESOS_DO_A_MENOS = [0.2, 0.3, 0.5], PESOS_DA_APARENTE = [0.45, 0.33, 0.22];
+// As máximas de cada fase não acontecem ao mesmo tempo: somam mais do que a do total.
+const PESOS_DAS_MAXIMAS = [0.61, 0.47, 0.38];
 const DESVIO_DA_TENSAO = [0, 13, -8];   // décimas de V, somadas à fase 1
 
 // Os dados que o simulador inventa, cada um a partir de um dado que a bancada tem.
@@ -81,7 +83,8 @@ for (let f = 0; f < 3; f++) {
   if (f) for (const [base, o] of [[15240, 40], [15440, 40]]) {   // hoje e 30 dias: mínima, máxima, média da tensão
     const b = base + o * f; der(b, base, tensao(DESVIO_DA_TENSAO[f])); der(b + 2, base + 2, tensao(DESVIO_DA_TENSAO[f])); der(b + 4, base + 4, tensao(DESVIO_DA_TENSAO[f]));
   }
-  for (const base of [15210, 15410]) { const b = base + 40 + 40 * f; der(b, base, peso(PESOS_DA_APARENTE[f])); der(b + 2, base + 2, peso(PESOS_DA_APARENTE[f])); }
+  // a máxima, a média e o sentido da máxima, de hoje e de 30 dias
+  for (const base of [15210, 15410]) { const b = base + 40 + 40 * f; der(b, base, peso(PESOS_DAS_MAXIMAS[f])); der(b + 2, base + 2, peso(PESOS_DA_APARENTE[f])); der(b + 3, base + 3, v => v); }
 }
 // a energia de hoje por fase (o consumo e o excedente, no total e por período): a fase f é o número + 100 × f
 for (let f = 0; f < 3; f++) {
@@ -91,7 +94,12 @@ for (let f = 0; f < 3; f++) {
   der(15073 + 2 * f, 15071, peso(PESOS_DA_APARENTE[f]));   // o consumo fantasma de cada fase
 }
 der(114, 109, v => v == null ? null : Math.round(v / PESOS_DA_APARENTE[0]));   // a soma das correntes
-der(15091, 15090, v => v == null ? null : Math.round(v / 3));                   // o limiar do ICP por fase
+// O limite e o limiar do ICP por fase, do limiar do total (a contratada × 1,2 da bancada monofásica): um terço da
+// contratada, e o limiar com o 1,3 do trifásico. Como no Mostrador, não existem quando o contador só controla a
+// soma das fases (até 6,9 kVA, de fábrica).
+const porFase = k => v => v == null || v / 1.2 <= 6900 ? null : Math.round(v / 1.2 / 3 * k);
+der(15089, 15090, porFase(1));
+der(15091, 15090, porFase(1.3));
 const MAPA_DERIVADOS = new Map(DERIVADOS.map(([n, fonte, f]) => [n, { fonte, f }]));
 
 // Os dados da exportação: sem ela, deixam de existir.
@@ -104,6 +112,22 @@ function eDeExportacao(n) {
 }
 // Os que só existem no trifásico.
 function eDasFases(n) { return MAPA_DERIVADOS.has(n); }
+
+// O preço da energia injetada no tarifário atual, para o "rende agora" do sentido forçado: em €/kWh, já sem o
+// IVA e com o IVA descontado (contasExcedentePorHora, no firmware). Lê-se do Mostrador, de 30 em 30 s.
+const precoDoExcedente = { valor: null, lidoEm: 0 };
+async function lerPrecoDoExcedente() {
+  if (Date.now() - precoDoExcedente.lidoEm < 30000) return;
+  precoDoExcedente.lidoEm = Date.now();
+  try {
+    const r = await aoMostrador('GET', '/api/descarregar?nome=tarifarios_local.json');
+    const t = r.codigo === 200 ? (JSON.parse(r.corpo.toString('utf8')).tarifarios || []).find(t => t.atual_excedente && t.excedente) : null;
+    const x = t && t.excedente.tipo === 'fixo' ? t.excedente.fixo : null;
+    if (!x) { precoDoExcedente.valor = null; return; }
+    const iva = x.iva_pct || 0, semIva = x.iva_incluido ? x.valor * 100 / (100 + iva) : x.valor;
+    precoDoExcedente.valor = semIva - semIva * iva / 100;
+  } catch (e) { precoDoExcedente.valor = null; }
+}
 
 function simularEstados(corpoTexto, pedidos) {
   let j; try { j = JSON.parse(corpoTexto); } catch (e) { return corpoTexto; }
@@ -137,7 +161,8 @@ function simularEstados(corpoTexto, pedidos) {
       if (tri()) fases.forEach((v, f) => { muda[1002 + f] = { existe: true, valor: Math.round(v) }; muda[1006 + f] = { existe: true, valor: ap[f] }; });
       muda[1005] = { existe: true, valor: ap.reduce((t, a) => t + a, 0) };
       muda[177] = { existe: true, valor: soma(v => v >= 0) }; muda[178] = { existe: true, valor: soma(v => v < 0) };
-      if (alvo < 0) muda[21024] = { existe: true, valor: Math.round(-alvo / 10) };   // milésimos de €/h, a 0,10 €/kWh
+      // milésimos de €/h: os W × €/kWh, sem IVA e com o IVA descontado, como nas contas do dinheiro
+      if (alvo < 0) muda[21024] = { existe: true, valor: precoDoExcedente.valor == null ? null : Math.round(-alvo * precoDoExcedente.valor) };
     }
   }
   const existeNoMundo = (n) =>!((!exporta() && eDeExportacao(n)) || (!tri() && eDasFases(n)));
@@ -147,6 +172,9 @@ function simularEstados(corpoTexto, pedidos) {
       const n = Number(k);
       if (!existeNoMundo(n)) { j.valores[k] = null; inex.add(n); continue; }
       if (muda[n]) { j.valores[k] = muda[n].valor; inex.delete(n); }
+      // um derivado nasce quando nasceu a fonte dele (a hora de uma máxima, por exemplo)
+      const d = tri() && MAPA_DERIVADOS.get(n);
+      if (d && j.nascimentos && j.nascimentos[d.fonte]) j.nascimentos[k] = j.nascimentos[d.fonte];
     }
     j.inexistentes = [...inex].sort((a, b) => a - b);
   } else if (j.dados) {
@@ -261,6 +289,7 @@ async function passarApi(req, res, corpo) {
   let r = await aoMostrador(req.method, caminho, corpo, req.headers);
   if (r.codigo === 502 && req.method === 'GET') r = await aoMostrador(req.method, caminho, corpo, req.headers);
   let saida = r.corpo;
+  if (r.codigo === 200 && pedidos && sentido === 'exportar') await lerPrecoDoExcedente();
   if (r.codigo === 200 && pedidos) saida = Buffer.from(simularEstados(r.corpo.toString('utf8'), pedidos), 'utf8');
   if (r.codigo === 200 && familia === 'vazio') saida = Buffer.alloc(r.corpo.length, 0xFF);
   else if (r.codigo === 200 && familia) saida = simularRegistos(familia, r.corpo);

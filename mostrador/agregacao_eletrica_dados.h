@@ -46,6 +46,13 @@ OPCOES_LISTA(ResultadoDaReconstrucaoEletrica,
              OPCAO(RECONSTRUCAO_ELETRICA_CONCLUIDA,      "concluida",      "Concluída"),
              OPCAO(RECONSTRUCAO_ELETRICA_LEITURA_FALHOU, "leitura_falhou", "A leitura falhou"))
 
+//  O sentido da aparente máxima: consumida (importada) ou injetada
+//  (exportada). Sem o controlo da exportação no ICP, só a consumida conta, e
+//  o sentido é sempre esse.
+OPCOES_LISTA(SentidoDaAparente,
+             OPCAO(APARENTE_CONSUMIDA, "consumida", "A consumir"),
+             OPCAO(APARENTE_INJETADA,  "injetada",  "A injetar"))
+
 //  A OrigemDoValor (de onde veio um valor) é partilhada com o ambiente: vive
 //  no opcoes_partilhadas.h. Aqui, o adaptado é a média de um minuto no lugar
 //  de um extremo, ou, na potência mínima, a aparente média no lugar da ativa
@@ -437,6 +444,14 @@ DADO(OrigemDoValor, potenciaAtivaMinimaDaJanelaEmCursoL3Origem, BLOCO_DA_AGREGAC
 //  por fase. O excesso é estar acima do limiar (k vezes o limite); o disparo
 //  previsto é quando o ICP abriria se a aparente ficasse como está. Conta a
 //  aparente importada; com o controlo da exportação ligado, a maior das duas.
+//  O limite por fase é o que se compara com cada fase, como a contratada com
+//  o total; o limiar é ele vezes a tolerância. Os dois só existem quando o
+//  contador controla as fases.
+
+DADO(uint32_t, limiteDoIcpPorFase, BLOCO_DA_AGREGACAO_ELETRICA + 89, 1, SEM_VALOR,
+     .rotulo = "Limite do ICP por fase", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA,
+     .grupo = "icp",
+     .existeSe = TRI | SEXP | CEXP | HAN0 | HAN1)
 
 DADO(uint32_t, limiarDoIcp, BLOCO_DA_AGREGACAO_ELETRICA + 90, 1, SEM_VALOR,
      .rotulo = "Limiar do ICP", .unidade = "VA", .leitura = CANAIS_DE_CONSULTA, .grupo = "icp")
@@ -491,8 +506,8 @@ DADO(int64_t, disparoDoIcpPrevistoL3EmMs, BLOCO_DA_AGREGACAO_ELETRICA + 99, 1, S
 //    tensão     a mínima e a máxima das leituras, com o instante e a origem,
 //               e a média quadrática das médias de 1 min
 //    aparente   só a importada, ou também a exportada com o controlo dela no ICP:
-//               a máxima das leituras, com o instante e a origem, e a média
-//               aritmética das médias de 1 min
+//               a máxima das leituras, com o instante, a origem e o sentido,
+//               e a média aritmética das médias de 1 min
 //  e o tempo conhecido de cada um, em % da janela. Um extremo de um ficheiro
 //  tem como instante o início do intervalo de 5 min dele, ou o do minuto, se
 //  veio das médias. O nascimento da mínima e da máxima mostra-se na hora
@@ -544,6 +559,10 @@ DADO(int64_t, disparoDoIcpPrevistoL3EmMs, BLOCO_DA_AGREGACAO_ELETRICA + 99, 1, S
   DADO(OrigemDoValor, A_NOME##AparenteMaxima##S_NOME##Origem,                                    \
        numeroDoIndicadorEletrico(A_I, S_I, INDICADOR_APARENTE_MAXIMA_ORIGEM), 1, SEM_VALOR,      \
        .rotulo = A_R ": origem da potência aparente máxima" S_R,                                 \
+       .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .existeSe = E)                                         \
+  DADO(SentidoDaAparente, A_NOME##AparenteMaxima##S_NOME##Sentido,                               \
+       numeroDoIndicadorEletrico(A_I, S_I, INDICADOR_APARENTE_MAXIMA_SENTIDO), 1, SEM_VALOR,     \
+       .rotulo = A_R ": sentido da potência aparente máxima" S_R,                                \
        .leitura = CANAIS_DE_CONSULTA | ECRA, .grupo = G, .existeSe = E)                                         \
   DADO(uint32_t, A_NOME##AparenteMedia##S_NOME,                                                  \
        numeroDoIndicadorEletrico(A_I, S_I, INDICADOR_APARENTE_MEDIA), 1, SEM_VALOR,              \

@@ -14,7 +14,7 @@ Pulso.seccao({
     const V = { confirm: null, wiz: null, erro: null, aGravar: false };
     let S = null;
 
-    add(view, Pu.carregar('A ler os tarifários do Mostrador…'));
+    add(view, Pu.carregar('A ler os tarifários do Monitor…'));
     await T.carregar(true);
     S = { tarifarios: clone(T.local.tarifarios) };
 
@@ -24,7 +24,7 @@ Pulso.seccao({
     async function salvar() {
       V.aGravar = true; V.erro = null; render();
       try { await T.gravar(S.tarifarios); S = { tarifarios: clone(T.local.tarifarios) }; }
-      catch (e) { V.erro = 'O Mostrador recusou a gravação: ' + e.message; await T.carregar(true); S = { tarifarios: clone(T.local.tarifarios) }; }
+      catch (e) { V.erro = 'O Monitor recusou a gravação: ' + e.message; await T.carregar(true); S = { tarifarios: clone(T.local.tarifarios) }; }
       V.aGravar = false; render();
     }
 
@@ -68,7 +68,7 @@ Pulso.seccao({
       const cs = t.consumo;
       const cab = h('div', { class: 't' }, 'Energia consumida', t.atual_consumo ? h('span', { class: 'tag atual' }, 'Atual') : null, cs.depende_dos_dois ? h('span', { class: 'tag' }, 'Só em par') : null,
         cs.tipo !== 'fixo' ? h('span', { class: 'tag ex' }, ROT_TIPO[cs.tipo] || cs.tipo) : null);
-      if (cs.tipo !== 'fixo') return h('div', { class: 'parte c' }, cab, h('p', { class: 'note' }, `${ROT_TIPO[cs.tipo] || cs.tipo}: o Mostrador ainda não o calcula, por isso fica fora da comparação.`));
+      if (cs.tipo !== 'fixo') return h('div', { class: 'parte c' }, cab, h('p', { class: 'note' }, `${ROT_TIPO[cs.tipo] || cs.tipo}: o Monitor ainda não o calcula, por isso fica fora da comparação.`));
       const f = cs.fixo, en = f.energia_eur_kwh, pe = k => en.separar_tar ? semIva(k.tar) + semIva(k.fornecedor) : semIva(k.total);
       return h('div', { class: 'parte c' }, cab,
         h('div', { class: 'v' }, `${ROT[cs.opcao]} · ${fmtKva(f.potencia.kva)} · ${pr(precoPot(f.potencia))} €/dia`),
@@ -110,13 +110,13 @@ Pulso.seccao({
         ts.length ? h('button', { class: 'btn pri', disabled: ts.length >= MAX_TARIFARIOS || ocupado, onclick: () => abrirPassos(null) }, 'Novo tarifário') : null),
         ts.length ? h('p', { class: 'note' }, `Pode criar até ${MAX_TARIFARIOS} tarifários.`) : null);
       if (V.erro) add(locais, h('div', { class: 'verdict err' }, V.erro));
-      if (ocupado) add(locais, Pu.carregar('A gravar no Mostrador…'));
+      if (ocupado) add(locais, Pu.carregar('A gravar no Monitor…'));
       if (!ts.length) {
         add(locais, h('div', { class: 'empty' }, h('big', {}, 'Configure o seu tarifário atual!'),
-          h('p', { class: 'sub' }, 'Com os preços da sua fatura, o Mostrador passa os kWh para euros e avisa quando outro tarifário sai mais barato. São poucos passos curtos; tenha a fatura à mão.'),
+          h('p', { class: 'sub' }, 'Com os preços da sua fatura, o Monitor passa os kWh para euros e avisa quando outro tarifário sai mais barato. São poucos passos curtos; tenha a fatura à mão.'),
           h('button', { class: 'btn pri', onclick: () => abrirPassos(null) }, 'Começar')));
       } else {
-        if (!atualDe('consumo')) add(locais, h('div', { class: 'verdict err' }, 'Nenhum tarifário está marcado como atual na energia consumida: o Mostrador não consegue mostrar euros.'));
+        if (!atualDe('consumo')) add(locais, h('div', { class: 'verdict err' }, 'Nenhum tarifário está marcado como atual na energia consumida: o Monitor não consegue mostrar euros.'));
         if (M.exporta && !atualDe('excedente')) add(locais, h('div', { class: 'verdict off' }, 'Nenhum tarifário está marcado como atual na energia injetada: as contas fazem-se como se não a vendesse.'));
         add(locais, h('div', { class: 'cards' }, ts.map((t, i) => h('div', { class: 'card' + (t.atual_consumo || t.atual_excedente ? ' isatual' : '') }, resumo(t),
           V.confirm === i ? confirmar('Apagar este tarifário?', () => { ts.splice(i, 1); V.confirm = null; salvar(); }) :
@@ -134,7 +134,7 @@ Pulso.seccao({
         h('p', { class: 'note' }, 'Ofertas atualizadas de diferentes comercializadores no mercado. Necessita que o produto esteja ligado à internet e adicionado na sua conta em pulso.fabiotec.pt.'));
       if (!Pu.subAtiva()) {
         add(rem, h('div', { class: 'empty' }, h('big', {}, 'Compare com as ofertas do mercado'),
-          h('p', { class: 'sub' }, 'Com a subscrição ativa, o Mostrador recebe as ofertas dos comercializadores e compara-as com o seu consumo. Subscreva em pulso.fabiotec.pt.')));
+          h('p', { class: 'sub' }, 'Com a subscrição ativa, o Monitor recebe as ofertas dos comercializadores e compara-as com o seu consumo. Subscreva em pulso.fabiotec.pt.')));
         return;
       }
       const { bons, fora } = T.remotos;
@@ -212,7 +212,7 @@ Pulso.seccao({
       }
       if (d.consumo) add(p, pergunta('Qual é a opção tarifária?', OPCOES.map(o => [o, ROT[o]]), d.consumo.opcao, o => { d.consumo.opcao = o; d.consumo.fixo.energia_eur_kwh = blocoEnergia(o, MODELO, d.consumo.fixo.energia_eur_kwh); },
           'Na fatura aparece como "Simples", "Bi-horário" ou "Tri-horário".'),
-        pergunta('É a quem compra a energia consumida hoje?', SIMNAO, d.atual_consumo, x => d.atual_consumo = x, d.atual_consumo ? 'O Mostrador usa este tarifário para os euros, e a opção tarifária dele passa a ser a do Mostrador.' : 'Fica na lista para comparar com o atual.'));
+        pergunta('É a quem compra a energia consumida hoje?', SIMNAO, d.atual_consumo, x => d.atual_consumo = x, d.atual_consumo ? 'O Monitor usa este tarifário para os euros, e a opção tarifária dele passa a ser a do Monitor.' : 'Fica na lista para comparar com o atual.'));
       if (d.excedente && M.exporta) add(p, pergunta('É a quem vende a energia injetada hoje?', SIMNAO, d.atual_excedente, x => d.atual_excedente = x));
       const i = h('input', { type: 'text', id: 'wz-nome', value: d.nome, style: 'width:100%;max-width:440px' }); i.oninput = () => { d.nome = i.value; w.nomeAuto = false; };
       add(p, h('div', { class: 'field' }, h('span', {}, 'Nome'), i), h('p', { class: 'note' }, 'Troque "Comercializador" pelo nome da empresa.'));
@@ -268,7 +268,7 @@ Pulso.seccao({
     }
     function passoExcedente(p, d) {
       const x = d.excedente, k = x.fixo;
-      if (!M.exporta) add(p, h('div', { class: 'verdict off' }, 'O Mostrador não detetou energia enviada para a rede neste contador. Pode escrever o preço na mesma; entra nas contas quando houver exportação.'));
+      if (!M.exporta) add(p, h('div', { class: 'verdict off' }, 'O Monitor não detetou energia enviada para a rede neste contador. Pode escrever o preço na mesma; entra nas contas quando houver exportação.'));
       add(p, h('p', { class: 'sub' }, 'O preço a que vende a energia que envia para a rede.'),
         pergunta('O preço da energia injetada já inclui IVA?', SIMNAO, k.iva_incluido, v => k.iva_incluido = v,
           (k.iva_incluido ? 'A receita sem IVA é o preço ÷ (1 + IVA); o IVA é a diferença.' : 'A receita é o preço × os kWh, sem IVA.') + ' O IVA da energia injetada é uma despesa sua, que o comercializador entrega por si.'),

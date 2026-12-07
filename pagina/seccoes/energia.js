@@ -107,8 +107,8 @@ Pulso.seccao({
     // A conferência: os quartos de hoje somados pela página contra os do Mostrador.
     R.conferirHoje().then(r => {
       conf.className = 'tag ' + (r.bate ? 'ok' : 'mau');
-      conf.textContent = r.bate ? 'Hoje confere com o Mostrador' : `Hoje difere do Mostrador em ${P.num(r.diferencaWh / 1000, 2)} kWh`;
-      conf.title = 'Vazio, ponta, cheia (Wh). Página: ' + ['V', 'P', 'C'].map(l => Math.round(r.pagina[l])).join(' / ') + '. Mostrador: ' + ['V', 'P', 'C'].map(l => r.mostrador[l]).join(' / ');
+      conf.textContent = r.bate ? 'Hoje confere com o Monitor' : `Hoje difere do Monitor em ${P.num(r.diferencaWh / 1000, 2)} kWh`;
+      conf.title = 'Vazio, ponta, cheia (Wh). Página: ' + ['V', 'P', 'C'].map(l => Math.round(r.pagina[l])).join(' / ') + '. Monitor: ' + ['V', 'P', 'C'].map(l => r.mostrador[l]).join(' / ');
     }).catch(() => { conf.textContent = 'sem conferência'; });
   }
 });

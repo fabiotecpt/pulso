@@ -479,6 +479,9 @@ static void ensaiarSentidos() {
   conferir("a média também", eletricoAparenteMedia(ultimoMinuto, SERIE_TOTAL, false), 6000);
   conferir("a fase que só exporta: zero", eletricoAparenteMaxima(ultimosExtremos, SERIE_L3, false).valor, 0);
   conferir("com o controlo da exportação, a dela", eletricoAparenteMaxima(ultimosExtremos, SERIE_L3, true).valor, 4000);
+  conferir("e injetada", eletricoAparenteMaxima(ultimosExtremos, SERIE_L3, true).injetada, 1);
+  conferir("a fase que importa, consumida", eletricoAparenteMaxima(ultimosExtremos, SERIE_L1, true).injetada, 0);
+  conferir("o total, consumido", eletricoAparenteMaxima(ultimosExtremos, SERIE_TOTAL, true).injetada, 0);
   conferir("e no total, o maior sentido", eletricoAparenteMedia(ultimoMinuto, SERIE_TOTAL, true), 6000);
   conferir("nos cabos, os dois", ultimosExtremos.totalMaximo.valor, 10000);
 

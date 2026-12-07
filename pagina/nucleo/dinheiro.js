@@ -149,10 +149,10 @@ function ensaios(){
   const dez=clone(jan);dez.consumo.fixo.potencia.tar=c(0.1239,23);dez.consumo.fixo.energia_eur_kwh.consumo.tar=ck(0.0116,23,6);
   return[
    {id:'abril',titulo:'Fatura de abril: 20,70 kVA, simples, 31 dias',esperado:170.35,
-    nota:'Esta fatura arredonda cada linha ao cêntimo, e multiplica os kWh com as décimas que não mostra. O Mostrador faz as contas exatas e arredonda só no fim, por isso pode diferir em 1 ou 2 cêntimos.',
+    nota:'Esta fatura arredonda cada linha ao cêntimo, e multiplica os kWh com as décimas que não mostra. O Monitor faz as contas exatas e arredonda só no fim, por isso pode diferir em 1 ou 2 cêntimos.',
     cen:{ciclo:'diario',trocos:[{rotulo:'10/03 a 09/04',tar:abr,dias:31,meses:1,consumo:{simples:378000,diario:{vazio:109000,ponta:64000,cheia:205000}}}]}},
    {id:'janeiro',titulo:'Fatura de janeiro: 6,90 kVA, simples, a TAR muda a 1 de janeiro',esperado:137.93,
-    nota:'Esta fatura soma os valores exatos e arredonda no fim, como o Mostrador. A TAR muda a meio, e o limite do IVA reduzido conta-se em cada troço (73 + 133 kWh). O ensaio usa dois troços para provar a conta; o Mostrador usa só o preço que estiver gravado.',
+    nota:'Esta fatura soma os valores exatos e arredonda no fim, como o Monitor. A TAR muda a meio, e o limite do IVA reduzido conta-se em cada troço (73 + 133 kWh). O ensaio usa dois troços para provar a conta; o Monitor usa só o preço que estiver gravado.',
     cen:{ciclo:'diario',trocos:[
       {rotulo:'21/12 a 31/12',tar:dez,dias:11,meses:1,consumo:{simples:372000,diario:{vazio:0,ponta:0,cheia:372000}}},
       {rotulo:'01/01 a 20/01',tar:jan,dias:20,meses:0,consumo:{simples:600000,diario:{vazio:0,ponta:0,cheia:600000}}}]}}];

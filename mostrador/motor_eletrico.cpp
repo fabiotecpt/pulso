@@ -87,9 +87,22 @@ static ExtremoEletrico eletricoLido(uint32_t valor, int64_t utc, int64_t instant
   return e;
 }
 
+//  A aparente que conta, com o sentido marcado: a importada é consumida, a
+//  exportada injetada.
+static void eletricoMaximoComSentido(ExtremoEletrico& maxima, const ExtremoEletrico& importada,
+                                     const ExtremoEletrico& exportada, bool contaExportacao) {
+  ExtremoEletrico e = importada;
+  e.injetada        = false;
+  eletricoMaximo(maxima, e);
+  if (!contaExportacao) return;
+  e          = exportada;
+  e.injetada = true;
+  eletricoMaximo(maxima, e);
+}
+
 ExtremoEletrico eletricoAparenteMaxima(const ExtremosEletricos& extremos, uint8_t serie, bool contaExportacao) {
-  ExtremoEletrico maxima = extremos.importadaMaxima[serie];
-  if (contaExportacao) eletricoMaximo(maxima, extremos.exportadaMaxima[serie]);
+  ExtremoEletrico maxima = {};
+  eletricoMaximoComSentido(maxima, extremos.importadaMaxima[serie], extremos.exportadaMaxima[serie], contaExportacao);
   return maxima;
 }
 
@@ -684,8 +697,8 @@ void eletricoIndicadores(const ResumoDoDia* dias, const LigacoesDoMotorEletrico&
         eletricoMaximo(destino.tensao[f].maxima, j.tensaoMaxima[f]);
       }
       for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
-        eletricoMaximo(destino.aparente[s].maxima, j.importadaMaxima[s]);
-        if (ligacoes.contaExportacao) eletricoMaximo(destino.aparente[s].maxima, j.exportadaMaxima[s]);
+        eletricoMaximoComSentido(destino.aparente[s].maxima, j.importadaMaxima[s], j.exportadaMaxima[s],
+                                 ligacoes.contaExportacao);
       }
     }
   }

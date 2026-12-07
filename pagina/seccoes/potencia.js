@@ -7,13 +7,17 @@ Pulso.seccao({
   id: 'potencia', rotulo: 'Potência', icone: 'potencia',
   async abrir(v) {
     const P = Pulso, h = P.h, M = P.mundo, R = P.registos, UNI = P.uniAparente();
-    const contratada = (M.kva || 0) * 1000, porFase = P.limitePorFase();
+    // O limite de cada fase e a tolerância vêm do Mostrador, como a contratada: a página não refaz as regras do ICP.
+    const { v: icp } = await P.api.estados([P.LIMITE_POR_FASE, 15005, 15006]);
+    const contratada = (M.kva || 0) * 1000, porFase = icp[P.LIMITE_POR_FASE] || null;
+    const tolerancia = M.tri ? icp[15006] : icp[15005];
     const FASES = M.tri ? [1, 2, 3] : [];
     const va = x => `${P.aparente(x)} ${UNI}`;
     P.add(v, P.cabeca('Potência', 'A potência aparente da sua casa, comparada com a contratada'));
 
-    // ── os cartões: do total e, num trifásico, os mesmos de cada fase, que abrem ao carregar na linha
-    const N = f => ({ hMax: 15210 + 40 * f, hMed: 15212 + 40 * f, mMax: 15410 + 40 * f, mMed: 15412 + 40 * f, fantasma: 15071 + 2 * f });
+    // ── os cartões: do total e, num trifásico, os mesmos de cada fase, que abrem ao carregar na linha. Cada
+    // máximo diz o sentido e quando aconteceu (o nascimento dele).
+    const N = f => ({ hMax: 15210 + 40 * f, hSentido: 15213 + 40 * f, mMax: 15410 + 40 * f, mSentido: 15413 + 40 * f, fantasma: 15071 + 2 * f });
     const JANELA = [15002, 15003], series = [0, ...FASES], numeros = [...P.NUMEROS_DA_APARENTE, ...series.flatMap(f => Object.values(N(f))), ...JANELA];
     const elCartoes = series.map(() => h('div', { class: 'grelha quatro' }, P.carregar()));
     P.add(v, elCartoes[0]);
@@ -29,25 +33,32 @@ Pulso.seccao({
     // O que conta para a contratada, só quando há o que injetar.
     if (M.exporta) await P.api.descrever([15008]);
     const infosDoQueConta = series.map(() => M.exporta ? P.botaoInfo(P.textoDoQueConta(), { abaixo: true }) : null);
-    const cartao = (rot, valor, uni, nota, alto) => h('div', { class: 'mos' }, h('small', {}, rot), h('div', { class: 'v' + (alto ? ' alto' : '') }, valor, h('em', {}, uni)), nota ? h('div', { class: 'd' }, nota) : null);
+    // O "Ao vivo" do cartão do Agora, como o da potência ativa no Resumo.
+    const vivos = series.map(() => P.aoVivo());
+    const cartao = (rot, valor, uni, nota, alto, vivo) => h('div', { class: 'mos' }, h('small', vivo ? { class: 'com-vivo' } : {}, rot, vivo),
+      h('div', { class: 'v' + (alto ? ' alto' : '') }, valor, h('em', {}, uni)), nota ? h('div', { class: 'd' }, nota) : null);
+    let falhas = 0;
     async function lerCartoes() {
-      const { v: x, nascimentos } = await P.api.estados(numeros);
+      let x, nascimentos;
+      try { ({ v: x, nascimentos } = await P.api.estados(numeros)); falhas = 0; }
+      catch (e) { if (++falhas >= 2) vivos.forEach(b => b.falhou()); throw e; }
+      vivos.forEach(b => b.leu(nascimentos[1001]));
       for (const f of series) {
         const n = N(f), lim = f ? porFase : contratada, a = P.aparenteAgora(x, f);
         infos[f].querySelector('.balao').textContent = P.textoDoFantasma(x[JANELA[0]], x[JANELA[1]]);
         const w = x[n.fantasma] == null ? ['—', 'W'] : P.potencia(x[n.fantasma]).split(/\s(?=k?W$)/);
         // Sem exportação só há um sentido, e não se diz.
         const notas = (...t) => { const s = t.filter(Boolean).join(' · '); return s ? s[0].toUpperCase() + s.slice(1) : null; };
-        const [hoje, mes] = await Promise.all([n.hMax, n.mMax].map(k => M.exporta && x[k] != null ? R.sentidoDoMaximo(nascimentos[k], f) : null));
+        const maximo = (k, s) => x[k] == null ? null : notas(P.sentidoDoMaximo(x[s]), P.quandoDoMaximo(nascimentos[k]));
         P.troca(elCartoes[f],
-          cartao(['Agora', infosDoQueConta[f]], P.aparente(a.va), UNI, notas(M.exporta && a.va ? (a.injeta ? 'a injetar' : 'a consumir') : null, lim && a.conta != null && (a.conta || !a.injeta) ? `${Math.round(a.conta / lim * 100)} % da contratada` : null), lim > 0 && a.conta > lim),
-          cartao('Máximo de hoje', P.aparente(x[n.hMax]), UNI, notas(hoje, `média ${va(x[n.hMed])}`), lim > 0 && x[n.hMax] > lim),
-          cartao('Máximo em 30 dias', P.aparente(x[n.mMax]), UNI, notas(mes, `média ${va(x[n.mMed])}`), lim > 0 && x[n.mMax] > lim),
+          cartao(['Agora', infosDoQueConta[f]], P.aparente(a.va), UNI, notas(M.exporta && a.va ? (a.injeta ? 'a injetar' : 'a consumir') : null, lim && a.conta != null && (a.conta || !a.injeta) ? `${Math.round(a.conta / lim * 100)} % da contratada` : null), lim > 0 && a.conta > lim, vivos[f]),
+          cartao('Máximo de hoje', P.aparente(x[n.hMax]), UNI, maximo(n.hMax, n.hSentido), lim > 0 && x[n.hMax] > lim),
+          cartao('Máximo em 30 dias', P.aparente(x[n.mMax]), UNI, maximo(n.mMax, n.mSentido), lim > 0 && x[n.mMax] > lim),
           cartao(['Consumo fantasma', infos[f]], w[0], w[1]));
       }
     }
     lerCartoes().catch(e => P.troca(elCartoes[0], P.falha(e)));
-    P.cada(5000, () => { if (!document.hidden) lerCartoes().catch(() => {}); });
+    P.cada(2000, () => { if (!document.hidden) lerCartoes().catch(() => {}); });
 
     // ── o gráfico
     // Cada série tem a linha da média e, a partir dela, o sombreado até ao máximo momentâneo, que ocupa os
@@ -166,7 +177,8 @@ Pulso.seccao({
 
     // ── a potência contratada recomendada
     function recomendada() {
-      const K = M.tri ? '1,3' : '1,2';
+      // A tolerância do Mostrador (toleranciaDoIcpMonofasico ou Trifasico), e a de fábrica se não se puder ler.
+      const K = P.num((tolerancia ?? (M.tri ? 13 : 12)) / 10, 1, 1);
       const info = P.botaoInfo(`O disjuntor do contador não corta a luz logo que se passa da potência contratada: só conta acima de ${K} vezes esse valor, e corta tanto mais depressa quanto maior for o excesso.`, { abaixo: true });
       const painel = h('div', { class: 'panel' }, h('div', { class: 'row between' }, h('h3', {}, 'Potência contratada recomendada ', info), P.marcaDaSubscricao()));
       if (!P.subAtiva()) return convidar(painel);

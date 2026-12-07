@@ -7,7 +7,7 @@ Pulso.seccao({
     const P = Pulso, h = P.h, R = P.registos;
     // As escalas fixas: uma casa vive dentro delas, e fixas deixam comparar dias.
     const ESCALA_T = [0, 40], ESCALA_H = [0, 100];
-    P.add(v, P.cabeca('Ambiente', 'A temperatura e a humidade da divisão onde está o Mostrador'));
+    P.add(v, P.cabeca('Ambiente', 'A temperatura e a humidade da divisão onde está o Monitor'));
 
     const N = { t: 20022, hm: 20024, orv: 20025, tMin: 20200, tMax: 20202, tMed: 20204, hMin: 20210, hMax: 20212, hMed: 20214 };
     const resumo = h('div', { class: 'grelha' }, P.carregar()); P.add(v, resumo);
