@@ -108,6 +108,8 @@ Pulso.seccao({
     // ativa, o Dinheiro e a Casa; à direita a Rede, a aparente e o Hoje. No telemóvel, uma coluna só,
     // pela ordem (o style order).
     const DESFASADAS = 'O contador não dá todas as grandezas no mesmo instante: lê-as uma a seguir à outra. Por isso, por momentos, os valores podem não bater certo entre si, sobretudo quando se liga ou desliga um aparelho.';
+    // No trifásico, as máximas das fases não somam a do total: cada uma pode ter sido a outra hora.
+    const infoMaxima = TRI ? P.botaoInfo('As máximas de cada fase podem ter acontecido a horas diferentes da máxima do total. Por isso, somadas, não dão a máxima do total.', { fundo: true }) : null;
     const infoAtiva = P.botaoInfo(DESFASADAS, { abaixo: true }), infoAparente = EXP ? P.botaoInfo(P.textoDoQueConta(), { abaixo: true }) : null, infoRede = P.botaoInfo(DESFASADAS, { abaixo: true });
     const elAtiva = h('div', { class: 'cartao' }, topo(['Potência ativa', infoAtiva], 'energia', vivo), h('div', { class: 'meio' }, fluxo), elFantasma);
     P.add(v, P.cabeca('Resumo', 'Visão geral da sua ligação'));
@@ -160,7 +162,7 @@ Pulso.seccao({
       P.troca(elAparente, h('div', { class: 'topo' }, h('span', { class: 'ico' }, P.svg('potencia', 18)), 'Potência aparente', infoAparente),
         linha({ rot: 'Agora' + sentido(sentidoDe(agora)), val: P.aparente(agora.va), uni: P.uniAparente(), fases: apF.map((w, i) => daFase(w, sentidoDe(P.aparenteAgora(x, i + 1)), sentidoDe(agora))), ir: 'potencia',
           alto: passa(0, kva), altoF: apF.map((_, i) => passa(i + 1, kvaF)) }),
-        linha({ rot: 'Máxima de hoje' + sentido(sentidosDoMax[0]), val: P.aparente(x[N.maxHoje]), uni: P.uniAparente(), fases: maxF.map((w, i) => daFase(w, sentidosDoMax[i + 1], sentidosDoMax[0])), ir: 'potencia',
+        linha({ rot: ['Máxima de hoje' + sentido(sentidosDoMax[0]), infoMaxima], val: P.aparente(x[N.maxHoje]), uni: P.uniAparente(), fases: maxF.map((w, i) => daFase(w, sentidosDoMax[i + 1], sentidosDoMax[0])), ir: 'potencia',
           alto: kva > 0 && x[N.maxHoje] > kva, altoF: maxF.map(w => kvaF > 0 && w > kvaF) }),
         linha({ rot: 'Contratada', val: M.kva == null ? '—' : P.aparente(kva), uni: P.uniAparente(), fases: kvaF ? [P.aparente(kvaF) + ' por fase'] : null }));
       // A melhor alternativa que o Mostrador conhece (os tarifários que o cliente escreveu): a combinação, com exportação; de resto, o consumo.
