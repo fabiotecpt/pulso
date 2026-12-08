@@ -40,10 +40,12 @@
         tela.classList.add('apagada');
         setTimeout(() => { if (g.isDisposed()) return; desenhar(); tela.classList.remove('esbatida', 'apagada'); }, 180);
       },
-      // Troca os dados por outros mais finos, sem mexer no que está à vista. As séries levam id.
+      // Troca os dados por outros mais finos, sem mexer no que está à vista. As séries levam id. O balão
+      // troca-se com elas: o antigo lia os valores e o passo de antes.
       refinar(novos) {
         ultimo = { ...ultimo, ...novos };
-        g.setOption({ series: construir(ultimo).series });
+        const o = construir(ultimo);
+        g.setOption({ series: o.series, ...(o.tooltip ? { tooltip: o.tooltip } : {}) });
       },
       aLer(fracao) { if (aviso.hidden || !anel.isConnected) tapar(anel); anel.andar(fracao); },
       falhou(e) { tapar(P.falha(e)); },

@@ -241,7 +241,8 @@ Pulso.seccao({
       // Duas potências abaixo da mais baixa das duas que interessam, e uma acima da mais alta.
       const pontas = [iRec, iSua].filter(i => i >= 0), a = pontas.length ? Math.max(0, Math.min(...pontas) - 2) : 0, b = iRec < 0 ? r.linhas.length : Math.max(...pontas) + 2;
       const celula = (n, d) => h('td', { class: 'r' }, n ? [h('span', { class: 'loss' }, n === 1 ? '1 corte' : `${P.num(n)} cortes`), h('small', {}, d === 1 ? 'em 1 dia' : `em ${d} dias`)] : 'nenhum');
-      const data = u => P.horaLegal(u * 1000, { day: 'numeric', month: 'long', year: 'numeric' });
+      // O ano só no fim, quando as duas datas são do mesmo.
+      const data = (u, ano = true) => P.horaLegal(u * 1000, { day: 'numeric', month: 'long', ...(ano ? { year: 'numeric' } : {}) });
       const conclusao = rec == null ? 'Qualquer das potências teria tido cortes.' : rec < contratada ? `Com ${kva(rec)} não teria tido nenhum corte.`
         : rec === contratada ? `A sua potência, ${kva(rec)}, é a mais baixa que não teria tido cortes.` : `Para não ter cortes, precisava de ${kva(rec)}.`;
       // O que obriga a esta potência: o que corta na que está logo abaixo dela. Num trifásico, o total ou as
@@ -266,7 +267,8 @@ Pulso.seccao({
           h('td', {}, kva(l.va), l.va === rec ? h('small', {}, l.va === contratada ? 'recomendada, a sua' : 'recomendada') : l.va === contratada ? h('small', {}, 'a sua') : null),
           l.cortes.map((n, s) => s && !l.fases ? h('td', { class: 'r' }, '—') : celula(n, l.dias[s]))))))),
         h('b', {}, conclusao), limita,
-        h('p', { class: 'note' }, `Valor simulado, com os dados de ${data(r.de)} a ${data(r.ate)} (${P.num(Math.min(100, Math.round(r.conhecido * 100)))} % conhecidos). Depende sempre das condições técnicas da sua ligação.`)];
+        h('p', { class: 'note' }, `Valor simulado com os dados de ${data(r.de, P.hora.partes(r.de).ano !== P.hora.partes(r.ate).ano)} a ${data(r.ate)} (${P.num(Math.min(100, Math.round(r.conhecido * 100)))} % conhecidos), que pode diferir da realidade.`,
+          h('br'), 'A alteração da potência contratada depende sempre das condições técnicas da sua ligação.')];
     }
   }
 });
