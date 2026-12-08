@@ -66,13 +66,26 @@
 //  O ESPAÇO
 //  ---------------------------------------------------------------------------
 //  De minuto a minuto mede-se o espaço e percorre-se a pasta:
-//    - POR IDADE: os meses dos rotativos e as quarentenas de qualquer família
-//      saem ao 13.º mês, contado a partir do mês mais recente da família (e
-//      não do relógio: uma hora errada não apaga nada sozinha).
+//    - POR IDADE, só as quarentenas: ficam dois meses inteiros, para se
+//      descarregarem, e saem depois. A de outubro sai quando a família já tem
+//      janeiro: conta-se do mês mais recente da família (e não do relógio:
+//      uma hora errada não apaga nada sozinha). Os registos nunca saem por
+//      idade.
 //    - POR ESPAÇO: abaixo da reserva, apaga-se um ficheiro e mede-se outra vez.
-//      Primeiro as quarentenas, depois o mês mais antigo dos rotativos, e só
-//      sem mais nada o mês mais antigo do energia, que é o que se fatura e o
-//      que tem de durar mais. O mês mais recente de cada família nunca sai.
+//      Cada família tem um mínimo de meses, contados até ao mais recente dela:
+//      48 no energia (os 4 anos prometidos) e 13 nos rotativos (o mês em curso
+//      e o mesmo do ano anterior; e o ano inteiro da potência recomendada).
+//      Sai, por esta ordem:
+//        1. o mês mais antigo de qualquer família, fora do mínimo dela. Por
+//           isso o energia e os rotativos acabam com a mesma idade, até um
+//           deles bater no mínimo. Uma família que deixou de gravar (a de um
+//           mundo anterior: o mono-eletrico depois de passar a trifásico) não
+//           tem mínimo;
+//        2. o energia abaixo do mínimo;
+//        3. as quarentenas, mesmo antes dos dois meses;
+//        4. só no fim, os rotativos abaixo do mínimo.
+//      Os 2 a 4 são casos anormais: num funcionamento normal os mínimos cabem.
+//      O mês mais recente de cada família nunca sai.
 //
 //  A RESERVA NÃO É SÓ ESPAÇO. Segura duas coisas que, perdidas, partem o
 //  produto, e é a maior das duas que vale:
@@ -167,9 +180,13 @@ static const int64_t ARMAZENAMENTO_PERIODO_DO_INVENTARIO_MS     = 60000LL;
 //  registos". Dois intervalos de cinco minutos.
 static const int64_t ARMAZENAMENTO_SILENCIO_MS                  = 600000LL;
 
-//  Quantos meses um rotativo e uma quarentena guardam. Ao nascer o 13.º, o
-//  mais antigo sai.
-static const int32_t ARMAZENAMENTO_MESES_GUARDADOS              = 12;
+//  Os mínimos de meses que a rotação por espaço guarda, contados até ao mês
+//  mais recente da família, ele incluído.
+static const uint8_t ARMAZENAMENTO_MESES_MINIMOS_DO_ENERGIA     = 48;
+static const uint8_t ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS  = 13;
+
+//  Quantos meses inteiros uma quarentena fica antes de sair por idade.
+static const int32_t ARMAZENAMENTO_MESES_DA_QUARENTENA          = 2;
 
 //  Quantos ficheiros a rotação por espaço apaga numa passagem, no máximo. Em
 //  regime basta um; o teto só impede que um engano apague tudo de uma vez.
@@ -213,25 +230,25 @@ struct ArmazenamentoFamilia {
   const char*      prefixo;
   int64_t          intervaloEmSegundos;
   uint8_t          tamanhoDoRegisto;
-  bool             rotativo;            // sai ao 13.º mês
+  uint8_t          mesesMinimos;        // o que a rotação por espaço guarda
   uint8_t          versaoDoFormato;     // no cabeçalho; sobe quando o registo muda de sentido
 };
 
 static constexpr ArmazenamentoFamilia ARMAZENAMENTO_FAMILIAS[] = {
     {FAMILIA_ENERGIA,     PREFIXO_ENERGIA,     INTERVALO_DOS_REGISTOS_DE_ENERGIA_S,
-     TAMANHO_DO_REGISTO_DE_ENERGIA,     false, 1},
+     TAMANHO_DO_REGISTO_DE_ENERGIA,     ARMAZENAMENTO_MESES_MINIMOS_DO_ENERGIA, 1},
     {FAMILIA_TRI_ENERGIA, PREFIXO_TRI_ENERGIA, INTERVALO_DOS_REGISTOS_DE_ENERGIA_S,
-     TAMANHO_DO_REGISTO_DE_TRI_ENERGIA, true, 1},
+     TAMANHO_DO_REGISTO_DE_TRI_ENERGIA, ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS, 1},
     {FAMILIA_MONO_ELETRICO, PREFIXO_MONO_ELETRICO, INTERVALO_DOS_REGISTOS_ELETRICOS_S,
-     TAMANHO_DO_REGISTO_MONO_ELETRICO, true, 2},
+     TAMANHO_DO_REGISTO_MONO_ELETRICO, ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS, 2},
     {FAMILIA_TRI_ELETRICO, PREFIXO_TRI_ELETRICO, INTERVALO_DOS_REGISTOS_ELETRICOS_S,
-     TAMANHO_DO_REGISTO_TRI_ELETRICO, true, 2},
+     TAMANHO_DO_REGISTO_TRI_ELETRICO, ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS, 2},
     {FAMILIA_MONO_EXTREMOS, PREFIXO_MONO_EXTREMOS, INTERVALO_DOS_REGISTOS_DE_EXTREMOS_S,
-     TAMANHO_DO_REGISTO_MONO_EXTREMOS, true, 2},
+     TAMANHO_DO_REGISTO_MONO_EXTREMOS, ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS, 2},
     {FAMILIA_TRI_EXTREMOS, PREFIXO_TRI_EXTREMOS, INTERVALO_DOS_REGISTOS_DE_EXTREMOS_S,
-     TAMANHO_DO_REGISTO_TRI_EXTREMOS, true, 2},
+     TAMANHO_DO_REGISTO_TRI_EXTREMOS, ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS, 2},
     {FAMILIA_AMBIENTE, PREFIXO_AMBIENTE, INTERVALO_DOS_REGISTOS_DE_AMBIENTE_S,
-     TAMANHO_DO_REGISTO_DE_AMBIENTE, true, 1}};
+     TAMANHO_DO_REGISTO_DE_AMBIENTE, ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS, 1}};
 
 static_assert(sizeof(ARMAZENAMENTO_FAMILIAS) / sizeof(ARMAZENAMENTO_FAMILIAS[0]) ==
                   NUMERO_DE_FAMILIAS_DE_REGISTO,
@@ -1056,9 +1073,10 @@ static bool armazenamentoApagarDeDados(uint8_t familia, int32_t indice, bool qua
   return LittleFS.remove(nome);
 }
 
-//  Por idade. A referência de cada família é o mês mais recente dela, bom ou
-//  de quarentena. Primeiro recolhem-se, depois apagam-se: apagar a meio da
-//  listagem de uma pasta é pedir para saltar entradas.
+//  Por idade, só as quarentenas. A referência de cada família é o mês mais
+//  recente dela, bom ou de quarentena. Primeiro recolhem-se, depois
+//  apagam-se: apagar a meio da listagem de uma pasta é pedir para saltar
+//  entradas.
 static void armazenamentoExpirar(EstadoArmazenamento& d, const InventarioDaPasta& inv) {
   int32_t referencia[NUMERO_DE_FAMILIAS_DE_REGISTO];
   for (uint8_t f = 0; f < NUMERO_DE_FAMILIAS_DE_REGISTO; f++) referencia[f] = inv.maisRecente[f];
@@ -1079,10 +1097,9 @@ static void armazenamentoExpirar(EstadoArmazenamento& d, const InventarioDaPasta
     int32_t indice     = 0;
     bool    quarentena = false;
     if (!entrada.isDirectory() && armazenamentoInterpretarNome(entrada.name(), f, indice, quarentena)) {
-      const bool sujeitoAIdade = quarentena || ARMAZENAMENTO_FAMILIAS[f].rotativo;
-      int32_t    ref           = referencia[f];
+      int32_t ref = referencia[f];
       if (quarentena && indice > ref) ref = indice;   // sem mês bom, conta a própria quarentena
-      if (sujeitoAIdade && ref >= 0 && indice <= ref - ARMAZENAMENTO_MESES_GUARDADOS) {
+      if (quarentena && indice < ref - ARMAZENAMENTO_MESES_DA_QUARENTENA) {
         velhos[quantos++] = {f, indice, quarentena};
       }
     }
@@ -1099,10 +1116,67 @@ static void armazenamentoExpirar(EstadoArmazenamento& d, const InventarioDaPasta
   }
 }
 
-//  Por espaço: abaixo da reserva, apaga-se um ficheiro e mede-se outra vez,
-//  pela ordem de "O ESPAÇO", em cima. Sem nada que se possa apagar, fica-se
-//  abaixo da reserva e diz-se na situação; continua a gravar-se enquanto
-//  houver onde.
+//  O que sai por espaço, pela ordem de "O ESPAÇO", em cima. Falso sem nada
+//  que se possa apagar.
+static bool armazenamentoEscolherPorEspaco(const InventarioDaPasta& inv, int16_t& escolhida,
+                                           int32_t& indice, bool& quarentena) {
+  escolhida  = -1;
+  indice     = 0;
+  quarentena = false;
+
+  //  Uma família ainda grava se tem o mês mais recente de todas, ou o
+  //  anterior (no início do mês, nem todas já abriram o seu).
+  int32_t maisRecenteDeTodas = -1;
+  for (uint8_t f = 0; f < NUMERO_DE_FAMILIAS_DE_REGISTO; f++) {
+    if (inv.maisRecente[f] > maisRecenteDeTodas) maisRecenteDeTodas = inv.maisRecente[f];
+  }
+
+  //  1. O mais antigo fora do mínimo. Com a mesma idade, sai antes o rotativo.
+  for (uint8_t f = 0; f < NUMERO_DE_FAMILIAS_DE_REGISTO; f++) {
+    if (inv.maisAntigo[f] < 0 || inv.maisAntigo[f] >= inv.maisRecente[f]) continue;
+    const bool aGravar      = inv.maisRecente[f] >= maisRecenteDeTodas - 1;
+    const bool foraDoMinimo = !aGravar ||
+        inv.maisAntigo[f] <= inv.maisRecente[f] - ARMAZENAMENTO_FAMILIAS[f].mesesMinimos;
+    if (!foraDoMinimo) continue;
+    if (escolhida < 0 || inv.maisAntigo[f] < indice ||
+        (inv.maisAntigo[f] == indice && escolhida == FAMILIA_ENERGIA)) {
+      escolhida = f;
+      indice    = inv.maisAntigo[f];
+    }
+  }
+  if (escolhida >= 0) return true;
+
+  //  2. O energia abaixo do mínimo.
+  if (inv.maisAntigo[FAMILIA_ENERGIA] >= 0 &&
+      inv.maisAntigo[FAMILIA_ENERGIA] < inv.maisRecente[FAMILIA_ENERGIA]) {
+    escolhida = FAMILIA_ENERGIA;
+    indice    = inv.maisAntigo[FAMILIA_ENERGIA];
+    return true;
+  }
+
+  //  3. As quarentenas, antes dos dois meses.
+  if (inv.quarentenaMaisAntiga >= 0) {
+    escolhida  = inv.familiaDaQuarentenaMaisAntiga;
+    indice     = inv.quarentenaMaisAntiga;
+    quarentena = true;
+    return true;
+  }
+
+  //  4. Os rotativos abaixo do mínimo, o mais antigo de todos.
+  for (uint8_t f = 0; f < NUMERO_DE_FAMILIAS_DE_REGISTO; f++) {
+    if (f == FAMILIA_ENERGIA) continue;
+    if (inv.maisAntigo[f] < 0 || inv.maisAntigo[f] >= inv.maisRecente[f]) continue;
+    if (escolhida < 0 || inv.maisAntigo[f] < indice) {
+      escolhida = f;
+      indice    = inv.maisAntigo[f];
+    }
+  }
+  return escolhida >= 0;
+}
+
+//  Por espaço: abaixo da reserva, apaga-se um ficheiro e mede-se outra vez.
+//  Sem nada que se possa apagar, fica-se abaixo da reserva e diz-se na
+//  situação; continua a gravar-se enquanto houver onde.
 static void armazenamentoRodarPorEspaco(EstadoArmazenamento& d) {
   for (uint8_t volta = 0; volta < ARMAZENAMENTO_MAXIMO_APAGADOS_POR_ESPACO; volta++) {
     if (!armazenamentoAbaixoDaReserva(d)) return;
@@ -1113,31 +1187,7 @@ static void armazenamentoRodarPorEspaco(EstadoArmazenamento& d) {
     int16_t escolhida  = -1;
     int32_t indice     = 0;
     bool    quarentena = false;
-
-    if (inv.quarentenaMaisAntiga >= 0) {
-      escolhida  = inv.familiaDaQuarentenaMaisAntiga;
-      indice     = inv.quarentenaMaisAntiga;
-      quarentena = true;
-    } else {
-      //  O mês mais antigo de entre os rotativos que não seja o mais recente
-      //  da família.
-      for (uint8_t f = 0; f < NUMERO_DE_FAMILIAS_DE_REGISTO; f++) {
-        if (!ARMAZENAMENTO_FAMILIAS[f].rotativo) continue;
-        if (inv.maisAntigo[f] < 0 || inv.maisAntigo[f] >= inv.maisRecente[f]) continue;
-        if (escolhida < 0 || inv.maisAntigo[f] < indice) {
-          escolhida = f;
-          indice    = inv.maisAntigo[f];
-        }
-      }
-      //  Só sem mais nada, o energia.
-      if (escolhida < 0 && inv.maisAntigo[FAMILIA_ENERGIA] >= 0 &&
-          inv.maisAntigo[FAMILIA_ENERGIA] < inv.maisRecente[FAMILIA_ENERGIA]) {
-        escolhida = FAMILIA_ENERGIA;
-        indice    = inv.maisAntigo[FAMILIA_ENERGIA];
-      }
-    }
-
-    if (escolhida < 0) return;
+    if (!armazenamentoEscolherPorEspaco(inv, escolhida, indice, quarentena)) return;
     if (!armazenamentoApagarDeDados((uint8_t)escolhida, indice, quarentena)) return;
 
     d.ficheirosApagadosPorEspaco.definir(d.ficheirosApagadosPorEspaco.valor + 1);

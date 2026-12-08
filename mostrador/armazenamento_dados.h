@@ -164,7 +164,8 @@ DADO(int64_t, mesMaisAntigoDeTriExtremosEmUtc, BLOCO_DO_ARMAZENAMENTO + 21, 1, S
      .grupo = "ficheiros", .tempo = TEMPO_ISO_DE_UTC)
 
 //  Ficheiros cujo cabeçalho não batia, postos de lado com ".quarentena" no
-//  nome. Saem ao 13.º mês, e são os primeiros a sair por espaço.
+//  nome. Saem ao fim de dois meses inteiros; por espaço, só depois do
+//  energia abaixo dos 4 anos.
 DADO(uint16_t, ficheirosEmQuarentena, BLOCO_DO_ARMAZENAMENTO + 22, 1, SEM_VALOR,
      .rotulo = "Ficheiros em quarentena", .leitura = CANAIS_DE_CONSULTA, .grupo = "ficheiros")
 
@@ -296,7 +297,8 @@ DADO(uint32_t, ficheirosApagadosPorEspaco, BLOCO_DO_ARMAZENAMENTO + 50, 1, 0,
      .rotulo = "Ficheiros apagados por espaço", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "contadores")
 
-//  Os meses dos rotativos e as quarentenas, ao 13.º mês.
+//  As quarentenas, ao fim de dois meses inteiros. Os registos não saem por
+//  idade.
 DADO(uint32_t, ficheirosApagadosPorIdade, BLOCO_DO_ARMAZENAMENTO + 51, 1, 0,
      .rotulo = "Ficheiros apagados por idade", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "contadores")
