@@ -48,7 +48,7 @@ Pulso.seccao({
     const caixaDoOrvalho = h('label', {}, h('input', { type: 'checkbox', checked: comOrvalho, onchange: e => {
       comOrvalho = e.target.checked; P.guardar('ambiente.orvalho', comOrvalho); if (dados) gT.definir(dados); } }),
       h('i', { style: `background:none;border-top:2px dashed ${P.cor('hum')};height:0;border-radius:0` }), 'Ponto de orvalho');
-    P.add(v, h('div', { class: 'panel' }, sel.el, h('div', { class: 'row between' }, h('h3', {}, 'Temperatura'), h('div', { class: 'legenda' }, caixaDoOrvalho)), elT, notaT),
+    P.add(v, h('div', { class: 'panel' }, h('div', { class: 'row between' }, sel.el, h('div', { class: 'legenda' }, caixaDoOrvalho)), h('h3', {}, 'Temperatura'), elT, notaT),
       h('div', { class: 'panel' }, h('h3', {}, 'Humidade'), elH, notaH));
 
     const hora = ms => P.horaLegal(ms, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
