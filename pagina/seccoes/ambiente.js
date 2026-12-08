@@ -12,7 +12,7 @@ Pulso.seccao({
 
     // ── três cartões, com as linhas alinhadas de um para o outro como numa tabela: o Agora (a temperatura,
     // a humidade e o ponto de orvalho, com o nome de cada linha), e os extremos de hoje e dos últimos 30 dias
-    // (o mínimo · o máximo, pelos indicadores do ambiente), em que a cor e a unidade dizem a linha. O ponto
+    // (o mínimo a o máximo, pelos indicadores do ambiente), em que a cor e a unidade dizem a linha. O ponto
     // de orvalho não tem extremos: a linha dele fica vazia.
     const N = { t: 20022, hm: 20024, orv: 20025, leitura: 20026,
       hoje: { tMin: 20200, tMax: 20202, hMin: 20210, hMax: 20212 }, d30: { tMin: 20300, tMax: 20302, hMin: 20310, hMax: 20312 } };
@@ -20,23 +20,25 @@ Pulso.seccao({
     const infoOrvalho = P.botaoInfo(P.TEXTO_DO_ORVALHO, { abaixo: true });
     const elCartoes = h('div', { class: 'grelha ambiente' }, P.carregar());
     P.add(v, elCartoes);
-    let x = {};
+    let x = {}, nasc = {};
     const t = n => P.textoDe(n, x[n], { unidade: false });
     const valor = (cor, uni, ...partes) => h('b', { style: cor ? `color:${P.cor(cor)}` : '' }, partes, h('em', {}, uni));
     const fila = (rot, val) => h('div', { class: 'fila' }, rot ? h('span', { class: 'rot' }, rot) : null, val);
-    const entre = (a, b) => [t(a), h('span', { class: 'entre' }, '·'), t(b)];
+    // Ao passar por cima de um extremo, uma dica diz quando aconteceu (o nascimento dele), como na Potência.
+    const quando = (n, nome) => h('span', { title: [nome, P.quandoDoMaximo(nasc[n])].filter(Boolean).join(' ') }, t(n));
+    const entre = (a, b) => [quando(a, 'Mínima'), ' ', h('span', { class: 'entre' }, 'a'), ' ', quando(b, 'Máxima')];
     const extremos = (rot, e) => h('div', { class: 'mos extremos' }, h('small', {}, rot),
       fila(null, valor('temp', '°C', entre(e.tMin, e.tMax))), fila(null, valor('hum', '%', entre(e.hMin, e.hMax))), fila(null, null));
     let falhas = 0;
     async function lerCartoes() {
-      try { ({ v: x } = await P.api.estados(numeros)); }
+      try { ({ v: x, nascimentos: nasc } = await P.api.estados(numeros)); }
       catch (e) { if (++falhas >= 2) vivo.falhou(); throw e; }
       falhas = 0; vivo.leu(x[N.leitura]);
       P.troca(elCartoes,
         h('div', { class: 'mos agora' }, h('small', {}, 'Agora'),
           fila('Temperatura', valor('temp', '°C', t(N.t))), fila('Humidade', valor('hum', '%', t(N.hm))),
           fila(['Ponto de orvalho', infoOrvalho], valor(null, '°C', t(N.orv)))),
-        extremos('Extremos de hoje', N.hoje), extremos('Extremos em 30 dias', N.d30));
+        extremos('Hoje', N.hoje), extremos('Últimos 30 dias', N.d30));
     }
     try { await P.api.descrever(numeros); await lerCartoes(); } catch (e) { P.troca(elCartoes, P.falha(e)); }
     P.cada(5000, () => { if (!document.hidden) lerCartoes().catch(() => {}); }, v);

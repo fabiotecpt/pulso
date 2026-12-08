@@ -107,7 +107,7 @@ button{font:inherit}
 .mos .fila .rot .info{vertical-align:-3px;margin-left:4px;position:static}
 .mos .fila b{font-family:var(--f-display);font-size:1.3rem;font-weight:600;white-space:nowrap}
 .mos .fila b em{font-style:normal;font-size:.8rem;color:var(--muted);font-weight:500;margin-left:4px;font-family:var(--f-body)}
-.mos .entre{margin:0 .35em;color:var(--muted);font-weight:400}
+.mos .entre{color:var(--muted);font-weight:400;font-size:.75em}
 /* Sem o Agora ao lado, a linha vazia do ponto de orvalho não tem com quem alinhar: não ocupa espaço. */
 @media (max-width:860px){.mos.extremos .fila:empty{display:none}}
 @media (max-width:760px){.grelha.quatro{grid-template-columns:1fr 1fr}}
