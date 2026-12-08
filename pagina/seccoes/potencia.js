@@ -59,7 +59,7 @@ Pulso.seccao({
       }
     }
     lerCartoes().catch(e => P.troca(elCartoes[0], P.falha(e)));
-    P.cada(2000, () => { if (!document.hidden) lerCartoes().catch(() => {}); });
+    P.cada(2000, () => { if (!document.hidden) lerCartoes().catch(() => {}); }, v);
 
     // ── o gráfico
     // Cada série tem a linha da média e, a partir dela, o sombreado até ao máximo momentâneo, que ocupa os
@@ -75,6 +75,9 @@ Pulso.seccao({
       h('input', { type: 'checkbox', checked: visivel[k], onchange: e => { visivel[k] = e.target.checked; if (dados) pintar(); } }), amostra(cor), rot))) : null;
     const caixaDeJuntar = M.exporta ? h('div', { class: 'legenda' }, h('label', {},
       h('input', { type: 'checkbox', onchange: e => { juntar = e.target.checked; if (dados) pintar(); } }), 'Juntar consumo e injeção')) : null;
+    // Sem a subscrição, o convite da recomendada vem antes do gráfico; com ela, a recomendada fica no fim.
+    const elRecomendada = recomendada();
+    if (!P.subAtiva()) P.add(v, elRecomendada);
     P.add(v, h('div', { class: 'panel' }, h('div', { class: 'row between' }, sel.el, caixaDeJuntar), elG, caixas, legenda, nota));
     const duracao = s => s === 60 ? 'ao minuto' : s < 3600 ? `de ${s / 60} min` : `de ${s / 3600} h`;
     const corDaInjetada = k => k ? SERIES[k][1] : 'injeta';
@@ -169,7 +172,7 @@ Pulso.seccao({
         if (!ext.some(r => r.smaxTotal)) P.troca(nota, 'Sem registos neste intervalo.');
       } catch (e) { if (meu === pedido) g.falhou(e); }
     }
-    P.add(v, recomendada());
+    if (P.subAtiva()) P.add(v, elRecomendada);
     sel.iniciar();
 
     // ── a potência contratada recomendada
@@ -222,7 +225,7 @@ Pulso.seccao({
       const hoje = P.hora.partes(agora), de = meses ? P.hora.meiaNoite(hoje.ano, hoje.mes - meses, hoje.dia) : primeiro;
       const escaloes = [...new Set([...P.dinheiro.ESCALOES.map(e => Math.round(e * 1000)), contratada])].filter(Boolean).sort((a, b) => a - b);
       const horas = new Map(), dia = utc => { const hk = Math.floor(utc / 3600); if (!horas.has(hk)) { const p = P.hora.partes(utc); horas.set(hk, `${p.ano}-${p.mes}-${p.dia}`); } return horas.get(hk); };
-      const sim = P.disjuntor.criar({ icp: await P.icpDoMotor(), tri: M.tri, contratada, escaloes, q: constanteQ, k10, spmf,
+      const sim = P.disjuntor.criar({ icp: await P.placa(), tri: M.tri, contratada, escaloes, q: constanteQ, k10, spmf,
         soASoma: M.icp.soASoma, somaAte: M.icp.somaAte, exportacao: M.icp.exportacao, dia });
       // Aos blocos de 10 dias, que se deitam fora: um ano em memória era demais para um telemóvel.
       const BLOCO = 10 * 86400, inicio = Math.max(de, Math.floor(primeiro / 300) * 300);

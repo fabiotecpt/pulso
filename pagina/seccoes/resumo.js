@@ -120,6 +120,7 @@ Pulso.seccao({
     // As explicações criam-se uma vez: refeitas a cada leitura, o balão fechava-se sozinho.
     // O consumo fantasma: o texto do ⓘ diz as horas da janela, lidas dos parâmetros.
     const infoFantasma = P.botaoInfo('', { fundo: true });
+    const infoOrvalho = P.botaoInfo(P.TEXTO_DO_ORVALHO, { fundo: true });
     function explicarFantasma(ini, fim, semValor) {
       if (ini != null && fim != null) infoFantasma.querySelector('.balao').textContent = P.textoDoFantasma(ini, fim, semValor);
     }
@@ -192,7 +193,7 @@ Pulso.seccao({
       P.troca(elCasa, topo('Casa', 'ambiente'),
         linha({ rot: 'Temperatura', val: t(N.temp, x[N.temp]), uni: '°C', ir: 'ambiente' }),
         linha({ rot: 'Humidade', val: t(N.hum, x[N.hum]), uni: '%', ir: 'ambiente' }),
-        linha({ rot: 'Ponto de orvalho', val: t(N.orvalho, x[N.orvalho]), uni: '°C', ir: 'ambiente' }));
+        linha({ rot: ['Ponto de orvalho', infoOrvalho], val: t(N.orvalho, x[N.orvalho]), uni: '°C', ir: 'ambiente' }));
     }
 
     let falhas = 0;
@@ -214,6 +215,6 @@ Pulso.seccao({
       }
     }
     await ler();
-    P.cada(2000, ler);
+    P.cada(2000, ler, v);
   }
 });

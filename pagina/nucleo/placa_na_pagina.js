@@ -1,0 +1,38 @@
+// GERADO pelo ferramentas/placa_na_pagina/gerar.js: não se edita à mão.
+// O código da placa que a página corre, em WebAssembly, num módulo só: as regras do ICP do motor elétrico
+// (motor_eletrico.cpp: o limiar, se as fases contam, o limite por fase, o tempo de disparo e os contadores de
+// tempo) e o ponto de orvalho (orvalho.h). O expf e o logf vêm do browser. Carrega-se na primeira vez que se
+// pede (Pulso.placa()), e não ao abrir a página.
+'use strict';
+(() => {
+  const B64 =
+  'AGFzbQEAAAABYw5gAX0BfWACf3wBfGADfH98AX9gA3x8fwF8YAR/f3x8AXxgAX8AYAZ/fHx/f3wBfGACfHwBfGACf34BfmADfn9+AX9gA35+fwF+YAR/f35+' +
+  'AX5gBn9+fn9/fgF/YAN+fn4BfgIMAQNlbnYEbG9nZgAAAw4NAQIDBAUGBwgJCgsMDQQFAXABAQEFAwEAAgeFAQgGbWVtb3J5AgAJaWNwTGltaWFyAAESaWNw' +
+  'Q29udHJvbGFBc0Zhc2VzAAIQaWNwTGltaXRlUG9yRmFzZQADE2ljcFRlbXBvRGVEaXNwYXJvTXMABAxpY3BSZWluaWNpYXIABQtpY3BBbW9zdHJhcgAGEWFt' +
+  'YlBvbnRvRGVPcnZhbGhvAAcKkQkNEwAgAEH/AXEgAfwGEIiAgIAAuQsVACAA/AYgAUEARyAC/AYQiYCAgAALFwAgAPwGIAH8BiACQf8BcRCKgICAALkLHgAg' +
+  'AEH//wNxIAFB/wFxIAL8BiAD/AYQi4CAgAC5C1QAAkAgAEH/B0sNACAAQTBsIgBCADcDqICEgAAgAEIANwOggISAACAAQgA3A5iAhIAAIABCADcDkICEgAAg' +
+  'AEIANwOIgISAACAAQgA3A4CAhIAACwtkAgF8AX9EAAAAAAAA8L8hBgJAIABB/wdLDQAgAEEwbCIAQYCAhIAAaiIHIAH8BiAC/AYgA0H//wNxIARB/wFxIAX8' +
+  'BhCMgICAABogAC0AgICEgABBAUcNACAHKQMguSEGCyAGC10CAXwBfUQAAAAAAAD4fyECAkAgAUQAAAAAAACQNmRFDQAgALYiA0PD9YxBlCADQ7gec0OSlSAB' +
+  'tkMAAMhClRCAgICAAJIiA0O4HnNDlEPD9YxBIAOTlbshAgsgAgsLACABIACtfkIKfwsNACAAIAJVIAFBAXNyCywAAkACQCACDQBCACEBDAELIAFCCn4gAq1/' +
+  'IQELIAEgAEIDfyIAIAEgAFUbC0ABAX5CfyEEAkAgAUUNACACQgFTDQAgA0IKfiACIAGtfn0iA0IBUw0AIACtQpDOAH4gAiADEI2AgIAAIQQLIAQL7QEAIAAg' +
+  'AjcDKAJAAkACQCAERQ0AIAVCAVMNACACQgp+IAUgBK1+fSICQgFTDQAgA61CkM4AfiAFIAIQjYCAgAAiBUJ/VQ0BCyAAQgA3AyAgAEIANwMQIAAgATcDGCAA' +
+  'LQAAIQQgAEEAOgAAIARBAXQhBAwBCwJAAkAgAC0AAA0AQgAhAiAAQgA3AxAgACABNwMIQQEhBCAAQQE6AAAMAQsCQAJAIAEgACkDGCICVQ0AIAApAxAhAgwB' +
+  'CyAAIAEgAn0gACkDEHwiAjcDEAtBACEECyAAIAE3AxggACAFIAF8IAJ9NwMgCyAEQf8BcQueAwIFfgJ/AkAgAkIBWQ0AQgAPCyABIAFCP4ciA4UgA30hAyAB' +
+  'IACFIQQCQCAAIABCP4ciAYUgAX0iAUL/////B1YNACADQv////8PVg0AIAMgAX4gAkIBiHwgAoAiAkIAIAJ9IARCf1UbDwsCQCADQiCIIgAgAUL/////D4Mi' +
+  'BX4iBkIgiCAAIAFCIIgiAX58IANC/////w+DIgAgAX4iAUIgiHwgACAFfiIAQiCIIAZC/////w+DfCABQv////8Pg3wiAUIgiHwgAUIghiAAQv////8Pg4Qi' +
+  'ASACQgGIfCIFIAFUrXwiACACWg0AQj8hAUIAIQMDQCAFIAFCf3wiBohCAYMgBSABiEIBgyAAQgGGhCIHIAJCACAAQgBTIAcgAlpyIggbfSIAQgGGhCIHIAJC' +
+  'ACAAQgBTIAcgAlpyIgkbfSEAQgJCACAIGyAJrYQgA0IChiIHhCEDIAFCfnwhASAGUEUNAAsgBEI/h0L///////////8AhSADQgAgA30gBEJ/VRsgB0IAUxsP' +
+  'CyAEQj+HQv///////////wCFCwCwBARuYW1lABUUcGxhY2FfbmFfcGFnaW5hLndhc20BkQQOAARsb2dmAQlpY3BMaW1pYXICEmljcENvbnRyb2xhQXNGYXNl' +
+  'cwMQaWNwTGltaXRlUG9yRmFzZQQTaWNwVGVtcG9EZURpc3Bhcm9NcwUMaWNwUmVpbmljaWFyBgtpY3BBbW9zdHJhcgcRYW1iUG9udG9EZU9ydmFsaG8ILWVs' +
+  'ZXRyaWNvTGltaWFyRG9JY3AodW5zaWduZWQgY2hhciwgbG9uZyBsb25nKQk2ZWxldHJpY29JY3BDb250cm9sYUFzRmFzZXMobG9uZyBsb25nLCBib29sLCBs' +
+  'b25nIGxvbmcpCj9lbGV0cmljb0xpbWl0ZURvSWNwUG9yRmFzZShsb25nIGxvbmcsIGxvbmcgbG9uZywgdW5zaWduZWQgY2hhcikLTWVsZXRyaWNvVGVtcG9E' +
+  'ZURpc3Bhcm9Ncyh1bnNpZ25lZCBzaG9ydCwgdW5zaWduZWQgY2hhciwgbG9uZyBsb25nLCBsb25nIGxvbmcpDGNlbGV0cmljb0Ftb3N0cmFySWNwKENvbnRh' +
+  'ZG9yRG9JY3AmLCBsb25nIGxvbmcsIGxvbmcgbG9uZywgdW5zaWduZWQgc2hvcnQsIHVuc2lnbmVkIGNoYXIsIGxvbmcgbG9uZykNOG1vdG9yTXVsdGlwbGlj' +
+  'YXJEaXZpZGlyKGxvbmcgbG9uZywgbG9uZyBsb25nLCBsb25nIGxvbmcpAHYJcHJvZHVjZXJzAQxwcm9jZXNzZWQtYnkBBWNsYW5nVjIzLjEuNCAoaHR0cHM6' +
+  'Ly9naXRodWIuY29tL2xsdm0vbGx2bS1wcm9qZWN0IDdhOTQxZGZiMjg3N2EwYjhjZjMwMzIzZmVmYTg1YWQwMTllMGIwZjUpAJQBD3RhcmdldF9mZWF0dXJl' +
+  'cwgrC2J1bGstbWVtb3J5Kw9idWxrLW1lbW9yeS1vcHQrFmNhbGwtaW5kaXJlY3Qtb3ZlcmxvbmcrCm11bHRpdmFsdWUrD211dGFibGUtZ2xvYmFscysTbm9u' +
+  'dHJhcHBpbmctZnB0b2ludCsPcmVmZXJlbmNlLXR5cGVzKwhzaWduLWV4dA==';
+  let pronto = null;
+  Pulso.placa = () => pronto || (pronto = WebAssembly.instantiate(Uint8Array.from(atob(B64), c => c.charCodeAt(0)),
+    { env: { expf: Math.exp, logf: Math.log } }).then(({ instance }) => instance.exports));
+})();

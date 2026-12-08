@@ -96,6 +96,7 @@ button{font:inherit}
 @media (max-width:640px){.grelha{grid-template-columns:1fr 1fr;gap:8px}}
 /* quatro cartões: numa linha, ou dois a dois */
 .grelha.quatro{grid-template-columns:repeat(4,minmax(0,1fr))}
+.grelha.tres{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:760px){.grelha.quatro{grid-template-columns:1fr 1fr}}
 
 /* os mosaicos dos valores */
@@ -115,6 +116,8 @@ button{font:inherit}
 /* o "Ao vivo" à direita do título do cartão */
 .mos small.com-vivo{display:flex;align-items:center;gap:0}
 .mos small.com-vivo .vivo{margin-left:auto;padding-left:6px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Num cartão estreito, o texto do "Ao vivo" não cabe: fica só a bolinha, no canto do cartão. */
+@media (max-width:640px){.mos small.com-vivo .vivo{position:absolute;top:9px;right:9px;padding:0;line-height:0;overflow:visible}.mos small.com-vivo .vivo>span:last-child{display:none}.mos small.com-vivo .ponto-vivo{margin:0;display:block}}
 /* a linha que abre e fecha as fases */
 .abre-fases{display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;color:var(--muted);font-size:.86rem;font-weight:600;cursor:pointer}
 .abre-fases::before,.abre-fases::after{content:"";flex:1;border-top:1px solid var(--line)}

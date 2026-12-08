@@ -45,6 +45,7 @@
 #include "relogio.h"
 #include "sistema.h"
 #include "motor_de_energia.h"   // as datas legais
+#include "orvalho.h"            // Magnus, o mesmo da página
 
 #include <driver/i2c_master.h>
 #include <esp_heap_caps.h>
@@ -101,10 +102,6 @@ static const uint16_t SHT_REINICIAR            = 0x30A2;
 static const uint16_t SHT_DESLIGAR_AQUECEDOR   = 0x3066;
 static const uint16_t SHT_BIT_DO_AQUECEDOR     = 1u << 13;
 static const uint16_t SHT_BIT_DO_REINICIO      = 1u << 4;
-
-// --- Magnus, com os coeficientes da Sensirion (sobre água, −45 a 60 °C) ----
-static const float MAGNUS_B = 17.62f;
-static const float MAGNUS_C = 243.12f;   // °C
 
 // ---------------------------------------------------------------------------
 //  O estado de trabalho
@@ -238,9 +235,6 @@ static int64_t ambDividir(int64_t soma, int64_t quantos) {
   if (quantos <= 0) return 0;
   return (soma >= 0) ? (soma + quantos / 2) / quantos : -((-soma + quantos / 2) / quantos);
 }
-
-//  A pressão de saturação do vapor de água, em hPa (Magnus).
-static float ambPressaoDeSaturacao(float graus) { return 6.112f * expf(MAGNUS_B * graus / (MAGNUS_C + graus)); }
 
 //  O CRC-8 do SHT30: polinómio 0x31, começa em 0xFF.
 static uint8_t ambCrc(const uint8_t* bytes, size_t quantos) {
@@ -941,7 +935,7 @@ static void ambLer(bool emRegime) {
 
     //  A correção, pelos passos.
     const float tc    = (float)d.decliveDaTemperatura.valor / 1000.0f * graus + (float)d.desvioDaTemperatura.valor / 10.0f;
-    const float fator = d.correcaoDaHumidadePeloOrvalho.valor ? ambPressaoDeSaturacao(graus) / ambPressaoDeSaturacao(tc)
+    const float fator = d.correcaoDaHumidadePeloOrvalho.valor ? orvalhoPressaoDeSaturacao(graus) / orvalhoPressaoDeSaturacao(tc)
                                                               : 1.0f;
     float hc = (float)d.decliveDaHumidade.valor / 1000.0f * (humidade * fator) + (float)d.desvioDaHumidade.valor / 10.0f;
     if (!(hc > 0.0f)) hc = 0.0f;
@@ -953,9 +947,9 @@ static void ambLer(bool emRegime) {
     d.temperaturaCorrigida.definir(temperatura);
     d.fatorDoOrvalho.definir((uint16_t)lroundf(fator * 1000.0f));
     d.humidadeCorrigida.definir(ambPercentagem(hc));
-    if (hc > 0.0f) {
-      const float gama = logf(hc / 100.0f) + MAGNUS_B * tc / (MAGNUS_C + tc);
-      d.pontoDeOrvalho.definir(ambParaInt16(MAGNUS_C * gama / (MAGNUS_B - gama) * 10.0f));
+    float orvalho = 0.0f;
+    if (orvalhoPontoDeOrvalho(tc, hc, orvalho)) {
+      d.pontoDeOrvalho.definir(ambParaInt16(orvalho * 10.0f));
     } else {
       d.pontoDeOrvalho.semValor();
     }

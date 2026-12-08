@@ -1,16 +1,19 @@
 // ============================================================================
-//  icp_da_pagina.cpp — As regras do ICP do motor elétrico, para a página
+//  placa_na_pagina.cpp — O código da placa que a página corre, numa porta em C
 //
-//  A página simula o disjuntor do contador em cada potência contratada (a
-//  potência contratada recomendada). As regras são as do motor_eletrico.cpp,
-//  o mesmo ficheiro que corre na placa: aqui só se lhes dá uma porta em C,
-//  com números que o JavaScript passa sem BigInt (os VA e os instantes em
-//  double, que os guardam exatos).
-//
-//  Os contadores de tempo vivem aqui, numa tabela: a página diz qual usa.
+//  A página usa as mesmas regras da placa, compiladas para WebAssembly num
+//  módulo só. Aqui só se lhes dá uma porta em C, por assunto, com números
+//  que o JavaScript passa sem BigInt (os VA e os instantes em double, que os
+//  guardam exatos):
+//    o ICP do motor_eletrico.cpp  a potência contratada recomendada; os
+//                                 contadores de tempo vivem aqui, numa
+//                                 tabela, e a página diz qual usa
+//    o orvalho.h                  o ponto de orvalho de cada quarto de hora
+//                                 do gráfico do ambiente
 // ============================================================================
 
 #include "motor_eletrico.h"
+#include "orvalho.h"
 
 #include <string.h>
 
@@ -64,4 +67,15 @@ EXPORTA(icpAmostrar) double icpAmostrar(int i, double instanteEmMs, double apare
   eletricoAmostrarIcp(c, (int64_t)instanteEmMs, (int64_t)aparenteVa, (uint16_t)constanteQ,
                       (uint8_t)toleranciaEmDecimas, (int64_t)limiteVa);
   return c.emExcesso ? (double)c.disparoPrevistoEmMs : -1;
+}
+
+// ---------------------------------------------------------------------------
+//  O ambiente
+// ---------------------------------------------------------------------------
+
+//  O ponto de orvalho, em °C, da temperatura (°C) e da humidade (%); NaN sem
+//  humidade.
+EXPORTA(ambPontoDeOrvalho) double ambPontoDeOrvalho(double graus, double humidade) {
+  float orvalho = 0.0f;
+  return orvalhoPontoDeOrvalho((float)graus, (float)humidade, orvalho) ? (double)orvalho : __builtin_nan("");
 }

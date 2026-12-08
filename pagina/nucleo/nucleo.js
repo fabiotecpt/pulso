@@ -144,7 +144,7 @@ const Pulso = (() => {
     return M;
   }
   // O limite de cada fase no ICP, do Mostrador (limiteDoIcpPorFase, 15089): não existe quando as fases não
-  // contam. Para outras contratadas, as regras vêm do motor (icp_do_motor.js).
+  // contam. Para outras contratadas, as regras vêm do motor (placa_na_pagina.js).
   P.LIMITE_POR_FASE = 15089;
   // A aparente de uma série (0 é o total, 1 a 3 as fases), como o contador a trata: a consumir e a injetar em
   // separado, sem nunca as somar. Mostra-se só o consumo, ou o maior dos dois sentidos se o contador controlar a
@@ -246,6 +246,8 @@ const Pulso = (() => {
       P.svg('info', 16), balao);
     return b;
   };
+  // O que é o ponto de orvalho: no Resumo e no Ambiente.
+  P.TEXTO_DO_ORVALHO = 'Quando uma parede ou um vidro está abaixo desta temperatura, a humidade do ar condensa nele.';
   // O que é o consumo fantasma, com as horas da janela (as duas incluídas: 3 e 4 é das 03:00 às 04:59).
   // A janela pode ser a qualquer hora: não se diz se é noite ou dia.
   // Sem valor, o Mostrador ainda não correu uma janela inteira: só a ativa serve, e não se reconstrói.
@@ -318,8 +320,12 @@ const Pulso = (() => {
   const SECCOES = [];
   P.seccao = s => SECCOES.push(s);
   let atual = null, limpezas = [];
-  // Um temporizador ou um ouvinte que morre quando a secção fecha.
-  P.cada = (ms, fn) => { const id = setInterval(fn, ms); limpezas.push(() => clearInterval(id)); return id; };
+  // Um temporizador ou um ouvinte que morre quando a secção fecha. A vista é a da secção que o pede: uma
+  // secção que já fechou enquanto esperava pelo Monitor não arma temporizadores na secção que a substituiu.
+  P.cada = (ms, fn, vista) => {
+    if (vista && !vista.isConnected) return null;
+    const id = setInterval(fn, ms); limpezas.push(() => clearInterval(id)); return id;
+  };
   P.aoFechar = fn => limpezas.push(fn);
 
   // A barra recolhida mostra só os ícones; por extenso, os ícones e os nomes. Fica guardada neste browser.
@@ -381,7 +387,9 @@ const Pulso = (() => {
     limpezas.forEach(f => { try { f(); } catch (e) {} }); limpezas = [];
     atual = s.id; desenharBarra();
     document.title = s.rotulo + ' · Pulso';
-    const v = document.getElementById('view'); v.replaceChildren();
+    // Cada abertura tem a sua vista. A secção anterior pode ainda estar à espera do Monitor: o que ela
+    // acrescentar depois cai na vista antiga, que já não está na página, e não se mistura com esta.
+    const v = h('div', { class: 'inner', id: 'view' }); document.getElementById('view').replaceWith(v);
     document.getElementById('main').scrollTop = 0;
     try { await s.abrir(v); } catch (e) { console.error(e); add(v, P.falha(e)); }
   }

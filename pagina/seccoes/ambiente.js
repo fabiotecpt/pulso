@@ -1,69 +1,110 @@
-// O ambiente: a temperatura e a humidade da divisão num gráfico só, com duas escalas fixas, cada
-// eixo da cor da sua linha, e a área dos extremos de cada quarto de hora.
+// O ambiente: os valores de agora, os mínimos e os máximos de hoje e dos últimos 30 dias, e dois
+// gráficos com o mesmo intervalo, a temperatura (com o ponto de orvalho, que se pode esconder) e a
+// humidade, cada um com a área dos extremos de cada quarto de hora.
 'use strict';
 Pulso.seccao({
   id: 'ambiente', rotulo: 'Ambiente', icone: 'ambiente',
   async abrir(v) {
     const P = Pulso, h = P.h, R = P.registos;
-    // As escalas fixas: uma casa vive dentro delas, e fixas deixam comparar dias.
-    const ESCALA_T = [0, 40], ESCALA_H = [0, 100];
     P.add(v, P.cabeca('Ambiente', 'A temperatura e a humidade da divisão onde está o Monitor'));
 
-    const N = { t: 20022, hm: 20024, orv: 20025, tMin: 20200, tMax: 20202, tMed: 20204, hMin: 20210, hMax: 20212, hMed: 20214 };
-    const resumo = h('div', { class: 'grelha' }, P.carregar()); P.add(v, resumo);
-    try {
-      await P.api.descrever(Object.values(N));
-      const { v: x } = await P.api.estados(Object.values(N));
-      const t = n => P.textoDe(n, x[n], { unidade: false });
-      P.troca(resumo,
-        h('div', { class: 'mos' }, h('small', {}, 'Temperatura'), h('div', { class: 'v', style: `color:${P.cor('temp')}` }, t(N.t), h('em', {}, '°C')), h('div', { class: 'd' }, `hoje de ${t(N.tMin)} a ${t(N.tMax)} °C`)),
-        h('div', { class: 'mos' }, h('small', {}, 'Humidade'), h('div', { class: 'v', style: `color:${P.cor('hum')}` }, t(N.hm), h('em', {}, '%')), h('div', { class: 'd' }, `hoje de ${t(N.hMin)} a ${t(N.hMax)} %`)),
-        h('div', { class: 'mos' }, h('small', {}, 'Ponto de orvalho'), h('div', { class: 'v' }, t(N.orv), h('em', {}, '°C')), h('div', { class: 'd' }, 'abaixo dele, as paredes frias condensam')),
-        h('div', { class: 'mos' }, h('small', {}, 'Médias de hoje'), h('div', { class: 'v' }, t(N.tMed), h('em', {}, '°C')), h('div', { class: 'd' }, `humidade ${t(N.hMed)} %`)));
-    } catch (e) { P.troca(resumo, P.falha(e)); }
+    // ── os cartões: os três de agora (o primeiro com o "Ao vivo", pela última leitura aceite), e os
+    // mínimos e os máximos de hoje e dos últimos 30 dias, pelos indicadores do ambiente.
+    const N = { t: 20022, hm: 20024, orv: 20025, leitura: 20026,
+      hoje: { tMin: 20200, tMax: 20202, hMin: 20210, hMax: 20212 }, d30: { tMin: 20300, tMax: 20302, hMin: 20310, hMax: 20312 } };
+    const numeros = [N.t, N.hm, N.orv, N.leitura, ...Object.values(N.hoje), ...Object.values(N.d30)];
+    const vivo = P.aoVivo(), infoOrvalho = P.botaoInfo(P.TEXTO_DO_ORVALHO, { abaixo: true });
+    const elAgora = h('div', { class: 'grelha tres' }, P.carregar()), elExtremos = h('div', { class: 'grelha quatro' });
+    P.add(v, elAgora, elExtremos);
+    let x = {};
+    const t = n => P.textoDe(n, x[n], { unidade: false });
+    const agora = (rot, n, uni, cor, extra) => h('div', { class: 'mos' }, h('small', extra === vivo ? { class: 'com-vivo' } : {}, rot, extra),
+      h('div', { class: 'v', style: cor ? `color:${P.cor(cor)}` : '' }, t(n), h('em', {}, uni)));
+    const extremos = (rot, a, b) => h('div', { class: 'mos' }, h('small', {}, rot),
+      h('div', { class: 'v', style: `color:${P.cor('temp')}` }, t(a), h('em', {}, '°C')),
+      h('div', { class: 'v', style: `color:${P.cor('hum')}` }, t(b), h('em', {}, '%')));
+    let falhas = 0;
+    async function lerCartoes() {
+      try { ({ v: x } = await P.api.estados(numeros)); }
+      catch (e) { if (++falhas >= 2) vivo.falhou(); throw e; }
+      falhas = 0; vivo.leu(x[N.leitura]);
+      P.troca(elAgora, agora('Temperatura', N.t, '°C', 'temp', vivo), agora('Humidade', N.hm, '%', 'hum'),
+        agora('Ponto de orvalho', N.orv, '°C', null, infoOrvalho));
+      P.troca(elExtremos, extremos('Mínimos hoje', N.hoje.tMin, N.hoje.hMin), extremos('Máximos hoje', N.hoje.tMax, N.hoje.hMax),
+        extremos('Mínimos em 30 dias', N.d30.tMin, N.d30.hMin), extremos('Máximos em 30 dias', N.d30.tMax, N.d30.hMax));
+    }
+    try { await P.api.descrever(numeros); await lerCartoes(); } catch (e) { P.troca(elAgora, P.falha(e)); }
+    P.cada(5000, () => { if (!document.hidden) lerCartoes().catch(() => {}); }, v);
 
+    // ── os gráficos, com o mesmo intervalo e o zoom ligado
+    let comOrvalho = P.ler('ambiente.orvalho', true), dados = null;
     const sel = P.intervalo({ chave: 'ambiente', aoMudar: () => desenhar() });
-    const elG = h('div', { class: 'grafico alto' }), nota = h('p', { class: 'note' });
-    P.add(v, h('div', { class: 'panel' }, sel.el, elG, P.legenda([['Temperatura', 'temp'], ['Humidade', 'hum']]), nota));
+    const elT = h('div', { class: 'grafico alto' }), elH = h('div', { class: 'grafico alto' }), notaT = h('p', { class: 'note' }), notaH = h('p', { class: 'note' });
+    const caixaDoOrvalho = h('label', {}, h('input', { type: 'checkbox', checked: comOrvalho, onchange: e => {
+      comOrvalho = e.target.checked; P.guardar('ambiente.orvalho', comOrvalho); if (dados) gT.definir(dados); } }),
+      h('i', { style: `background:none;border-top:2px dashed ${P.cor('hum')};height:0;border-radius:0` }), 'Ponto de orvalho');
+    P.add(v, h('div', { class: 'panel' }, sel.el, h('div', { class: 'row between' }, h('h3', {}, 'Temperatura'), h('div', { class: 'legenda' }, caixaDoOrvalho)), elT, notaT),
+      h('div', { class: 'panel' }, h('h3', {}, 'Humidade'), elH, notaH));
 
-    const g = P.grafico(elG, d => {
-      const base = P.base(), ct = P.cor('temp'), ch = P.cor('hum');
-      const eixo = (min, max, cor, uni, pos) => ({ type: 'value', min, max, position: pos, interval: pos === 'left' ? 10 : 25,
-        axisLine: { show: true, lineStyle: { color: cor, width: 2 } }, axisTick: { show: false },
-        axisLabel: { color: cor, fontWeight: 600, formatter: x => x + ' ' + uni }, splitLine: { show: pos === 'left', lineStyle: { color: P.cor('line'), type: 'dashed' } } });
-      return { ...base, grid: { ...base.grid, top: 16 },
-        xAxis: P.eixoTempo(d.de, d.ate),
-        yAxis: [eixo(...ESCALA_T, ct, '°C', 'left'), eixo(...ESCALA_H, ch, '%', 'right')],
-        tooltip: { ...base.tooltip, formatter: ps => { const tt = ps.find(p => p.seriesName === 'Temperatura'), hh = ps.find(p => p.seriesName === 'Humidade');
-          const b = d.mapa.get(((tt || hh) && (tt || hh).value[0]) / 1000);
-          return `<b>${P.horaLegal((tt || hh).value[0], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b>` +
-            (tt && tt.value[1] != null ? `<br>${tt.marker}Temperatura: <b>${P.num(tt.value[1], 1, 1)} °C</b>` + (b && b.tmin != null ? ` <span style="opacity:.7">(${P.num(b.tmin / 10, 1, 1)} a ${P.num(b.tmax / 10, 1, 1)})</span>` : '') : '') +
-            (hh && hh.value[1] != null ? `<br>${hh.marker}Humidade: <b>${P.num(hh.value[1], 0)} %</b>` + (b && b.hmin != null ? ` <span style="opacity:.7">(${b.hmin} a ${b.hmax})</span>` : '') : ''); } },
-        dataZoom: P.zoom(),
-        series: [...P.banda('t', 'temp', d.bt, { opacidade: 0.16, nome: 'Extremos da temperatura' }),
-          ...P.banda('h', 'hum', d.bh, { opacidade: 0.12, eixo: 1, nome: 'Extremos da humidade' }),
-          { type: 'line', name: 'Temperatura', data: d.t, symbol: 'none', smooth: 0.2, lineStyle: { width: 2, color: ct }, itemStyle: { color: ct }, z: 3 },
-          { type: 'line', name: 'Humidade', yAxisIndex: 1, data: d.h, symbol: 'none', smooth: 0.2, lineStyle: { width: 2, color: ch }, itemStyle: { color: ch }, z: 3 }]
-      };
+    const hora = ms => P.horaLegal(ms, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const graus = (x, casas = 1) => (x < 0 ? '−' : '') + P.num(Math.abs(x), casas, casas);
+    const eixo = (min, max, intervalo, uni) => ({ type: 'value', min, max, interval: intervalo, axisLine: { show: false }, axisTick: { show: false },
+      axisLabel: { color: P.cor('muted'), formatter: x => graus(x, 0) + ' ' + uni }, splitLine: { lineStyle: { color: P.cor('line'), type: 'dashed' } } });
+    const linha = (nome, dados, cor, extra = {}) => ({ type: 'line', name: nome, data: dados, symbol: 'none', smooth: 0.2,
+      lineStyle: { width: 2, color: P.cor(cor), ...(extra.tracejada ? { type: 'dashed', width: 1.5 } : {}) }, itemStyle: { color: P.cor(cor) }, z: 3 });
+
+    // A temperatura: a escala vai de 0 a 40 °C, e alarga-se às dezenas quando os valores (o ponto de orvalho
+    // incluído, se estiver à vista) saem dela.
+    const gT = P.grafico(elT, d => {
+      const base = P.base(), vistos = [...d.bt.flatMap(([, a, b]) => [a, b]), ...(comOrvalho ? d.orv.map(([, o]) => o) : [])].filter(x => x != null);
+      const min = Math.min(0, Math.floor(Math.min(...vistos, 0) / 10) * 10), max = Math.max(40, Math.ceil(Math.max(...vistos, 40) / 10) * 10);
+      return { ...base, grid: { ...base.grid, top: 16 }, xAxis: P.eixoTempo(d.de, d.ate), yAxis: eixo(min, max, 10, '°C'), dataZoom: P.zoom(),
+        tooltip: { ...base.tooltip, formatter: ps => {
+          const tt = ps.find(p => p.seriesName === 'Temperatura'), oo = ps.find(p => p.seriesName === 'Ponto de orvalho'), p0 = tt || oo;
+          if (!p0) return ''; const b = d.mapa.get(p0.value[0] / 1000);
+          return `<b>${hora(p0.value[0])}</b>` +
+            (tt && tt.value[1] != null ? `<br>${tt.marker}Temperatura: <b>${graus(tt.value[1])} °C</b>` + (b && b.tmin != null ? ` <span style="opacity:.7">(${graus(b.tmin / 10)} a ${graus(b.tmax / 10)})</span>` : '') : '') +
+            (oo && oo.value[1] != null ? `<br>${oo.marker}Ponto de orvalho: <b>${graus(oo.value[1])} °C</b>` : ''); } },
+        series: [...P.banda('t', 'temp', d.bt, { opacidade: 0.16, nome: 'Extremos da temperatura' }), linha('Temperatura', d.t, 'temp'),
+          ...(comOrvalho ? [linha('Ponto de orvalho', d.orv, 'hum', { tracejada: true })] : [])] };
     });
+    // A humidade: de 0 a 100 %, sempre.
+    const gH = P.grafico(elH, d => {
+      const base = P.base();
+      return { ...base, grid: { ...base.grid, top: 16 }, xAxis: P.eixoTempo(d.de, d.ate), yAxis: eixo(0, 100, 25, '%'), dataZoom: P.zoom(),
+        tooltip: { ...base.tooltip, formatter: ps => {
+          const hh = ps.find(p => p.seriesName === 'Humidade'); if (!hh) return ''; const b = d.mapa.get(hh.value[0] / 1000);
+          return `<b>${hora(hh.value[0])}</b>` + (hh.value[1] != null ? `<br>${hh.marker}Humidade: <b>${P.num(hh.value[1], 0)} %</b>` +
+            (b && b.hmin != null ? ` <span style="opacity:.7">(${b.hmin} a ${b.hmax})</span>` : '') : ''); } },
+        series: [...P.banda('h', 'hum', d.bh, { opacidade: 0.12, nome: 'Extremos da humidade' }), linha('Humidade', d.h, 'hum')] };
+    });
+    // O zoom e o balão andam juntos nos dois gráficos.
+    if (gT.echarts && gH.echarts) echarts.connect([gT.echarts, gH.echarts]);
 
     let pedido = 0;
     async function desenhar() {
       const meu = ++pedido, { de, ate, ateAgora } = sel.atual(), dur = ate - de;
-      P.troca(nota); g.aLer(0);
+      P.troca(notaT); P.troca(notaH); gT.aLer(0); gH.aLer(0);
       try {
-        const regs = await R.ler('ambiente', de, ateAgora, f => { if (meu === pedido) g.aLer(f); });
+        const regs = await R.ler('ambiente', de, ateAgora, f => { if (meu === pedido) { gT.aLer(f); gH.aLer(f); } });
+        // O ponto de orvalho de cada quarto de hora, pela conta da placa (WebAssembly). Sem ela, não há linha.
+        const placa = await P.placa().catch(() => null);
         if (meu !== pedido) return;
         const passo = Math.max(900, dur > 8 * 86400 ? 3600 : 900);
         const b = P.agrupar(regs, passo, { tmed: [r => r.tmed, 'media'], tmin: [r => r.tmin, 'min'], tmax: [r => r.tmax, 'max'], hmed: [r => r.hmed, 'media'], hmin: [r => r.hmin, 'min'], hmax: [r => r.hmax, 'max'] });
         const L = f => P.comLacunas(b, passo, f);
-        g.definir({ de, ate, mapa: new Map(b.map(x => [x.utc, x])),
-          t: L(x => x.tmed == null ? null : x.tmed / 10), h: L(x => x.hmed),
+        const orvalho = x => { if (!placa || x.tmed == null || x.hmed == null) return null; const o = placa.ambPontoDeOrvalho(x.tmed / 10, x.hmed); return Number.isNaN(o) ? null : Math.round(o * 10) / 10; };
+        dados = { de, ate, mapa: new Map(b.map(x => [x.utc, x])),
+          t: L(x => x.tmed == null ? null : x.tmed / 10), orv: L(orvalho), h: L(x => x.hmed),
           bt: L(x => x).map(([t, x]) => [t, x && x.tmin != null ? x.tmin / 10 : null, x && x.tmax != null ? x.tmax / 10 : null]),
-          bh: L(x => x).map(([t, x]) => [t, x ? x.hmin : null, x ? x.hmax : null]) });
-        const ts = b.filter(x => x.tmin != null);
-        P.troca(nota, ts.length ? `No intervalo, a temperatura foi de ${P.num(Math.min(...ts.map(x => x.tmin)) / 10, 1, 1)} a ${P.num(Math.max(...ts.map(x => x.tmax)) / 10, 1, 1)} °C, e a humidade de ${Math.min(...b.map(x => x.hmin ?? 100))} a ${Math.max(...b.map(x => x.hmax ?? 0))} %.` : 'Sem registos neste intervalo.');
-      } catch (e) { if (meu === pedido) g.falhou(e); }
+          bh: L(x => x).map(([t, x]) => [t, x ? x.hmin : null, x ? x.hmax : null]) };
+        gT.definir(dados); gH.definir({ ...dados });
+        // As frases: os extremos e a média das médias de 15 min do intervalo.
+        const media = xs => xs.reduce((s, x) => s + x, 0) / xs.length;
+        const rt = regs.filter(r => !r.vazio && r.tmin != null), rh = regs.filter(r => !r.vazio && r.hmin != null);
+        P.troca(notaT, rt.length ? `No intervalo, a temperatura variou entre ${graus(Math.min(...rt.map(r => r.tmin)) / 10)} e ${graus(Math.max(...rt.map(r => r.tmax)) / 10)} °C. A média é de ${graus(media(rt.map(r => r.tmed)) / 10)} °C.` : 'Sem registos neste intervalo.');
+        P.troca(notaH, rh.length ? `No intervalo, a humidade variou entre ${Math.min(...rh.map(r => r.hmin))} e ${Math.max(...rh.map(r => r.hmax))} %. A média é de ${P.num(media(rh.map(r => r.hmed)), 0)} %.` : 'Sem registos neste intervalo.');
+      } catch (e) { if (meu === pedido) { gT.falhou(e); gH.falhou(e); } }
     }
     sel.iniciar();
   }

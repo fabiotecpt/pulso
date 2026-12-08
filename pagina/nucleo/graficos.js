@@ -124,11 +124,13 @@
   };
 
   // Uma área entre a mínima e a máxima: duas séries empilhadas, a de baixo invisível.
-  // pontos = [[ms, min, max], ...]; um null parte a área.
+  // pontos = [[ms, min, max], ...]; um null parte a área. O empilhamento soma sempre à de baixo
+  // (stackStrategy 'all'): com o de fábrica, uma mínima negativa fazia a área nascer no zero.
+  const EMPILHAR = { stackStrategy: 'all' };
   P.banda = (pilha, cor, pontos, { opacidade = 0.18, eixo = 0, nome = 'Extremos' } = {}) => [
-    { type: 'line', name: nome + ' (mín.)', stack: pilha, yAxisIndex: eixo, symbol: 'none', lineStyle: { opacity: 0 }, silent: true, tooltip: { show: false },
+    { type: 'line', name: nome + ' (mín.)', stack: pilha, ...EMPILHAR, yAxisIndex: eixo, symbol: 'none', lineStyle: { opacity: 0 }, silent: true, tooltip: { show: false },
       data: pontos.map(([t, a]) => [t, a]), z: 1 },
-    { type: 'line', name: nome, stack: pilha, yAxisIndex: eixo, symbol: 'none', lineStyle: { opacity: 0 }, areaStyle: { color: P.cor(cor), opacity: opacidade }, silent: true, tooltip: { show: false },
+    { type: 'line', name: nome, stack: pilha, ...EMPILHAR, yAxisIndex: eixo, symbol: 'none', lineStyle: { opacity: 0 }, areaStyle: { color: P.cor(cor), opacity: opacidade }, silent: true, tooltip: { show: false },
       data: pontos.map(([t, a, b]) => [t, a == null || b == null ? null : b - a]), z: 1 }
   ];
   // Uma linha horizontal fina, com o rótulo à direita.

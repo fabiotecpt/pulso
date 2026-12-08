@@ -1,6 +1,6 @@
 // O disjuntor do contador (o ICP), simulado sobre os registos: quantas vezes cortaria a luz em cada
 // potência contratada. As regras (o limiar, se as fases contam, o limite por fase, a curva e o contador de
-// tempo) são as do motor elétrico, o mesmo código da placa, em WebAssembly (icp_do_motor.js); aqui só se
+// tempo) são as do motor elétrico, o mesmo código da placa, em WebAssembly (placa_na_pagina.js); aqui só se
 // lhe dão os registos. Num trifásico, conta o total e, quando as fases contam, também cada uma.
 //
 // Conta o consumo; com o controlo da exportação ligado no contador, também a injeção, cada sentido com o
@@ -17,7 +17,7 @@
 // de a luz cair. O corte entra na potência contratada e nas mais baixas.
 'use strict';
 Pulso.disjuntor = (() => {
-  // icp: as funções do motor (Pulso.icpDoMotor()). k10 é a tolerância em décimas. dia(utc) diz o dia legal
+  // icp: as funções do motor (Pulso.placa()). k10 é a tolerância em décimas. dia(utc) diz o dia legal
   // de um instante. Devolve um simulador a que se dão os registos por ordem, aos blocos.
   function criar({ icp, tri, contratada, escaloes, q = 50, k10 = tri ? 13 : 12, spmf = 0, soASoma = true, somaAte = 6900,
     exportacao = false, dia = utc => Math.floor(utc / 86400) }) {
