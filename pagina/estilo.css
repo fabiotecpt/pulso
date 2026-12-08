@@ -96,9 +96,20 @@ button{font:inherit}
 @media (max-width:640px){.grelha{grid-template-columns:1fr 1fr;gap:8px}}
 /* quatro cartões: numa linha, ou dois a dois */
 .grelha.quatro{grid-template-columns:repeat(4,minmax(0,1fr))}
-.grelha.tres{grid-template-columns:repeat(3,minmax(0,1fr))}
-.grelha.duas{grid-template-columns:repeat(2,minmax(0,1fr))}
-.mos .v .entre{margin:0 .35em;color:var(--muted);font-weight:400}
+/* O Ambiente: três cartões com as linhas alinhadas entre eles. Estreitos, o Agora fica por cima a toda a
+   largura e os extremos lado a lado; mais estreitos ainda, um por baixo do outro. */
+.grelha.ambiente{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:860px){.grelha.ambiente{grid-template-columns:1fr 1fr}.grelha.ambiente .agora{grid-column:1/-1}}
+@media (max-width:340px){.grelha.ambiente{grid-template-columns:1fr}}
+.mos .fila{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-height:2rem}
+.mos.extremos .fila{justify-content:flex-start}
+.mos .fila .rot{font-size:.85rem;color:var(--muted);white-space:nowrap}
+.mos .fila .rot .info{vertical-align:-3px;margin-left:4px;position:static}
+.mos .fila b{font-family:var(--f-display);font-size:1.3rem;font-weight:600;white-space:nowrap}
+.mos .fila b em{font-style:normal;font-size:.8rem;color:var(--muted);font-weight:500;margin-left:4px;font-family:var(--f-body)}
+.mos .entre{margin:0 .35em;color:var(--muted);font-weight:400}
+/* Sem o Agora ao lado, a linha vazia do ponto de orvalho não tem com quem alinhar: não ocupa espaço. */
+@media (max-width:860px){.mos.extremos .fila:empty{display:none}}
 @media (max-width:760px){.grelha.quatro{grid-template-columns:1fr 1fr}}
 
 /* os mosaicos dos valores */

@@ -10,31 +10,35 @@ Pulso.seccao({
     const vivo = P.aoVivo();
     P.add(v, P.cabeca(['Ambiente', vivo], 'A temperatura e a humidade da divisão onde está o Monitor'));
 
-    // ── os cartões: os três de agora, e os extremos de hoje e dos últimos 30 dias (o mínimo · o máximo),
-    // pelos indicadores do ambiente.
+    // ── três cartões, com as linhas alinhadas de um para o outro como numa tabela: o Agora (a temperatura,
+    // a humidade e o ponto de orvalho, com o nome de cada linha), e os extremos de hoje e dos últimos 30 dias
+    // (o mínimo · o máximo, pelos indicadores do ambiente), em que a cor e a unidade dizem a linha. O ponto
+    // de orvalho não tem extremos: a linha dele fica vazia.
     const N = { t: 20022, hm: 20024, orv: 20025, leitura: 20026,
       hoje: { tMin: 20200, tMax: 20202, hMin: 20210, hMax: 20212 }, d30: { tMin: 20300, tMax: 20302, hMin: 20310, hMax: 20312 } };
     const numeros = [N.t, N.hm, N.orv, N.leitura, ...Object.values(N.hoje), ...Object.values(N.d30)];
     const infoOrvalho = P.botaoInfo(P.TEXTO_DO_ORVALHO, { abaixo: true });
-    const elAgora = h('div', { class: 'grelha tres' }, P.carregar()), elExtremos = h('div', { class: 'grelha duas' });
-    P.add(v, elAgora, elExtremos);
+    const elCartoes = h('div', { class: 'grelha ambiente' }, P.carregar());
+    P.add(v, elCartoes);
     let x = {};
     const t = n => P.textoDe(n, x[n], { unidade: false });
-    const agora = (rot, n, uni, cor, info) => h('div', { class: 'mos' }, h('small', {}, rot, info),
-      h('div', { class: 'v', style: cor ? `color:${P.cor(cor)}` : '' }, t(n), h('em', {}, uni)));
-    const extremos = (rot, e) => h('div', { class: 'mos' }, h('small', {}, rot),
-      h('div', { class: 'v', style: `color:${P.cor('temp')}` }, t(e.tMin), h('span', { class: 'entre' }, '·'), t(e.tMax), h('em', {}, '°C')),
-      h('div', { class: 'v', style: `color:${P.cor('hum')}` }, t(e.hMin), h('span', { class: 'entre' }, '·'), t(e.hMax), h('em', {}, '%')));
+    const valor = (cor, uni, ...partes) => h('b', { style: cor ? `color:${P.cor(cor)}` : '' }, partes, h('em', {}, uni));
+    const fila = (rot, val) => h('div', { class: 'fila' }, rot ? h('span', { class: 'rot' }, rot) : null, val);
+    const entre = (a, b) => [t(a), h('span', { class: 'entre' }, '·'), t(b)];
+    const extremos = (rot, e) => h('div', { class: 'mos extremos' }, h('small', {}, rot),
+      fila(null, valor('temp', '°C', entre(e.tMin, e.tMax))), fila(null, valor('hum', '%', entre(e.hMin, e.hMax))), fila(null, null));
     let falhas = 0;
     async function lerCartoes() {
       try { ({ v: x } = await P.api.estados(numeros)); }
       catch (e) { if (++falhas >= 2) vivo.falhou(); throw e; }
       falhas = 0; vivo.leu(x[N.leitura]);
-      P.troca(elAgora, agora('Temperatura', N.t, '°C', 'temp'), agora('Humidade', N.hm, '%', 'hum'),
-        agora('Ponto de orvalho', N.orv, '°C', null, infoOrvalho));
-      P.troca(elExtremos, extremos('Extremos de hoje', N.hoje), extremos('Extremos em 30 dias', N.d30));
+      P.troca(elCartoes,
+        h('div', { class: 'mos agora' }, h('small', {}, 'Agora'),
+          fila('Temperatura', valor('temp', '°C', t(N.t))), fila('Humidade', valor('hum', '%', t(N.hm))),
+          fila(['Ponto de orvalho', infoOrvalho], valor(null, '°C', t(N.orv)))),
+        extremos('Extremos de hoje', N.hoje), extremos('Extremos em 30 dias', N.d30));
     }
-    try { await P.api.descrever(numeros); await lerCartoes(); } catch (e) { P.troca(elAgora, P.falha(e)); }
+    try { await P.api.descrever(numeros); await lerCartoes(); } catch (e) { P.troca(elCartoes, P.falha(e)); }
     P.cada(5000, () => { if (!document.hidden) lerCartoes().catch(() => {}); }, v);
 
     // ── os gráficos, com o mesmo intervalo e o zoom ligado
