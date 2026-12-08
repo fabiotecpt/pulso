@@ -365,6 +365,7 @@ const Pulso = (() => {
     P.pc.mundo !== 'mono_exp' ? h('span', { class: 'aviso-mundo', title: 'Simulado pelo abrir.js: os dados das fases e da exportação são inventados a partir da bancada' }, 'Mundo simulado: ' + P.nomeDoMundo(P.pc.mundo)) : null,
     P.pc.sentido && P.pc.sentido !== 'mostrador' ? h('span', { class: 'aviso-mundo', title: 'Forçado pelo abrir.js' }, 'Sentido forçado: ' + P.SENTIDOS[P.pc.sentido].toLowerCase()) : null];
   // O título de cada secção, com os avisos do simulador.
+  // O título da secção; o "Ao vivo" (P.aoVivo), quando a secção o tem, vai ao lado dele, como [titulo, vivo].
   P.cabeca = (titulo, sub, ...direita) => h('div', { class: 'cabeca' },
     h('div', { class: 't' }, h('h2', {}, titulo), sub ? h('small', {}, sub) : null),
     h('div', { class: 'row' }, direita, P.avisosDoSimulador()));

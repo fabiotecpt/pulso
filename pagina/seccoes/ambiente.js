@@ -6,32 +6,33 @@ Pulso.seccao({
   id: 'ambiente', rotulo: 'Ambiente', icone: 'ambiente',
   async abrir(v) {
     const P = Pulso, h = P.h, R = P.registos;
-    P.add(v, P.cabeca('Ambiente', 'A temperatura e a humidade da divisão onde está o Monitor'));
+    // O "Ao vivo", ao lado do título: a última leitura aceite do sensor.
+    const vivo = P.aoVivo();
+    P.add(v, P.cabeca(['Ambiente', vivo], 'A temperatura e a humidade da divisão onde está o Monitor'));
 
-    // ── os cartões: os três de agora (o primeiro com o "Ao vivo", pela última leitura aceite), e os
-    // mínimos e os máximos de hoje e dos últimos 30 dias, pelos indicadores do ambiente.
+    // ── os cartões: os três de agora, e os extremos de hoje e dos últimos 30 dias (o mínimo · o máximo),
+    // pelos indicadores do ambiente.
     const N = { t: 20022, hm: 20024, orv: 20025, leitura: 20026,
       hoje: { tMin: 20200, tMax: 20202, hMin: 20210, hMax: 20212 }, d30: { tMin: 20300, tMax: 20302, hMin: 20310, hMax: 20312 } };
     const numeros = [N.t, N.hm, N.orv, N.leitura, ...Object.values(N.hoje), ...Object.values(N.d30)];
-    const vivo = P.aoVivo(), infoOrvalho = P.botaoInfo(P.TEXTO_DO_ORVALHO, { abaixo: true });
-    const elAgora = h('div', { class: 'grelha tres' }, P.carregar()), elExtremos = h('div', { class: 'grelha quatro' });
+    const infoOrvalho = P.botaoInfo(P.TEXTO_DO_ORVALHO, { abaixo: true });
+    const elAgora = h('div', { class: 'grelha tres' }, P.carregar()), elExtremos = h('div', { class: 'grelha duas' });
     P.add(v, elAgora, elExtremos);
     let x = {};
     const t = n => P.textoDe(n, x[n], { unidade: false });
-    const agora = (rot, n, uni, cor, extra) => h('div', { class: 'mos' }, h('small', extra === vivo ? { class: 'com-vivo' } : {}, rot, extra),
+    const agora = (rot, n, uni, cor, info) => h('div', { class: 'mos' }, h('small', {}, rot, info),
       h('div', { class: 'v', style: cor ? `color:${P.cor(cor)}` : '' }, t(n), h('em', {}, uni)));
-    const extremos = (rot, a, b) => h('div', { class: 'mos' }, h('small', {}, rot),
-      h('div', { class: 'v', style: `color:${P.cor('temp')}` }, t(a), h('em', {}, '°C')),
-      h('div', { class: 'v', style: `color:${P.cor('hum')}` }, t(b), h('em', {}, '%')));
+    const extremos = (rot, e) => h('div', { class: 'mos' }, h('small', {}, rot),
+      h('div', { class: 'v', style: `color:${P.cor('temp')}` }, t(e.tMin), h('span', { class: 'entre' }, '·'), t(e.tMax), h('em', {}, '°C')),
+      h('div', { class: 'v', style: `color:${P.cor('hum')}` }, t(e.hMin), h('span', { class: 'entre' }, '·'), t(e.hMax), h('em', {}, '%')));
     let falhas = 0;
     async function lerCartoes() {
       try { ({ v: x } = await P.api.estados(numeros)); }
       catch (e) { if (++falhas >= 2) vivo.falhou(); throw e; }
       falhas = 0; vivo.leu(x[N.leitura]);
-      P.troca(elAgora, agora('Temperatura', N.t, '°C', 'temp', vivo), agora('Humidade', N.hm, '%', 'hum'),
+      P.troca(elAgora, agora('Temperatura', N.t, '°C', 'temp'), agora('Humidade', N.hm, '%', 'hum'),
         agora('Ponto de orvalho', N.orv, '°C', null, infoOrvalho));
-      P.troca(elExtremos, extremos('Mínimos hoje', N.hoje.tMin, N.hoje.hMin), extremos('Máximos hoje', N.hoje.tMax, N.hoje.hMax),
-        extremos('Mínimos em 30 dias', N.d30.tMin, N.d30.hMin), extremos('Máximos em 30 dias', N.d30.tMax, N.d30.hMax));
+      P.troca(elExtremos, extremos('Extremos de hoje', N.hoje), extremos('Extremos em 30 dias', N.d30));
     }
     try { await P.api.descrever(numeros); await lerCartoes(); } catch (e) { P.troca(elAgora, P.falha(e)); }
     P.cada(5000, () => { if (!document.hidden) lerCartoes().catch(() => {}); }, v);
@@ -81,6 +82,27 @@ Pulso.seccao({
     // O zoom e o balão andam juntos nos dois gráficos.
     if (gT.echarts && gH.echarts) echarts.connect([gT.echarts, gH.echarts]);
 
+    // Os pontos são de 15 min, ou de 1 h num intervalo de mais de 8 dias. Aproximar troca-os pelos de 15 min,
+    // e afastar volta à hora: aproximado ao quarto de hora, cada ponto é o seu quarto de hora.
+    const passoPara = dur => dur > 8 * 86400 ? 3600 : 900;
+    let lidos = null, passoAVista = null;
+    function construirDados(passo) {
+      const { de, ate, regs, placa } = lidos;
+      const b = P.agrupar(regs, passo, { tmed: [r => r.tmed, 'media'], tmin: [r => r.tmin, 'min'], tmax: [r => r.tmax, 'max'], hmed: [r => r.hmed, 'media'], hmin: [r => r.hmin, 'min'], hmax: [r => r.hmax, 'max'] });
+      const L = f => P.comLacunas(b, passo, f);
+      const orvalho = x => { if (!placa || x.tmed == null || x.hmed == null) return null; const o = placa.ambPontoDeOrvalho(x.tmed / 10, x.hmed); return Number.isNaN(o) ? null : Math.round(o * 10) / 10; };
+      return { de, ate, mapa: new Map(b.map(x => [x.utc, x])),
+        t: L(x => x.tmed == null ? null : x.tmed / 10), orv: L(orvalho), h: L(x => x.hmed),
+        bt: L(x => x).map(([t, x]) => [t, x && x.tmin != null ? x.tmin / 10 : null, x && x.tmax != null ? x.tmax / 10 : null]),
+        bh: L(x => x).map(([t, x]) => [t, x ? x.hmin : null, x ? x.hmax : null]) };
+    }
+    // Os dois gráficos estão ligados: o zoom de um chega ao outro, e cada um refina-se a si.
+    for (const g of [gT, gH]) if (g.aoAproximar) g.aoAproximar((de, ate) => {
+      if (!lidos) return;
+      const passo = passoPara(ate - de); if (passo === passoAVista) return;
+      passoAVista = passo; dados = construirDados(passo); gT.refinar(dados); gH.refinar(dados);
+    });
+
     let pedido = 0;
     async function desenhar() {
       const meu = ++pedido, { de, ate, ateAgora } = sel.atual(), dur = ate - de;
@@ -90,14 +112,7 @@ Pulso.seccao({
         // O ponto de orvalho de cada quarto de hora, pela conta da placa (WebAssembly). Sem ela, não há linha.
         const placa = await P.placa().catch(() => null);
         if (meu !== pedido) return;
-        const passo = Math.max(900, dur > 8 * 86400 ? 3600 : 900);
-        const b = P.agrupar(regs, passo, { tmed: [r => r.tmed, 'media'], tmin: [r => r.tmin, 'min'], tmax: [r => r.tmax, 'max'], hmed: [r => r.hmed, 'media'], hmin: [r => r.hmin, 'min'], hmax: [r => r.hmax, 'max'] });
-        const L = f => P.comLacunas(b, passo, f);
-        const orvalho = x => { if (!placa || x.tmed == null || x.hmed == null) return null; const o = placa.ambPontoDeOrvalho(x.tmed / 10, x.hmed); return Number.isNaN(o) ? null : Math.round(o * 10) / 10; };
-        dados = { de, ate, mapa: new Map(b.map(x => [x.utc, x])),
-          t: L(x => x.tmed == null ? null : x.tmed / 10), orv: L(orvalho), h: L(x => x.hmed),
-          bt: L(x => x).map(([t, x]) => [t, x && x.tmin != null ? x.tmin / 10 : null, x && x.tmax != null ? x.tmax / 10 : null]),
-          bh: L(x => x).map(([t, x]) => [t, x ? x.hmin : null, x ? x.hmax : null]) };
+        lidos = { de, ate, regs, placa }; passoAVista = passoPara(dur); dados = construirDados(passoAVista);
         gT.definir(dados); gH.definir({ ...dados });
         // As frases: os extremos e a média das médias de 15 min do intervalo.
         const media = xs => xs.reduce((s, x) => s + x, 0) / xs.length;

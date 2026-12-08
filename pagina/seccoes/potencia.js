@@ -14,7 +14,9 @@ Pulso.seccao({
     const k10 = (M.tri ? icp[15006] : icp[15005]) ?? (M.tri ? 13 : 12), constanteQ = icp[15004] ?? 50, spmf = icp[15007] || 0;
     const FASES = M.tri ? [1, 2, 3] : [];
     const va = x => `${P.aparente(x)} ${UNI}`;
-    P.add(v, P.cabeca('Potência', 'A potência aparente da sua casa, comparada com a contratada'));
+    // O "Ao vivo", ao lado do título: a leitura do contador, como no Resumo.
+    const vivo = P.aoVivo();
+    P.add(v, P.cabeca(['Potência', vivo], 'A potência aparente da sua casa, comparada com a contratada'));
 
     // ── os cartões: do total e, num trifásico, os mesmos de cada fase, que abrem ao carregar na linha. Cada
     // máximo diz o sentido e quando aconteceu (o nascimento dele).
@@ -34,16 +36,14 @@ Pulso.seccao({
     // O que conta para a contratada, só quando há o que injetar.
     if (M.exporta) await P.api.descrever([15008]);
     const infosDoQueConta = series.map(() => M.exporta ? P.botaoInfo(P.textoDoQueConta(), { abaixo: true }) : null);
-    // O "Ao vivo" do cartão do Agora, como o da potência ativa no Resumo.
-    const vivos = series.map(() => P.aoVivo());
-    const cartao = (rot, valor, uni, nota, alto, vivo) => h('div', { class: 'mos' }, h('small', vivo ? { class: 'com-vivo' } : {}, rot, vivo),
+    const cartao = (rot, valor, uni, nota, alto) => h('div', { class: 'mos' }, h('small', {}, rot),
       h('div', { class: 'v' + (alto ? ' alto' : '') }, valor, h('em', {}, uni)), nota ? h('div', { class: 'd' }, nota) : null);
     let falhas = 0;
     async function lerCartoes() {
       let x, nascimentos;
       try { ({ v: x, nascimentos } = await P.api.estados(numeros)); falhas = 0; }
-      catch (e) { if (++falhas >= 2) vivos.forEach(b => b.falhou()); throw e; }
-      vivos.forEach(b => b.leu(nascimentos[1001]));
+      catch (e) { if (++falhas >= 2) vivo.falhou(); throw e; }
+      vivo.leu(nascimentos[1001]);
       for (const f of series) {
         const n = N(f), lim = f ? porFase : contratada, a = P.aparenteAgora(x, f);
         infos[f].querySelector('.balao').textContent = P.textoDoFantasma(x[JANELA[0]], x[JANELA[1]], x[n.fantasma] == null);
@@ -52,7 +52,7 @@ Pulso.seccao({
         const notas = (...t) => { const s = t.filter(Boolean).join(' · '); return s ? s[0].toUpperCase() + s.slice(1) : null; };
         const maximo = (k, s) => x[k] == null ? null : notas(P.sentidoDoMaximo(x[s]), P.quandoDoMaximo(nascimentos[k]));
         P.troca(elCartoes[f],
-          cartao(['Agora', infosDoQueConta[f]], P.aparente(a.va), UNI, notas(P.sentidoAgora(a), lim && a.conta != null ? `${Math.round(a.conta / lim * 100)} % da contratada` : null), lim > 0 && a.conta > lim, vivos[f]),
+          cartao(['Agora', infosDoQueConta[f]], P.aparente(a.va), UNI, notas(P.sentidoAgora(a), lim && a.conta != null ? `${Math.round(a.conta / lim * 100)} % da contratada` : null), lim > 0 && a.conta > lim),
           cartao('Máximo de hoje', P.aparente(x[n.hMax]), UNI, maximo(n.hMax, n.hSentido), lim > 0 && x[n.hMax] > lim),
           cartao('Máximo em 30 dias', P.aparente(x[n.mMax]), UNI, maximo(n.mMax, n.mSentido), lim > 0 && x[n.mMax] > lim),
           cartao(['Consumo fantasma', infos[f]], w[0], w[1]));
