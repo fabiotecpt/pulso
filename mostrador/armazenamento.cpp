@@ -78,14 +78,17 @@
 //      Sai, por esta ordem:
 //        1. o mês mais antigo de qualquer família, fora do mínimo dela. Por
 //           isso o energia e os rotativos acabam com a mesma idade, até um
-//           deles bater no mínimo. Uma família que deixou de gravar (a de um
-//           mundo anterior: o mono-eletrico depois de passar a trifásico) não
-//           tem mínimo;
+//           deles bater no mínimo. As famílias de outro mundo (o
+//           mono-eletrico num trifásico) não têm mínimo, e nelas sai também
+//           o mês mais recente: saem por idade, a par com as outras;
 //        2. o energia abaixo do mínimo;
 //        3. as quarentenas, mesmo antes dos dois meses;
 //        4. só no fim, os rotativos abaixo do mínimo.
 //      Os 2 a 4 são casos anormais: num funcionamento normal os mínimos cabem.
-//      O mês mais recente de cada família nunca sai.
+//      O mês mais recente de cada família do mundo atual nunca sai. O mundo é
+//      o da sondagem_mundo, e não o que os ficheiros parecem dizer: uma Base
+//      parada meses não tira o mínimo a ninguém. Com o mundo por apurar, todas
+//      as famílias contam como do mundo atual.
 //
 //  A RESERVA NÃO É SÓ ESPAÇO. Segura duas coisas que, perdidas, partem o
 //  produto, e é a maior das duas que vale:
@@ -122,6 +125,7 @@
 #include "relogio.h"
 #include "valores.h"
 #include "rotas.h"
+#include "sondagem_mundo.h"
 #include "erse.h"
 
 #define LISTA_DADOS     "armazenamento_dados.h"
@@ -225,30 +229,36 @@ static const uint8_t ARMAZENAMENTO_FORMATACAO_POR_NAO_MONTAR = 1;
 //  A posição na tabela é o número da FamiliaDeRegisto, e o compilador
 //  confere-o.
 
+//  Em que mundos uma família se grava.
+static const uint8_t ARMAZENAMENTO_DOS_DOIS_MUNDOS = 0;
+static const uint8_t ARMAZENAMENTO_SO_MONO         = 1;
+static const uint8_t ARMAZENAMENTO_SO_TRI          = 2;
+
 struct ArmazenamentoFamilia {
   FamiliaDeRegisto familia;
   const char*      prefixo;
   int64_t          intervaloEmSegundos;
   uint8_t          tamanhoDoRegisto;
   uint8_t          mesesMinimos;        // o que a rotação por espaço guarda
+  uint8_t          mundo;               // ARMAZENAMENTO_DOS_DOIS_MUNDOS, _SO_MONO ou _SO_TRI
   uint8_t          versaoDoFormato;     // no cabeçalho; sobe quando o registo muda de sentido
 };
 
 static constexpr ArmazenamentoFamilia ARMAZENAMENTO_FAMILIAS[] = {
     {FAMILIA_ENERGIA,     PREFIXO_ENERGIA,     INTERVALO_DOS_REGISTOS_DE_ENERGIA_S,
-     TAMANHO_DO_REGISTO_DE_ENERGIA,     ARMAZENAMENTO_MESES_MINIMOS_DO_ENERGIA, 1},
+     TAMANHO_DO_REGISTO_DE_ENERGIA,     ARMAZENAMENTO_MESES_MINIMOS_DO_ENERGIA, ARMAZENAMENTO_DOS_DOIS_MUNDOS, 1},
     {FAMILIA_TRI_ENERGIA, PREFIXO_TRI_ENERGIA, INTERVALO_DOS_REGISTOS_DE_ENERGIA_S,
-     TAMANHO_DO_REGISTO_DE_TRI_ENERGIA, ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS, 1},
+     TAMANHO_DO_REGISTO_DE_TRI_ENERGIA, ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS, ARMAZENAMENTO_SO_TRI, 1},
     {FAMILIA_MONO_ELETRICO, PREFIXO_MONO_ELETRICO, INTERVALO_DOS_REGISTOS_ELETRICOS_S,
-     TAMANHO_DO_REGISTO_MONO_ELETRICO, ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS, 2},
+     TAMANHO_DO_REGISTO_MONO_ELETRICO, ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS, ARMAZENAMENTO_SO_MONO, 2},
     {FAMILIA_TRI_ELETRICO, PREFIXO_TRI_ELETRICO, INTERVALO_DOS_REGISTOS_ELETRICOS_S,
-     TAMANHO_DO_REGISTO_TRI_ELETRICO, ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS, 2},
+     TAMANHO_DO_REGISTO_TRI_ELETRICO, ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS, ARMAZENAMENTO_SO_TRI, 2},
     {FAMILIA_MONO_EXTREMOS, PREFIXO_MONO_EXTREMOS, INTERVALO_DOS_REGISTOS_DE_EXTREMOS_S,
-     TAMANHO_DO_REGISTO_MONO_EXTREMOS, ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS, 2},
+     TAMANHO_DO_REGISTO_MONO_EXTREMOS, ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS, ARMAZENAMENTO_SO_MONO, 2},
     {FAMILIA_TRI_EXTREMOS, PREFIXO_TRI_EXTREMOS, INTERVALO_DOS_REGISTOS_DE_EXTREMOS_S,
-     TAMANHO_DO_REGISTO_TRI_EXTREMOS, ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS, 2},
+     TAMANHO_DO_REGISTO_TRI_EXTREMOS, ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS, ARMAZENAMENTO_SO_TRI, 2},
     {FAMILIA_AMBIENTE, PREFIXO_AMBIENTE, INTERVALO_DOS_REGISTOS_DE_AMBIENTE_S,
-     TAMANHO_DO_REGISTO_DE_AMBIENTE, ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS, 1}};
+     TAMANHO_DO_REGISTO_DE_AMBIENTE, ARMAZENAMENTO_MESES_MINIMOS_DOS_ROTATIVOS, ARMAZENAMENTO_DOS_DOIS_MUNDOS, 1}};
 
 static_assert(sizeof(ARMAZENAMENTO_FAMILIAS) / sizeof(ARMAZENAMENTO_FAMILIAS[0]) ==
                   NUMERO_DE_FAMILIAS_DE_REGISTO,
@@ -1116,26 +1126,31 @@ static void armazenamentoExpirar(EstadoArmazenamento& d, const InventarioDaPasta
   }
 }
 
+//  O mundo para a rotação: por apurar, ou o monofásico ou o trifásico.
+static const int8_t ARMAZENAMENTO_MUNDO_POR_APURAR = -1;
+static const int8_t ARMAZENAMENTO_MUNDO_MONO       = 0;
+static const int8_t ARMAZENAMENTO_MUNDO_TRI        = 1;
+
+static bool armazenamentoDoMundoAtual(uint8_t familia, int8_t mundo) {
+  const uint8_t daFamilia = ARMAZENAMENTO_FAMILIAS[familia].mundo;
+  if (daFamilia == ARMAZENAMENTO_DOS_DOIS_MUNDOS || mundo == ARMAZENAMENTO_MUNDO_POR_APURAR) return true;
+  return (daFamilia == ARMAZENAMENTO_SO_TRI) == (mundo == ARMAZENAMENTO_MUNDO_TRI);
+}
+
 //  O que sai por espaço, pela ordem de "O ESPAÇO", em cima. Falso sem nada
 //  que se possa apagar.
-static bool armazenamentoEscolherPorEspaco(const InventarioDaPasta& inv, int16_t& escolhida,
-                                           int32_t& indice, bool& quarentena) {
+static bool armazenamentoEscolherPorEspaco(const InventarioDaPasta& inv, int8_t mundo,
+                                           int16_t& escolhida, int32_t& indice, bool& quarentena) {
   escolhida  = -1;
   indice     = 0;
   quarentena = false;
 
-  //  Uma família ainda grava se tem o mês mais recente de todas, ou o
-  //  anterior (no início do mês, nem todas já abriram o seu).
-  int32_t maisRecenteDeTodas = -1;
-  for (uint8_t f = 0; f < NUMERO_DE_FAMILIAS_DE_REGISTO; f++) {
-    if (inv.maisRecente[f] > maisRecenteDeTodas) maisRecenteDeTodas = inv.maisRecente[f];
-  }
-
   //  1. O mais antigo fora do mínimo. Com a mesma idade, sai antes o rotativo.
   for (uint8_t f = 0; f < NUMERO_DE_FAMILIAS_DE_REGISTO; f++) {
-    if (inv.maisAntigo[f] < 0 || inv.maisAntigo[f] >= inv.maisRecente[f]) continue;
-    const bool aGravar      = inv.maisRecente[f] >= maisRecenteDeTodas - 1;
-    const bool foraDoMinimo = !aGravar ||
+    if (inv.maisAntigo[f] < 0) continue;
+    const bool doMundo = armazenamentoDoMundoAtual(f, mundo);
+    if (doMundo && inv.maisAntigo[f] >= inv.maisRecente[f]) continue;   // só o mais recente
+    const bool foraDoMinimo = !doMundo ||
         inv.maisAntigo[f] <= inv.maisRecente[f] - ARMAZENAMENTO_FAMILIAS[f].mesesMinimos;
     if (!foraDoMinimo) continue;
     if (escolhida < 0 || inv.maisAntigo[f] < indice ||
@@ -1177,7 +1192,19 @@ static bool armazenamentoEscolherPorEspaco(const InventarioDaPasta& inv, int16_t
 //  Por espaço: abaixo da reserva, apaga-se um ficheiro e mede-se outra vez.
 //  Sem nada que se possa apagar, fica-se abaixo da reserva e diz-se na
 //  situação; continua a gravar-se enquanto houver onde.
+static void armazenamentoCopiarMundo(const EstadoSondagemMundo& e, void* contexto) {
+  int8_t& mundo = *static_cast<int8_t*>(contexto);
+  if (!e.mundoApurado.valorJaExisteFuncao() || !e.mundoApurado.valor || !e.numeroDeFases.valorJaExisteFuncao()) {
+    mundo = ARMAZENAMENTO_MUNDO_POR_APURAR;
+  } else {
+    mundo = e.numeroDeFases.valor == FASES_TRIFASICO ? ARMAZENAMENTO_MUNDO_TRI : ARMAZENAMENTO_MUNDO_MONO;
+  }
+}
+
 static void armazenamentoRodarPorEspaco(EstadoArmazenamento& d) {
+  int8_t mundo = ARMAZENAMENTO_MUNDO_POR_APURAR;
+  sondagemMundoConsultar(armazenamentoCopiarMundo, &mundo);
+
   for (uint8_t volta = 0; volta < ARMAZENAMENTO_MAXIMO_APAGADOS_POR_ESPACO; volta++) {
     if (!armazenamentoAbaixoDaReserva(d)) return;
 
@@ -1187,7 +1214,7 @@ static void armazenamentoRodarPorEspaco(EstadoArmazenamento& d) {
     int16_t escolhida  = -1;
     int32_t indice     = 0;
     bool    quarentena = false;
-    if (!armazenamentoEscolherPorEspaco(inv, escolhida, indice, quarentena)) return;
+    if (!armazenamentoEscolherPorEspaco(inv, mundo, escolhida, indice, quarentena)) return;
     if (!armazenamentoApagarDeDados((uint8_t)escolhida, indice, quarentena)) return;
 
     d.ficheirosApagadosPorEspaco.definir(d.ficheirosApagadosPorEspaco.valor + 1);
