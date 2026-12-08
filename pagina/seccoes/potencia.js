@@ -7,10 +7,11 @@ Pulso.seccao({
   id: 'potencia', rotulo: 'Potência', icone: 'potencia',
   async abrir(v) {
     const P = Pulso, h = P.h, M = P.mundo, R = P.registos, UNI = P.uniAparente();
-    // O limite de cada fase e a tolerância vêm do Mostrador, como a contratada: a página não refaz as regras do ICP.
-    const { v: icp } = await P.api.estados([P.LIMITE_POR_FASE, 15005, 15006]);
+    // O limite de cada fase vem do Mostrador, como a contratada; e os parâmetros do ICP, lidos uma vez, para a
+    // recomendada. Sem eles, os de fábrica.
+    const { v: icp } = await P.api.estados([P.LIMITE_POR_FASE, 15004, 15005, 15006, 15007]);
     const contratada = (M.kva || 0) * 1000, porFase = icp[P.LIMITE_POR_FASE] || null;
-    const tolerancia = M.tri ? icp[15006] : icp[15005];
+    const k10 = (M.tri ? icp[15006] : icp[15005]) ?? (M.tri ? 13 : 12), constanteQ = icp[15004] ?? 50, spmf = icp[15007] || 0;
     const FASES = M.tri ? [1, 2, 3] : [];
     const va = x => `${P.aparente(x)} ${UNI}`;
     P.add(v, P.cabeca('Potência', 'A potência aparente da sua casa, comparada com a contratada'));
@@ -51,7 +52,7 @@ Pulso.seccao({
         const notas = (...t) => { const s = t.filter(Boolean).join(' · '); return s ? s[0].toUpperCase() + s.slice(1) : null; };
         const maximo = (k, s) => x[k] == null ? null : notas(P.sentidoDoMaximo(x[s]), P.quandoDoMaximo(nascimentos[k]));
         P.troca(elCartoes[f],
-          cartao(['Agora', infosDoQueConta[f]], P.aparente(a.va), UNI, notas(M.exporta && a.va ? (a.injeta ? 'a injetar' : 'a consumir') : null, lim && a.conta != null && (a.conta || !a.injeta) ? `${Math.round(a.conta / lim * 100)} % da contratada` : null), lim > 0 && a.conta > lim, vivos[f]),
+          cartao(['Agora', infosDoQueConta[f]], P.aparente(a.va), UNI, notas(P.sentidoAgora(a), lim && a.conta != null ? `${Math.round(a.conta / lim * 100)} % da contratada` : null), lim > 0 && a.conta > lim, vivos[f]),
           cartao('Máximo de hoje', P.aparente(x[n.hMax]), UNI, maximo(n.hMax, n.hSentido), lim > 0 && x[n.hMax] > lim),
           cartao('Máximo em 30 dias', P.aparente(x[n.mMax]), UNI, maximo(n.mMax, n.mSentido), lim > 0 && x[n.mMax] > lim),
           cartao(['Consumo fantasma', infos[f]], w[0], w[1]));
@@ -134,9 +135,7 @@ Pulso.seccao({
       });
     }
     function escreverLegenda(passo, injeta) {
-      const textos = [`Média ${duracao(passo)}`, 'Máximo momentâneo'];
-      P.troca(legenda, M.tri ? `Linha: ${textos[0].toLowerCase()}. Sombreado: ${textos[1].toLowerCase()}.` + (injeta ? ' Abaixo do zero: a injetada.' : '')
-        : [h('span', {}, amostra('accent'), textos[0]), h('span', {}, amostra('accent', 0.34), textos[1]), injeta ? h('span', {}, amostra('injeta'), 'Injetada') : null]);
+      P.troca(legenda, `A linha representa a média ${duracao(passo)}. O sombreado representa os máximos momentâneos.` + (injeta ? ' Abaixo do zero, a injeção.' : ''));
     }
     let injetaAVista = false;
     function pintar() {
@@ -167,9 +166,7 @@ Pulso.seccao({
         const ext = await R.ler(M.tri ? 'tri_extremos' : 'mono_extremos', de, ateAgora, f => aLer(0.7 + f * 0.3));
         if (meu !== pedido) return;
         dados = { de, ate, min, ext }; pintar();
-        const maximo = c => ext.reduce((a, r) => Math.max(a, r.smaxTotal ? r.smaxTotal[c] : 0), 0), i = maximo('i'), e = maximo('e');
-        const consumo = `${va(i)}` + (e ? ' a consumir' : '') + (contratada ? `, ${Math.round(i / contratada * 100)} % da contratada` : '');
-        P.troca(nota, i || e ? `O máximo no intervalo foi ${[i ? consumo : null, e ? `${va(e)} a injetar` : null].filter(Boolean).join(', e ')}.` : 'Sem registos neste intervalo.');
+        if (!ext.some(r => r.smaxTotal)) P.troca(nota, 'Sem registos neste intervalo.');
       } catch (e) { if (meu === pedido) g.falhou(e); }
     }
     P.add(v, recomendada());
@@ -178,7 +175,7 @@ Pulso.seccao({
     // ── a potência contratada recomendada
     function recomendada() {
       // A tolerância do Mostrador (toleranciaDoIcpMonofasico ou Trifasico), e a de fábrica se não se puder ler.
-      const K = P.num((tolerancia ?? (M.tri ? 13 : 12)) / 10, 1, 1);
+      const K = P.num(k10 / 10, 1, 1);
       const info = P.botaoInfo(`O disjuntor do contador não corta a luz logo que se passa da potência contratada: só conta acima de ${K} vezes esse valor, e corta tanto mais depressa quanto maior for o excesso.`, { abaixo: true });
       const painel = h('div', { class: 'panel' }, h('div', { class: 'row between' }, h('h3', {}, 'Potência contratada recomendada ', info), P.marcaDaSubscricao()));
       if (!P.subAtiva()) return convidar(painel);
@@ -223,12 +220,10 @@ Pulso.seccao({
       const agora = Math.floor(P.agoraUtc() / 300) * 300, primeiro = await primeiroRegisto();
       if (!primeiro) throw new Error('Ainda não há registos da potência.');
       const hoje = P.hora.partes(agora), de = meses ? P.hora.meiaNoite(hoje.ano, hoje.mes - meses, hoje.dia) : primeiro;
-      // Os parâmetros da curva, e os de fábrica quando não se podem ler.
-      const { v: x } = await P.api.estados([15004, 15005, 15006, 15007]);
-      const k = (M.tri ? x[15006] ?? 13 : x[15005] ?? 12) / 10;
       const escaloes = [...new Set([...P.dinheiro.ESCALOES.map(e => Math.round(e * 1000)), contratada])].filter(Boolean).sort((a, b) => a - b);
       const horas = new Map(), dia = utc => { const hk = Math.floor(utc / 3600); if (!horas.has(hk)) { const p = P.hora.partes(utc); horas.set(hk, `${p.ano}-${p.mes}-${p.dia}`); } return horas.get(hk); };
-      const sim = P.disjuntor.criar({ tri: M.tri, contratada, escaloes, q: x[15004] ?? 50, k, maximaPorFase: x[15007] || 0, exportacao: M.icp.exportacao, fases: P.fasesControladas, dia });
+      const sim = P.disjuntor.criar({ icp: await P.icpDoMotor(), tri: M.tri, contratada, escaloes, q: constanteQ, k10, spmf,
+        soASoma: M.icp.soASoma, somaAte: M.icp.somaAte, exportacao: M.icp.exportacao, dia });
       // Aos blocos de 10 dias, que se deitam fora: um ano em memória era demais para um telemóvel.
       const BLOCO = 10 * 86400, inicio = Math.max(de, Math.floor(primeiro / 300) * 300);
       for (let t = inicio; t < agora; t += BLOCO) {
@@ -249,15 +244,19 @@ Pulso.seccao({
       const data = u => P.horaLegal(u * 1000, { day: 'numeric', month: 'long', year: 'numeric' });
       const conclusao = rec == null ? 'Qualquer das potências teria tido cortes.' : rec < contratada ? `Com ${kva(rec)} não teria tido nenhum corte.`
         : rec === contratada ? `A sua potência, ${kva(rec)}, é a mais baixa que não teria tido cortes.` : `Para não ter cortes, precisava de ${kva(rec)}.`;
-      // Num trifásico, o que obriga a esta potência: o que corta na que está logo abaixo dela.
-      let limita = null;
-      const abaixo = M.tri && iRec > 0 ? r.linhas[iRec - 1] : null;
-      if (abaixo) {
+      // O que obriga a esta potência: o que corta na que está logo abaixo dela. Num trifásico, o total ou as
+      // fases; com o controlo da exportação ligado, o consumo ou a injeção.
+      const limita = [];
+      const abaixo = iRec > 0 ? r.linhas[iRec - 1] : rec == null ? r.linhas[r.linhas.length - 1] : null;
+      if (abaixo && M.tri && rec != null) {
         const f = FASES.filter(i => abaixo.cortes[i]).sort((i, j) => abaixo.cortes[j] - abaixo.cortes[i]), quais = f.length > 1 ? `são as fases ${f.slice(0, -1).join(', ')} e ${f[f.length - 1]}` : `é a fase ${f[0]}`;
-        limita = h('p', { class: 'texto' }, !f.length ? 'Quem limita é o total, e não uma das fases.' : abaixo.cortes[0] ? `Quem limita ${quais}, e também o total. ` : `Quem limita ${quais}, e não o total. `,
-          f.length ? `Cada fase só pode usar um terço da potência: com ${kva(abaixo.va)}, são ${kva(abaixo.va / 3)} por fase.` : null);
-        if (f.length && f.length < 3 && !abaixo.cortes[0]) limita = [limita, h('p', { class: 'texto' }, 'Passar aparelhos para outra fase pode evitar uma potência mais alta.')];
+        limita.push(h('p', { class: 'texto' }, !f.length ? 'Quem limita é o total, e não uma das fases.' : abaixo.cortes[0] ? `Quem limita ${quais}, e também o total. ` : `Quem limita ${quais}, e não o total. `,
+          f.length && abaixo.porFase ? `Com ${kva(abaixo.va)}, cada fase pode usar até ${kva(abaixo.porFase)}.` : null));
+        if (f.length && f.length < 3 && !abaixo.cortes[0]) limita.push(h('p', { class: 'texto' }, 'Passar aparelhos para outra fase pode evitar uma potência mais alta.'));
       }
+      if (abaixo && M.icp.exportacao && abaixo.porSentido[1]) limita.push(h('p', { class: 'texto' }, abaixo.porSentido[0]
+        ? 'Quem limita é o consumo, e também a injeção.'
+        : 'Quem limita é a injeção, e não o consumo: limitar a potência do inversor evita uma potência contratada mais alta.'));
       // O ⓘ só com a regra tal como vem de fábrica: com outra, o texto não era verdade.
       const vistas = r.linhas.slice(a, b), soSoma = M.tri && M.icp.soASoma && M.icp.somaAte === 6900 && vistas.some(l => !l.fases);
       const info = soSoma ? P.botaoInfo('Até uma potência contratada não superior a 6,9 kVA, o contador controla apenas a soma das três fases, ignorando o valor de cada fase.', { abaixo: true }) : null;

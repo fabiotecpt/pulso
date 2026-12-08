@@ -143,11 +143,9 @@ const Pulso = (() => {
       icp: { exportacao: v[15008] === true, soASoma: v[15009] !== false, somaAte: v[15017] ?? 6900 } });
     return M;
   }
-  // Se o contador controla cada fase numa contratada va: não, quando só controla a soma das fases (até
-  // 6,9 kVA, de fábrica). Só para simular outras contratadas; a de agora tem o limite por fase do Mostrador
-  // (limiteDoIcpPorFase, 15089), que não existe quando as fases não contam.
+  // O limite de cada fase no ICP, do Mostrador (limiteDoIcpPorFase, 15089): não existe quando as fases não
+  // contam. Para outras contratadas, as regras vêm do motor (icp_do_motor.js).
   P.LIMITE_POR_FASE = 15089;
-  P.fasesControladas = va => M.tri && !(M.icp.soASoma && va <= M.icp.somaAte);
   // A aparente de uma série (0 é o total, 1 a 3 as fases), como o contador a trata: a consumir e a injetar em
   // separado, sem nunca as somar. Mostra-se só o consumo, ou o maior dos dois sentidos se o contador controlar a
   // exportação; a casa que só injeta mostra o que injeta. conta é a parte que se compara com a contratada.
@@ -170,9 +168,12 @@ const Pulso = (() => {
       ? `Contam a potência consumida e a injetada, porque o ${nome} está ligado. O contador vigia cada uma em separado, e mostra-se a maior.`
       : `Conta só a potência consumida, porque o ${nome} está desligado: o contador não corta a luz pela potência injetada.`;
   };
-  // O sentido de um máximo publicado (o sentidoDaAparente, no número seguinte ao da origem), em texto. Sem
-  // exportação há um só sentido, e não se diz.
-  P.sentidoDoMaximo = s => !M.exporta || !s ? null : s === 'injetada' ? 'a injetar' : 'a consumir';
+  // O sentido de um máximo publicado (o sentidoDaAparente, no número seguinte ao da origem), em texto. Só se
+  // diz com o controlo da exportação ligado: sem ele, o máximo é sempre do consumo.
+  P.sentidoDoMaximo = s => !M.exporta || !M.icp.exportacao || !s ? null : s === 'injetada' ? 'a injetar' : 'a consumir';
+  // O sentido da aparente de agora (P.aparenteAgora), em texto. A injetar diz-se sempre; a consumir, só com o
+  // controlo da exportação ligado, porque sem ele é o caso de sempre.
+  P.sentidoAgora = a => !M.exporta || !a.va ? null : a.injeta ? 'a injetar' : M.icp.exportacao ? 'a consumir' : null;
   // Quando aconteceu um máximo, pelo nascimento dele: só a hora se foi hoje, e o dia e a hora se não.
   P.quandoDoMaximo = iso => {
     if (!iso) return null;

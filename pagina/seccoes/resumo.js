@@ -154,7 +154,7 @@ Pulso.seccao({
       const maxF = lista(N.maxHojeF), apF = lista(N.aparenteF);
       const agora = P.aparenteAgora(x, 0), passa = (f, limite) => limite > 0 && P.aparenteAgora(x, f).conta > limite;
       // O sentido vai no rótulo, e numa fase só quando é o outro.
-      const sentidoDe = a => a.va ? (a.injeta ? 'a injetar' : 'a consumir') : null, sentido = s => EXP && s ? ', ' + s : '';
+      const sentidoDe = P.sentidoAgora, sentido = s => EXP && s ? ', ' + s : '';
       const daFase = (w, s, total) => P.aparente(w) + (EXP && s && s !== total ? ' ' + s : '');
       explicarFantasma(x[N.janelaInicio], x[N.janelaFim]);
       P.troca(elFantasma, linha({ rot: ['Consumo fantasma', infoFantasma], val: va(x[N.fantasma]), uni: x[N.fantasma] != null && Math.abs(x[N.fantasma]) >= 10000 ? 'kW' : 'W',

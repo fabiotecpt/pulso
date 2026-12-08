@@ -26,7 +26,7 @@
    - 4.3. `nucleo\registos.js`: a leitura dos registos pelo `/api/ler`, a hora legal e a energia por período. Esta parte é provisória, até os motores correrem no browser.
    - 4.4. `nucleo\graficos.js`: o ECharts com as cores do tema, e o seletor do intervalo (até 31 dias sem a subscrição).
    - 4.5. `nucleo\dinheiro.js`: o formato dos tarifários e as contas validadas no protótipo dos custos, e os tarifários e os consumos do Mostrador.
-   - 4.6. `nucleo\disjuntor.js`: a curva do ICP corrida sobre os registos, para a potência contratada recomendada. Também é provisória.
+   - 4.6. `nucleo\disjuntor.js`: o disjuntor simulado sobre os registos, para a potência contratada recomendada. As regras do ICP vêm do `nucleo\icp_do_motor.js`, que é o motor elétrico em WebAssembly, gerado pelo `ferramentas\icp_da_pagina` e que não se edita à mão.
    - 4.7. `seccoes\*.js`: uma secção por ficheiro (Resumo, Contador, Potência, Energia, Tarifários, Custos, Tensão, Ambiente, Armazenamento e Configuração). Nenhuma chama outra. A ordem dos `<script>` no `index.html` é a ordem da barra.
 
 5. **O ensaio das faturas**:
