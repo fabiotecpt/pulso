@@ -268,6 +268,8 @@ Pulso.seccao({
           l.cortes.map((n, s) => s && !l.fases ? h('td', { class: 'r' }, '—') : celula(n, l.dias[s]))))))),
         h('b', {}, conclusao), limita,
         h('p', { class: 'note' }, `Valor simulado com os dados de ${data(r.de, P.hora.partes(r.de).ano !== P.hora.partes(r.ate).ano)} a ${data(r.ate)} (${P.num(Math.min(100, Math.round(r.conhecido * 100)))} % conhecidos), que pode diferir da realidade.`,
+          // Com exportação e o controlo dela desligado, a injeção ficou de fora: diz-se.
+          M.exporta && !M.icp.exportacao ? [h('br'), `A potência injetada não foi considerada porque a configuração «${(P.descricao(15008) || {}).rotulo || 'controlo da exportação'}» está desligada: o contador não monitoriza a injeção.`] : null,
           h('br'), 'A alteração da potência contratada depende sempre das condições técnicas da sua ligação.')];
     }
   }
