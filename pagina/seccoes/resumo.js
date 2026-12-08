@@ -120,8 +120,8 @@ Pulso.seccao({
     // As explicações criam-se uma vez: refeitas a cada leitura, o balão fechava-se sozinho.
     // O consumo fantasma: o texto do ⓘ diz as horas da janela, lidas dos parâmetros.
     const infoFantasma = P.botaoInfo('', { fundo: true });
-    function explicarFantasma(ini, fim) {
-      if (ini != null && fim != null) infoFantasma.querySelector('.balao').textContent = P.textoDoFantasma(ini, fim);
+    function explicarFantasma(ini, fim, semValor) {
+      if (ini != null && fim != null) infoFantasma.querySelector('.balao').textContent = P.textoDoFantasma(ini, fim, semValor);
     }
 
     // O período em vigor é o do Mostrador (`periodoTarifario`, 10005); a hora a que muda calcula-se aqui,
@@ -156,7 +156,7 @@ Pulso.seccao({
       // O sentido vai no rótulo, e numa fase só quando é o outro.
       const sentidoDe = P.sentidoAgora, sentido = s => EXP && s ? ', ' + s : '';
       const daFase = (w, s, total) => P.aparente(w) + (EXP && s && s !== total ? ' ' + s : '');
-      explicarFantasma(x[N.janelaInicio], x[N.janelaFim]);
+      explicarFantasma(x[N.janelaInicio], x[N.janelaFim], x[N.fantasma] == null);
       P.troca(elFantasma, linha({ rot: ['Consumo fantasma', infoFantasma], val: va(x[N.fantasma]), uni: x[N.fantasma] != null && Math.abs(x[N.fantasma]) >= 10000 ? 'kW' : 'W',
         fases: lista(N.fantasmaF).map(va) }));
       P.troca(elAparente, h('div', { class: 'topo' }, h('span', { class: 'ico' }, P.svg('potencia', 18)), 'Potência aparente', infoAparente),

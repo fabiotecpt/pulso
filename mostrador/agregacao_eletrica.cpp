@@ -66,9 +66,8 @@ static const int64_t AEL_IDADE_MAXIMA_DA_LEITURA_S = 2LL * ELETRICO_INTERVALO_S;
 //  A reconstrução lê aos blocos de 240 registos: quatro horas de minutos.
 static const uint16_t AEL_REGISTOS_POR_BLOCO = 240;
 
-//  A potência mínima reconstrói-se só dos dois últimos dias: a janela das
-//  horas mais recente cabe sempre neles.
-static const int64_t AEL_DIAS_DA_POTENCIA_MINIMA = 2;
+//  O /fantasma.json cabe nisto: dois grupos de quatro pares, uns 300 B.
+static const size_t AEL_TAMANHO_DO_FANTASMA = 512;
 
 //  O valor dos logs do ICP: série × isto + o resto.
 static const int32_t AEL_ESCALA_DA_SERIE_NO_LOG = 1000000;
@@ -100,6 +99,11 @@ static ContadorDoIcp aelIcp[ELETRICO_SERIES];
 //  A janela das horas a que pertence a potência mínima em curso de cada
 //  série: a data legal em que ela começou. 0 = nenhuma em curso.
 static int32_t aelJanelaDaPotenciaMinima[ELETRICO_SERIES];
+
+//  A potência mínima mudou desde a última gravação do /fantasma.json, e a
+//  hora legal dessa gravação (-1 sem nenhuma neste arranque).
+static bool   aelFantasmaPorGravar        = false;
+static int8_t aelHoraDaGravacaoDoFantasma = -1;
 
 //  O reinício anunciado: em regime há contas a meio, e entregam-se uma vez.
 //  Lidas pelo sistema, na tarefa dele: cada uma lê-se numa instrução.
@@ -556,6 +560,7 @@ static void aelFecharJanelaDaMinima(uint8_t serie) {
   if (emCurso.valorJaExisteFuncao()) {
     aelMinimaFechada[serie]->definir(emCurso.valor, emCurso.nascimento);
     aelOrigemDaMinimaFechada[serie]->definir(aelOrigemDaMinimaEmCurso[serie]->valor);
+    aelFantasmaPorGravar = true;
   }
   emCurso.semValor();
   aelOrigemDaMinimaEmCurso[serie]->semValor();
@@ -564,8 +569,8 @@ static void aelFecharJanelaDaMinima(uint8_t serie) {
 
 //  Um valor para a mínima de uma série. Fora da janela, fecha a em curso;
 //  numa janela nova, fecha a anterior e recomeça a conta; dentro dela, fica
-//  a menor. Uma medida menor passa a origem a medida. Na reconstrução, os
-//  minutos repetidos por ordem fecham as janelas como em regime.
+//  a menor. Uma medida menor que a lida do /fantasma.json passa a origem a
+//  medida.
 static void aelSomarPotenciaMinima(uint8_t serie, int64_t utc, int64_t valor, int64_t instanteEmMs,
                                    OrigemDoValor origem) {
   const int32_t janela = aelJanelaDe(utc);
@@ -577,6 +582,90 @@ static void aelSomarPotenciaMinima(uint8_t serie, int64_t utc, int64_t valor, in
   minima.definir(aelParaInt32(valor), instanteEmMs);
   aelOrigemDaMinimaEmCurso[serie]->definir(origem);
   aelJanelaDaPotenciaMinima[serie] = janela;
+  aelFantasmaPorGravar             = true;
+}
+
+//  O /fantasma.json: a fechada e a em curso, cada uma com o valor e o UTC do
+//  nascimento de cada série ("total", "L1", "L2", "L3"; null sem valor ou sem
+//  a série), e a em curso com a data legal em que a janela dela começou. Só
+//  a ativa serve: a aparente dos aparelhos em espera chega ao dobro dela, e
+//  por isso não há reconstrução dos ficheiros. Grava-se de hora a hora
+//  enquanto muda, no fecho da janela e antes de um reinício anunciado.
+static const char* const AEL_NOMES_DAS_SERIES[ELETRICO_SERIES] = {"total", "L1", "L2", "L3"};
+static bool aelSerieExiste(uint8_t serie);
+
+static void aelEscreverPar(JsonObject grupo, uint8_t serie, const Dado<int32_t, true>& minima) {
+  int64_t utc = 0;
+  if (!aelSerieExiste(serie) || !minima.valorJaExisteFuncao() || !relogioUtcDe(minima.nascimento, utc)) {
+    grupo[AEL_NOMES_DAS_SERIES[serie]] = nullptr;
+    return;
+  }
+  JsonObject par = grupo[AEL_NOMES_DAS_SERIES[serie]].to<JsonObject>();
+  par["valor"]   = minima.valor;
+  par["utc"]     = utc;
+}
+
+static void aelGravarFantasma(int8_t hora) {
+  JsonDocument doc;
+  JsonObject   fechada = doc["fechada"].to<JsonObject>();
+  JsonObject   emCurso = doc["emCurso"].to<JsonObject>();
+  int32_t      janela  = 0;
+  for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
+    aelEscreverPar(fechada, s, *aelMinimaFechada[s]);
+    if (aelSerieExiste(s) && aelJanelaDaPotenciaMinima[s] != 0) janela = aelJanelaDaPotenciaMinima[s];
+  }
+  emCurso["janela"] = janela;
+  for (uint8_t s = 0; s < ELETRICO_SERIES; s++) aelEscreverPar(emCurso, s, *aelMinimaEmCurso[s]);
+
+  char         texto[AEL_TAMANHO_DO_FANTASMA];
+  const size_t n = serializeJson(doc, texto, sizeof(texto));
+  if (n == 0 || n >= sizeof(texto)) return;
+  if (armazenamentoGravarFicheiro(FICHEIRO_DO_FANTASMA, (const uint8_t*)texto, n)) {
+    aelFantasmaPorGravar        = false;
+    aelHoraDaGravacaoDoFantasma = hora;
+  }
+}
+
+//  Um par do ficheiro para uma mínima, com a origem reconstruída. Falso sem
+//  ele, ou sem o relógio para lhe dar o nascimento.
+static bool aelReporPar(JsonObjectConst par, Dado<int32_t, true>& minima, CampoDaOrigem& origem) {
+  if (par.isNull() || !par["valor"].is<int32_t>() || !par["utc"].is<int64_t>()) return false;
+  int64_t instante = 0;
+  if (!relogioInstanteDe(par["utc"].as<int64_t>(), instante)) return false;
+  minima.definir(par["valor"].as<int32_t>(), instante);
+  origem.definir(VALOR_RECONSTRUIDO);
+  return true;
+}
+
+//  No arranque. Uma em curso de uma janela que já acabou passa logo à
+//  fechada; da janela que decorre, a conta continua dela.
+static void aelLerFantasma(int64_t agoraUtc) {
+  uint8_t bytes[AEL_TAMANHO_DO_FANTASMA];
+  size_t  lidos = 0;
+  if (!armazenamentoLerFicheiro(FICHEIRO_DO_FANTASMA, bytes, sizeof(bytes), lidos)) return;
+  JsonDocument doc;
+  if (deserializeJson(doc, bytes, lidos) != DeserializationError::Ok) return;
+
+  JsonObjectConst fechada = doc["fechada"];
+  JsonObjectConst emCurso = doc["emCurso"];
+  const int32_t   janela  = emCurso["janela"] | (int32_t)0;
+  for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
+    if (!aelSerieExiste(s)) continue;
+    aelReporPar(fechada[AEL_NOMES_DAS_SERIES[s]], *aelMinimaFechada[s], *aelOrigemDaMinimaFechada[s]);
+    if (janela != 0 &&
+        aelReporPar(emCurso[AEL_NOMES_DAS_SERIES[s]], *aelMinimaEmCurso[s], *aelOrigemDaMinimaEmCurso[s])) {
+      aelJanelaDaPotenciaMinima[s] = janela;
+    }
+  }
+
+  HoraLegalDoMotor h = {};
+  if (!aelHoraLegal(nullptr, agoraUtc, h)) return;
+  const int32_t agora = aelJanelaDe(agoraUtc);
+  for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
+    if (aelSerieExiste(s) && aelJanelaDaPotenciaMinima[s] != 0 && aelJanelaDaPotenciaMinima[s] != agora) {
+      aelFecharJanelaDaMinima(s);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -813,7 +902,7 @@ static void aelPreparar(const RetratoDoMundo& mundo) {
 //  A reconstrução
 // ---------------------------------------------------------------------------
 //  Os resumos dos últimos 30 dias legais, dos ficheiros de extremos e de
-//  médias; a potência mínima dos dois últimos dias, da aparente; e o último
+//  médias; a potência mínima, do /fantasma.json; e o último
 //  minuto gravado antes deste arranque. Os extremos leem-se primeiro, e cada
 //  intervalo de 5 min com registo marca-se: um minuto de um intervalo sem
 //  ele dá os extremos das médias, sem contar no tempo conhecido.
@@ -860,7 +949,6 @@ static void aelReconstruir(int64_t agoraUtc) {
   datas.horaLegal       = aelHoraLegal;
   const int32_t hoje    = motorDataLegal(datas, agoraUtc);
   const int64_t desde   = (hoje != 0) ? motorMeiaNoite(datas, motorDataMenosDias(hoje, ELETRICO_DIAS_DOS_RESUMOS - 2), agoraUtc) : 0;
-  const int64_t desdeDaPotenciaMinima = agoraUtc - AEL_DIAS_DA_POTENCIA_MINIMA * MOTOR_DIA_S;
 
   //  Os intervalos em curso: um registo deles só pode ter ficado a meio.
   const int64_t minutoEmCurso   = agoraUtc - agoraUtc % ELETRICO_MINUTO_S;
@@ -917,15 +1005,6 @@ static void aelReconstruir(int64_t agoraUtc) {
                              ExtremosEletricos x;
                              eletricoExtremosDoMinuto(m, x);
                              eletricoSomarExtremos(aelDias, aelLigacoes(), x, false, &diaDosMinutos);
-
-                             if (utc < desdeDaPotenciaMinima) return;
-                             int64_t instante = 0;
-                             relogioInstanteDe(utc, instante);
-                             for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
-                               if (aelSerieExiste(s) && m.temAparente[s]) {
-                                 aelSomarPotenciaMinima(s, utc, m.aparente[s], instante, VALOR_ADAPTADO);
-                               }
-                             }
                            });
     if (falhou) registarLog(LOG_AVISO, LOG_RECONSTRUCAO_ELETRICA_FALHOU, (int32_t)aelFamiliaDosMinutos());
 
@@ -940,6 +1019,7 @@ static void aelReconstruir(int64_t agoraUtc) {
   if (retomarExtremos) eletricoRetomarExtremos(aelMotor, extremosARetomar);
 
   if (ultimoMinutoUtc > 0) d.ultimoRegistoAntesDoArranqueEmUtc.definir(ultimoMinutoUtc);
+  aelLerFantasma(agoraUtc);
   aelPublicarIndicadores(agoraUtc);
   d.reconstrucaoConcluidaEmMs.definir(agoraEmMs());
   d.duracaoDaReconstrucaoMs.definir(agoraEmMs() - inicioEmMs);
@@ -1026,14 +1106,24 @@ static void aelPassagemEmRegime(int64_t agoraUtc) {
     const bool aberta = eletricoNaJanelaHoraria(d.inicioDaMedicaoDaPotenciaAtivaMinima.valor,
                                                 d.fimDaMedicaoDaPotenciaAtivaMinima.valor, h.hora);
     d.aMedirPotenciaAtivaMinima.definir(aberta);
+    bool fechou = false;
     if (!aberta) {
       for (uint8_t s = 0; s < ELETRICO_SERIES; s++) {
-        if (aelSerieExiste(s) && aelJanelaDaPotenciaMinima[s] != 0) aelFecharJanelaDaMinima(s);
+        if (aelSerieExiste(s) && aelJanelaDaPotenciaMinima[s] != 0) {
+          aelFecharJanelaDaMinima(s);
+          fechou = true;
+        }
       }
     }
+    aelRecolherLeituras(agoraUtc);
+    //  O /fantasma.json: no fecho, antes de um reinício, ou numa hora nova.
+    if (aelFantasmaPorGravar && (fechou || vaiReiniciar() || (int8_t)h.hora != aelHoraDaGravacaoDoFantasma)) {
+      aelGravarFantasma((int8_t)h.hora);
+    }
+  } else {
+    aelRecolherLeituras(agoraUtc);
   }
 
-  aelRecolherLeituras(agoraUtc);
   eletricoFecharPorTempo(aelMotor, agoraUtc);
   aelEntregarExtremosDoExcesso();
   aelEntregarParciais();

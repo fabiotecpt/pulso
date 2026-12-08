@@ -1534,7 +1534,8 @@ static void armazenamentoRotaFicheiros(const PedidoDaRota& pedido, RespostaDaRot
 }
 
 //  O que o /api/descarregar deixa sair tal como está: os registos (e as
-//  quarentenas deles), os ficheiros dos logs e a tabela da ERSE. Os
+//  quarentenas deles), os ficheiros dos logs, a tabela da ERSE, o da ota, os
+//  dos tarifários e o do fantasma. Os
 //  temporários não. Os da configuração vão pela configuracao, ofuscados.
 static bool armazenamentoComecaPor(const char* nome, const char* prefixo) {
   const size_t n = strlen(prefixo);
@@ -1550,6 +1551,7 @@ static bool armazenamentoPodeSairCru(const char* nome) {
   if (strcmp(nome, FICHEIRO_DA_OTA + 1) == 0) return true;
   if (strcmp(nome, FICHEIRO_DOS_TARIFARIOS_LOCAIS + 1) == 0) return true;
   if (strcmp(nome, FICHEIRO_DOS_TARIFARIOS_REMOTOS + 1) == 0) return true;
+  if (strcmp(nome, FICHEIRO_DO_FANTASMA + 1) == 0) return true;
   if (armazenamentoComecaPor(nome, PREFIXO_LOGS)) return true;
   for (uint8_t f = 0; f < NUMERO_DE_FAMILIAS_DE_REGISTO; f++) {
     if (armazenamentoComecaPor(nome, ARMAZENAMENTO_FAMILIAS[f].prefixo)) return true;
@@ -1624,7 +1626,7 @@ static void armazenamentoRotaDescarregar(const PedidoDaRota& pedido, RespostaDaR
     return;
   }
   if (!armazenamentoPodeSairCru(nome)) {
-    resposta.erro(403, "só ficheiros de registos, de logs, a tabela da ERSE, o da ota, os dos tarifários e a configuração");
+    resposta.erro(403, "só ficheiros de registos, de logs, a tabela da ERSE, o da ota, os dos tarifários, o do fantasma e a configuração");
     return;
   }
 

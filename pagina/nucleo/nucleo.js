@@ -248,10 +248,12 @@ const Pulso = (() => {
   };
   // O que é o consumo fantasma, com as horas da janela (as duas incluídas: 3 e 4 é das 03:00 às 04:59).
   // A janela pode ser a qualquer hora: não se diz se é noite ou dia.
-  P.textoDoFantasma = (ini, fim) => {
+  // Sem valor, o Mostrador ainda não correu uma janela inteira: só a ativa serve, e não se reconstrói.
+  P.textoDoFantasma = (ini, fim, semValor) => {
     const hh = n => String(n).padStart(2, '0');
     return (ini == null || fim == null ? 'O consumo mais baixo da casa. ' : `O consumo mais baixo, medido entre as ${hh(ini)}:00 e as ${hh(fim)}:59. `)
-      + 'É o que gastam os aparelhos que nunca se desligam: o frigorífico, o router e tudo o que fica em espera.';
+      + 'É o que gastam os aparelhos que nunca se desligam: o frigorífico, o router e tudo o que fica em espera.'
+      + (semValor ? ' Ainda não foi medido.' : '');
   };
   // Um toque fora fecha o balão aberto (no telemóvel não há rato para o tirar).
   document.addEventListener('click', () => document.querySelectorAll('.com-balao[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false')));

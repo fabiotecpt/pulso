@@ -46,7 +46,7 @@ Pulso.seccao({
       vivos.forEach(b => b.leu(nascimentos[1001]));
       for (const f of series) {
         const n = N(f), lim = f ? porFase : contratada, a = P.aparenteAgora(x, f);
-        infos[f].querySelector('.balao').textContent = P.textoDoFantasma(x[JANELA[0]], x[JANELA[1]]);
+        infos[f].querySelector('.balao').textContent = P.textoDoFantasma(x[JANELA[0]], x[JANELA[1]], x[n.fantasma] == null);
         const w = x[n.fantasma] == null ? ['—', 'W'] : P.potencia(x[n.fantasma]).split(/\s(?=k?W$)/);
         // Sem exportação só há um sentido, e não se diz.
         const notas = (...t) => { const s = t.filter(Boolean).join(' · '); return s ? s[0].toUpperCase() + s.slice(1) : null; };

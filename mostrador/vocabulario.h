@@ -533,6 +533,9 @@ enum : uint16_t {
 //  Os tarifários do dinheiro: os do cliente, que ele escreve, e os do servidor.
 #define FICHEIRO_DOS_TARIFARIOS_LOCAIS  "/tarifarios_local.json"
 #define FICHEIRO_DOS_TARIFARIOS_REMOTOS "/tarifarios_remoto.json"
+//  A potência ativa mínima da agregacao_eletrica: a da última janela fechada
+//  e a da em curso, para atravessarem um reinício.
+#define FICHEIRO_DO_FANTASMA      "/fantasma.json"
 
 //  A gravação atómica escreve primeiro aqui, e troca no fim.
 #define SUFIXO_DO_TEMPORARIO      ".tmp"

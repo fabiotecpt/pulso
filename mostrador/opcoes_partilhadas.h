@@ -69,7 +69,8 @@ OPCOES_PARTILHADAS(CicloHorario, LISTA_CICLO_HORARIO)
 //  De onde veio um extremo dos indicadores:
 //    medido        de uma leitura deste arranque, com o instante dela
 //    reconstruído  dos ficheiros, na reconstrução: um extremo gravado, com o
-//                  início do intervalo dele como instante
+//                  início do intervalo dele como instante (ou, na potência
+//                  mínima, o valor do /fantasma.json, com o instante dele)
 //    adaptado      dos ficheiros, mas de um valor indireto: uma média no lugar
 //                  de um extremo (cada dona diz qual)
 #define LISTA_ORIGEM_DO_VALOR(OPCAO)                                        \

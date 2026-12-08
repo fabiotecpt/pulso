@@ -55,8 +55,8 @@ OPCOES_LISTA(SentidoDaAparente,
 
 //  A OrigemDoValor (de onde veio um valor) é partilhada com o ambiente: vive
 //  no opcoes_partilhadas.h. Aqui, o adaptado é a média de um minuto no lugar
-//  de um extremo, ou, na potência mínima, a aparente média no lugar da ativa
-//  (uma aproximação por cima).
+//  de um extremo da tensão ou da aparente; na potência mínima, o
+//  reconstruído é o valor lido do /fantasma.json.
 
 // ============================================================================
 //  Os parâmetros
@@ -344,9 +344,10 @@ DADO(int64_t, ultimoRegistoAntesDoArranqueEmUtc, BLOCO_DA_AGREGACAO_ELETRICA + 6
 //  uma leitura quando ela e o agora estão dentro da janela. A da janela em
 //  curso faz-se à parte; quando a janela fecha, passa para a da janela
 //  fechada, que fica até a seguinte fechar. Fora da janela, a em curso
-//  fica sem valor. Não vão para a flash: no arranque, reconstroem-se das
-//  médias de 1 min da aparente, com a origem adaptada; uma leitura medida
-//  menor passa-a a medida.
+//  fica sem valor. As duas vão para o /fantasma.json, e no arranque vêm de
+//  lá, com a origem reconstruída; uma leitura medida menor passa-a a
+//  medida. Sem ficheiro, ficam sem valor até uma janela correr: a aparente
+//  dos aparelhos em espera chega ao dobro da ativa, e não serve.
 
 DADO(bool, aMedirPotenciaAtivaMinima, BLOCO_DA_AGREGACAO_ELETRICA + 70, 1, SEM_VALOR,
      .rotulo = "A medir a potência ativa mínima", .leitura = CANAIS_DE_CONSULTA | ECRA,
