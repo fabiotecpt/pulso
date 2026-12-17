@@ -29,6 +29,9 @@
     // Um dedo desce a página; o aviso aparece só da primeira vez em cada gráfico.
     let avisou = false;
     el.addEventListener('touchmove', e => { if (e.touches.length === 1 && !avisou) { avisou = true; avisar('Use dois dedos para aproximar'); } }, { capture: true, passive: true });
+    // A hora debaixo do cursor, para o balão dos gráficos em degraus (P.blocoDoCursor). É uma só para todos:
+    // nos gráficos ligados, o balão do outro abre com a hora deste.
+    g.getZr().on('mousemove', e => { const v = g.convertFromPixel({ xAxisIndex: 0 }, e.offsetX); if (Number.isFinite(v)) horaDoCursor = v; });
     const aoTema = () => desenhar();
     document.addEventListener('pulso:tema', aoTema);
     const ro = new ResizeObserver(() => g.resize()); ro.observe(el);
@@ -92,8 +95,21 @@
   // Aproximar: com dois dedos no telemóvel, ou com a roda e o Shift no computador (a roda sozinha desce a página),
   // até um mínimo de 15 minutos à vista.
   P.zoom = () => [{ type: 'inside', throttle: 50, zoomOnMouseWheel: 'shift', moveOnMouseWheel: false, preventDefaultMouseMove: false, minValueSpan: 900000, filterMode: 'none' }];
-  P.legenda = itens => h('div', { class: 'legenda' }, itens.filter(Boolean).map(([rot, cor, tracejado]) =>
-    h('span', {}, h('i', { style: tracejado ? `background:none;border-top:2px dashed ${P.cor(cor)};height:0;border-radius:0` : `background:${P.cor(cor)}` }), rot)));
+  // Cada item: [rótulo, cor, forma]; a forma é true (ou 'tracejado') para uma linha tracejada, 'linha' para
+  // uma linha cheia, 'area' para um sombreado como o dos extremos, e nada para um quadrado cheio.
+  const AMOSTRAS = {
+    linha: c => `background:none;border-top:2px solid ${c};height:0;border-radius:0;width:14px`,
+    tracejado: c => `background:none;border-top:2px dashed ${c};height:0;border-radius:0;width:14px`,
+    area: c => `background:${c};opacity:.3`
+  };
+  P.legenda = itens => h('div', { class: 'legenda' }, itens.filter(Boolean).map(([rot, cor, forma]) =>
+    h('span', {}, h('i', { style: (AMOSTRAS[forma === true ? 'tracejado' : forma] || (c => `background:${c}`))(P.cor(cor)) }), rot)));
+  // O balão dos gráficos em degraus diz o bloco onde está o cursor, e não o do ponto mais perto dele (que, na
+  // metade direita de um degrau, é o início do seguinte). O ECharts salta sempre para o ponto mais perto, e
+  // não deixa desligar isso no balão: o bloco tira-se da hora do cursor, e o ponteiro deixa de se ver.
+  let horaDoCursor = null;
+  P.balaoPorBloco = base => ({ ...base.tooltip, axisPointer: { ...base.tooltip.axisPointer, lineStyle: { opacity: 0 } } });
+  P.blocoDoCursor = (ps, passo) => { const ms = horaDoCursor ?? ps[0]?.axisValue; return ms == null ? null : Math.floor(ms / 1000 / passo) * passo; };
 
   // Agrupa registos em baldes de 'passo' segundos: cada valor reduz-se com a sua função.
   P.agrupar = (regs, passo, campos) => {

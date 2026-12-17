@@ -67,12 +67,12 @@ Pulso.seccao({
       const base = P.base(), vistos = [...d.bt.flatMap(([, a, b]) => [a, b]), ...(comOrvalho ? d.orv.map(([, o]) => o) : [])].filter(x => x != null);
       const min = Math.min(0, Math.floor(Math.min(...vistos, 0) / 10) * 10), max = Math.max(40, Math.ceil(Math.max(...vistos, 40) / 10) * 10);
       return { ...base, grid: { ...base.grid, top: 16 }, xAxis: P.eixoTempo(d.de, d.ate), yAxis: eixo(min, max, 10, '°C'), dataZoom: P.zoom(),
-        tooltip: { ...base.tooltip, formatter: ps => {
-          const tt = ps.find(p => p.seriesName === 'Temperatura'), oo = ps.find(p => p.seriesName === 'Ponto de orvalho'), p0 = tt || oo;
-          if (!p0) return ''; const b = d.mapa.get(p0.value[0] / 1000);
-          return `<b>${hora(p0.value[0])}</b>` +
-            (tt && tt.value[1] != null ? `<br>${tt.marker}Temperatura: <b>${graus(tt.value[1])} °C</b>` + (b && b.tmin != null ? ` <span style="opacity:.7">(${graus(b.tmin / 10)} a ${graus(b.tmax / 10)})</span>` : '') : '') +
-            (oo && oo.value[1] != null ? `<br>${oo.marker}Ponto de orvalho: <b>${graus(oo.value[1])} °C</b>` : ''); } },
+        tooltip: { ...P.balaoPorBloco(base), formatter: ps => {
+          const t = P.blocoDoCursor(ps, d.passo), b = d.mapa.get(t); if (!b) return '';
+          const tt = ps.find(p => p.seriesName === 'Temperatura'), oo = ps.find(p => p.seriesName === 'Ponto de orvalho');
+          return `<b>${hora(t * 1000)}</b>` +
+            (tt && b.tmed != null ? `<br>${tt.marker}Temperatura: <b>${graus(b.tmed / 10)} °C</b>` + (b.tmin != null ? ` <span style="opacity:.7">(${graus(b.tmin / 10)} a ${graus(b.tmax / 10)})</span>` : '') : '') +
+            (oo && b.orv != null ? `<br>${oo.marker}Ponto de orvalho: <b>${graus(b.orv)} °C</b>` : ''); } },
         series: [...P.banda('t', 'temp', d.bt, { passo: d.passo, opacidade: 0.16, nome: 'Extremos da temperatura' }), linha('Temperatura', d.t, 'temp', d.passo),
           ...(comOrvalho ? [linha('Ponto de orvalho', d.orv, 'hum', d.passo, { tracejada: true })] : [])] };
     });
@@ -80,10 +80,10 @@ Pulso.seccao({
     const gH = P.grafico(elH, d => {
       const base = P.base();
       return { ...base, grid: { ...base.grid, top: 16 }, xAxis: P.eixoTempo(d.de, d.ate), yAxis: eixo(0, 100, 25, '%'), dataZoom: P.zoom(),
-        tooltip: { ...base.tooltip, formatter: ps => {
-          const hh = ps.find(p => p.seriesName === 'Humidade'); if (!hh) return ''; const b = d.mapa.get(hh.value[0] / 1000);
-          return `<b>${hora(hh.value[0])}</b>` + (hh.value[1] != null ? `<br>${hh.marker}Humidade: <b>${P.num(hh.value[1], 0)} %</b>` +
-            (b && b.hmin != null ? ` <span style="opacity:.7">(${b.hmin} a ${b.hmax})</span>` : '') : ''); } },
+        tooltip: { ...P.balaoPorBloco(base), formatter: ps => {
+          const t = P.blocoDoCursor(ps, d.passo), b = d.mapa.get(t), hh = ps.find(p => p.seriesName === 'Humidade'); if (!b || !hh) return '';
+          return `<b>${hora(t * 1000)}</b>` + (b.hmed != null ? `<br>${hh.marker}Humidade: <b>${P.num(b.hmed, 0)} %</b>` +
+            (b.hmin != null ? ` <span style="opacity:.7">(${b.hmin} a ${b.hmax})</span>` : '') : ''); } },
         series: [...P.banda('h', 'hum', d.bh, { passo: d.passo, opacidade: 0.12, nome: 'Extremos da humidade' }), linha('Humidade', d.h, 'hum', d.passo)] };
     });
     // O zoom e o balão andam juntos nos dois gráficos.
@@ -98,8 +98,9 @@ Pulso.seccao({
       const b = P.agrupar(regs, passo, { tmed: [r => r.tmed, 'media'], tmin: [r => r.tmin, 'min'], tmax: [r => r.tmax, 'max'], hmed: [r => r.hmed, 'media'], hmin: [r => r.hmin, 'min'], hmax: [r => r.hmax, 'max'] });
       const L = f => P.comLacunas(b, passo, f);
       const orvalho = x => { if (!placa || x.tmed == null || x.hmed == null) return null; const o = placa.ambPontoDeOrvalho(x.tmed / 10, x.hmed); return Number.isNaN(o) ? null : Math.round(o * 10) / 10; };
+      for (const x of b) x.orv = orvalho(x);
       return { de, ate, passo, mapa: new Map(b.map(x => [x.utc, x])),
-        t: L(x => x.tmed == null ? null : x.tmed / 10), orv: L(orvalho), h: L(x => x.hmed),
+        t: L(x => x.tmed == null ? null : x.tmed / 10), orv: L(x => x.orv), h: L(x => x.hmed),
         bt: L(x => x).map(([t, x]) => [t, x && x.tmin != null ? x.tmin / 10 : null, x && x.tmax != null ? x.tmax / 10 : null]),
         bh: L(x => x).map(([t, x]) => [t, x ? x.hmin : null, x ? x.hmax : null]) };
     }

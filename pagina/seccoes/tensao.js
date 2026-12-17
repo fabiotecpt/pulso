@@ -37,17 +37,19 @@ Pulso.seccao({
     const nota = h('p', { class: 'note' });
     P.add(v, h('div', { class: 'panel' }, sel.el,
       FASES.map((f, i) => [M.tri ? h('h3', {}, 'Fase ' + (f + 1)) : null, els[i]]),
-      P.legenda([['Média', 'accent'], ['Da mínima à máxima', 'accent'], ['207 e 253 V', 'faint', true]]), nota));
+      P.legenda([['Média', 'accent', 'linha'], ['Extremos', 'accent', 'area'], ['Limites: 207 a 253 V', 'faint', true]]), nota));
 
     const graficos = FASES.map((f, i) => P.grafico(els[i], d => {
       const base = P.base(), cor = M.tri ? 'l' + (f + 1) : 'accent';
       return { ...base, grid: { ...base.grid, top: 12 },
         xAxis: P.eixoTempo(d.de, d.ate),
         yAxis: P.eixoValor({ min: d.ymin, max: d.ymax, axisLabel: { color: P.cor('muted'), formatter: x => P.num(x, 0) } }),
-        tooltip: { ...base.tooltip, formatter: ps => { const p = ps.find(p => p.seriesName === 'Média'); if (!p) return '';
-          const k = d.ext.get(Math.floor(p.value[0] / 1000 / d.passo) * d.passo);
-          return `<b>${P.horaLegal(p.value[0], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b><br>${p.marker}Média: <b>${P.num(p.value[1], 1, 1)} V</b>` +
-            (k ? `<br>Mínima ${P.num(k[0], 1, 1)} V · máxima ${P.num(k[1], 1, 1)} V` : ''); } },
+        // O balão: a hora do bloco da média onde está o cursor, e a média, a mínima e a máxima, uma por linha.
+        tooltip: { ...P.balaoPorBloco(base), formatter: ps => {
+          const t = P.blocoDoCursor(ps, d.passoMedia), m = d.medias.get(t); if (m == null) return '';
+          const k = d.ext.get(Math.floor(t / d.passo) * d.passo), V = x => `<b>${P.num(x, 1, 1)} V</b>`;
+          return `<b>${P.horaLegal(t * 1000, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b><br>Média: ${V(m)}` +
+            (k ? `<br>Mínima: ${V(k[0])}<br>Máxima: ${V(k[1])}` : ''); } },
         dataZoom: P.zoom(),
         series: [...P.banda('b', cor, d.banda, { passo: d.passo }),
           { type: 'line', step: 'end', name: 'Média', data: P.patamares(d.media, d.passoMedia), symbol: 'none', lineStyle: { width: 1.6, color: P.cor(cor) }, itemStyle: { color: P.cor(cor) }, z: 3,
@@ -67,11 +69,12 @@ Pulso.seccao({
         const ext = await R.ler(M.tri ? 'tri_extremos' : 'mono_extremos', de, ateAgora, f => aLer(0.6 + f * 0.4));
         if (meu !== pedido) return;
         let lo = Infinity, hi = -Infinity;
-        const media = [], banda = [], extMapa = [];
+        const media = [], banda = [], extMapa = [], medias = [];
         for (const f of FASES) {
           const bm = P.agrupar(min, passo, { v: [r => r.v[f], 'media'] });
           const be = P.agrupar(ext, passoExt, { a: [r => r.vmin[f], 'min'], b: [r => r.vmax[f], 'max'] });
           media.push(P.comLacunas(bm, passo, b => b.v == null ? null : b.v / 10));
+          medias.push(new Map(bm.filter(b => b.v != null).map(b => [b.utc, b.v / 10])));
           banda.push(P.comLacunas(be, passoExt, b => b).map(([t, b]) => [t, b && b.a != null ? b.a / 10 : null, b && b.b != null ? b.b / 10 : null]));
           const mapa = new Map(); extMapa.push(mapa);
           for (const b of be) { if (b.a != null) lo = Math.min(lo, b.a / 10); if (b.b != null) hi = Math.max(hi, b.b / 10); if (b.a != null) mapa.set(b.utc, [b.a / 10, b.b / 10]); }
@@ -79,7 +82,7 @@ Pulso.seccao({
         }
         // A mesma escala em todas as fases, sempre com o 207 e o 253 à vista.
         const ymin = Math.floor(Math.min(lo, 207) - 2), ymax = Math.ceil(Math.max(hi, 253) + 2);
-        graficos.forEach((g, i) => g.definir({ de, ate, passo: passoExt, passoMedia: passo, ymin, ymax, media: media[i], banda: banda[i], ext: extMapa[i] }));
+        graficos.forEach((g, i) => g.definir({ de, ate, passo: passoExt, passoMedia: passo, ymin, ymax, media: media[i], medias: medias[i], banda: banda[i], ext: extMapa[i] }));
         P.troca(nota, isFinite(lo) ? `No intervalo, de ${P.num(lo, 1, 1)} a ${P.num(hi, 1, 1)} V. ` + (lo < 207 || hi > 253 ? 'Saiu do intervalo de 207 a 253 V.' : 'Sempre dentro do intervalo de 207 a 253 V.') : 'Sem registos neste intervalo.');
       } catch (e) { if (meu === pedido) graficos.forEach(g => g.falhou(e)); }
     }

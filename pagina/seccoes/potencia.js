@@ -94,11 +94,11 @@ Pulso.seccao({
         xAxis: { ...P.eixoTempo(d.de, d.ate), axisLine: { onZero: false, lineStyle: { color: P.cor('line') } } },
         yAxis: P.eixoValor({ min: d.fundo, max: d.topo, interval: d.intervalo, name: UNI, nameTextStyle: { color: P.cor('muted'), align: 'right' },
           axisLabel: { color: P.cor('muted'), formatter: x => emKva ? P.num(x / 1000, 1) : P.num(x) } }),
-        tooltip: { ...base.tooltip, formatter: ps => {
-          const t = Math.floor(ps[0].value[0] / 1000 / d.passo) * d.passo;
-          const texto = (p, rot) => p ? `${rot}média <b>${va(Math.round(p[0]))}</b>` + (p[1] != null ? ` · máximo <b>${va(p[1])}</b>` : '') : null;
+        tooltip: { ...P.balaoPorBloco(base), formatter: ps => {
+          const t = P.blocoDoCursor(ps, d.passo);
+          const texto = (p, rot) => p ? `${rot}${rot ? 'média' : 'Média'} <b>${va(Math.round(p[0]))}</b>` + (p[1] != null ? ` · máximo <b>${va(p[1])}</b>` : '') : null;
           const linhas = d.series.flatMap(s => { const fase = M.tri ? `<b>${SERIES[s.k][0]}</b> · ` : '', separa = d.fundo < 0;
-            return [texto(s.acima.mapa.get(t), fase + (separa ? 'consumo: ' : '')), texto(s.abaixo.mapa.get(t), fase + 'injetada: ')]; }).filter(Boolean);
+            return [texto(s.acima.mapa.get(t), fase + (separa ? 'Consumo: ' : '')), texto(s.abaixo.mapa.get(t), fase + 'Injeção: ')]; }).filter(Boolean);
           return linhas.length ? `<b>${P.horaLegal(t * 1000, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b><br>${linhas.join('<br>')}` : ''; } },
         dataZoom: P.zoom(),
         series: d.series.flatMap(({ k, acima, abaixo }) => [[acima, 1, SERIES[k][1], ''], [abaixo, -1, corDaInjetada(k), 'i']].flatMap(([lado, sinal, nomeDaCor, id]) => {
