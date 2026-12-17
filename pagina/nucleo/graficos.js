@@ -126,17 +126,28 @@
   // Uma área entre a mínima e a máxima: duas séries empilhadas, a de baixo invisível.
   // pontos = [[ms, min, max], ...]; um null parte a área. O empilhamento soma sempre à de baixo
   // (stackStrategy 'all'): com o de fábrica, uma mínima negativa fazia a área nascer no zero.
-  // Cada extremo vale para o bloco inteiro (passo, em s): cada ponto vira um patamar, com um ponto no início
-  // e outro no fim do bloco, e a área sobe e desce em degrau. Ligar os pontos por retas punha um patamar
-  // como um pico.
+  // Cada extremo vale para o bloco inteiro (passo, em s): a área desenha-se em degraus, como a média, e a
+  // média de um bloco fica sempre entre a mínima e a máxima dele.
   const EMPILHAR = { stackStrategy: 'all' };
-  const emPatamares = (pontos, passo) => pontos.flatMap(p => p[1] == null && p[2] == null ? [p] : [p, [p[0] + passo * 1000, p[1], p[2]]]);
-  P.banda = (pilha, cor, pontos, { passo, opacidade = 0.18, eixo = 0, nome = 'Extremos' } = {}) => (pontos = emPatamares(pontos, passo), [
-    { type: 'line', name: nome + ' (mín.)', stack: pilha, ...EMPILHAR, yAxisIndex: eixo, symbol: 'none', lineStyle: { opacity: 0 }, silent: true, tooltip: { show: false },
+  P.banda = (pilha, cor, pontos, { passo, opacidade = 0.18, eixo = 0, nome = 'Extremos' } = {}) => (pontos = P.patamares(pontos, passo), [
+    { type: 'line', step: 'end', name: nome + ' (mín.)', stack: pilha, ...EMPILHAR, yAxisIndex: eixo, symbol: 'none', lineStyle: { opacity: 0 }, silent: true, tooltip: { show: false },
       data: pontos.map(([t, a]) => [t, a]), z: 1 },
-    { type: 'line', name: nome, stack: pilha, ...EMPILHAR, yAxisIndex: eixo, symbol: 'none', lineStyle: { opacity: 0 }, areaStyle: { color: P.cor(cor), opacity: opacidade }, silent: true, tooltip: { show: false },
+    { type: 'line', step: 'end', name: nome, stack: pilha, ...EMPILHAR, yAxisIndex: eixo, symbol: 'none', lineStyle: { opacity: 0 }, areaStyle: { color: P.cor(cor), opacity: opacidade }, silent: true, tooltip: { show: false },
       data: pontos.map(([t, a, b]) => [t, a == null || b == null ? null : b - a]), z: 1 }
   ]);
+  // Os pontos de uma série em degraus (step 'end'), cada valor a ocupar o seu bloco: o último antes de uma
+  // lacuna, e o último de todos, ganham um ponto no fim do bloco, para o degrau ter a largura toda; o null
+  // da lacuna passa para esse mesmo instante. pontos = [[ms, valores...], ...], como os do comLacunas.
+  P.patamares = (pontos, passo) => {
+    const nulo = p => p.slice(1).every(x => x == null), out = [];
+    pontos.forEach((p, i) => {
+      if (nulo(p)) { if (out.length) out.push([out[out.length - 1][0], ...p.slice(1)]); return; }
+      out.push(p);
+      const seg = pontos[i + 1];
+      if (!seg || nulo(seg)) out.push([p[0] + passo * 1000, ...p.slice(1)]);
+    });
+    return out;
+  };
   // Uma linha horizontal fina, com o rótulo à direita.
   P.linhaFixa = (valor, rotulo, cor = 'faint') => ({ silent: true, symbol: 'none', lineStyle: { color: P.cor(cor), type: 'dashed', width: 1 },
     label: { color: P.cor(cor), fontSize: 10, formatter: rotulo, position: 'insideEndTop' }, data: [{ yAxis: valor }] });

@@ -57,7 +57,8 @@ Pulso.seccao({
     const graus = (x, casas = 1) => (x < 0 ? '−' : '') + P.num(Math.abs(x), casas, casas);
     const eixo = (min, max, intervalo, uni) => ({ type: 'value', min, max, interval: intervalo, axisLine: { show: false }, axisTick: { show: false },
       axisLabel: { color: P.cor('muted'), formatter: x => graus(x, 0) + ' ' + uni }, splitLine: { lineStyle: { color: P.cor('line'), type: 'dashed' } } });
-    const linha = (nome, dados, cor, extra = {}) => ({ type: 'line', name: nome, data: dados, symbol: 'none', smooth: 0.2,
+    // As médias em degraus, cada uma a ocupar o seu bloco, como a área dos extremos: é o que se mede.
+    const linha = (nome, dados, cor, passo, extra = {}) => ({ type: 'line', step: 'end', name: nome, data: P.patamares(dados, passo), symbol: 'none',
       lineStyle: { width: 2, color: P.cor(cor), ...(extra.tracejada ? { type: 'dashed', width: 1.5 } : {}) }, itemStyle: { color: P.cor(cor) }, z: 3 });
 
     // A temperatura: a escala vai de 0 a 40 °C, e alarga-se às dezenas quando os valores (o ponto de orvalho
@@ -72,8 +73,8 @@ Pulso.seccao({
           return `<b>${hora(p0.value[0])}</b>` +
             (tt && tt.value[1] != null ? `<br>${tt.marker}Temperatura: <b>${graus(tt.value[1])} °C</b>` + (b && b.tmin != null ? ` <span style="opacity:.7">(${graus(b.tmin / 10)} a ${graus(b.tmax / 10)})</span>` : '') : '') +
             (oo && oo.value[1] != null ? `<br>${oo.marker}Ponto de orvalho: <b>${graus(oo.value[1])} °C</b>` : ''); } },
-        series: [...P.banda('t', 'temp', d.bt, { passo: d.passo, opacidade: 0.16, nome: 'Extremos da temperatura' }), linha('Temperatura', d.t, 'temp'),
-          ...(comOrvalho ? [linha('Ponto de orvalho', d.orv, 'hum', { tracejada: true })] : [])] };
+        series: [...P.banda('t', 'temp', d.bt, { passo: d.passo, opacidade: 0.16, nome: 'Extremos da temperatura' }), linha('Temperatura', d.t, 'temp', d.passo),
+          ...(comOrvalho ? [linha('Ponto de orvalho', d.orv, 'hum', d.passo, { tracejada: true })] : [])] };
     });
     // A humidade: de 0 a 100 %, sempre.
     const gH = P.grafico(elH, d => {
@@ -83,7 +84,7 @@ Pulso.seccao({
           const hh = ps.find(p => p.seriesName === 'Humidade'); if (!hh) return ''; const b = d.mapa.get(hh.value[0] / 1000);
           return `<b>${hora(hh.value[0])}</b>` + (hh.value[1] != null ? `<br>${hh.marker}Humidade: <b>${P.num(hh.value[1], 0)} %</b>` +
             (b && b.hmin != null ? ` <span style="opacity:.7">(${b.hmin} a ${b.hmax})</span>` : '') : ''); } },
-        series: [...P.banda('h', 'hum', d.bh, { passo: d.passo, opacidade: 0.12, nome: 'Extremos da humidade' }), linha('Humidade', d.h, 'hum')] };
+        series: [...P.banda('h', 'hum', d.bh, { passo: d.passo, opacidade: 0.12, nome: 'Extremos da humidade' }), linha('Humidade', d.h, 'hum', d.passo)] };
     });
     // O zoom e o balão andam juntos nos dois gráficos.
     if (gT.echarts && gH.echarts) echarts.connect([gT.echarts, gH.echarts]);

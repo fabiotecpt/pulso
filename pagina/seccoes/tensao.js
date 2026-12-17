@@ -1,4 +1,4 @@
-// A tensão: a média de cada minuto, com a área da mínima à máxima dos extremos de 5 min, e o
+// A tensão: a média de cada minuto, em degraus como a área, com a área da mínima à máxima dos extremos de 5 min, e o
 // intervalo de 207 a 253 V em duas linhas finas; num trifásico, um gráfico pequeno por fase,
 // todos com a mesma escala.
 'use strict';
@@ -50,7 +50,7 @@ Pulso.seccao({
             (k ? `<br>Mínima ${P.num(k[0], 1, 1)} V · máxima ${P.num(k[1], 1, 1)} V` : ''); } },
         dataZoom: P.zoom(),
         series: [...P.banda('b', cor, d.banda, { passo: d.passo }),
-          { type: 'line', name: 'Média', data: d.media, symbol: 'none', lineStyle: { width: 1.6, color: P.cor(cor) }, itemStyle: { color: P.cor(cor) }, z: 3,
+          { type: 'line', step: 'end', name: 'Média', data: P.patamares(d.media, d.passoMedia), symbol: 'none', lineStyle: { width: 1.6, color: P.cor(cor) }, itemStyle: { color: P.cor(cor) }, z: 3,
             markLine: { ...P.linhaFixa(207, '207 V'), data: [{ yAxis: 207 }, { yAxis: 253 }], label: { show: true, formatter: p => P.num(p.value, 0) + ' V', color: P.cor('faint'), fontSize: 10, position: 'insideEndTop' } } }]
       };
     }));
@@ -79,7 +79,7 @@ Pulso.seccao({
         }
         // A mesma escala em todas as fases, sempre com o 207 e o 253 à vista.
         const ymin = Math.floor(Math.min(lo, 207) - 2), ymax = Math.ceil(Math.max(hi, 253) + 2);
-        graficos.forEach((g, i) => g.definir({ de, ate, passo: passoExt, ymin, ymax, media: media[i], banda: banda[i], ext: extMapa[i] }));
+        graficos.forEach((g, i) => g.definir({ de, ate, passo: passoExt, passoMedia: passo, ymin, ymax, media: media[i], banda: banda[i], ext: extMapa[i] }));
         P.troca(nota, isFinite(lo) ? `No intervalo, de ${P.num(lo, 1, 1)} a ${P.num(hi, 1, 1)} V. ` + (lo < 207 || hi > 253 ? 'Saiu do intervalo de 207 a 253 V.' : 'Sempre dentro do intervalo de 207 a 253 V.') : 'Sem registos neste intervalo.');
       } catch (e) { if (meu === pedido) graficos.forEach(g => g.falhou(e)); }
     }
