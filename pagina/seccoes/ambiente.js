@@ -72,7 +72,7 @@ Pulso.seccao({
           return `<b>${hora(p0.value[0])}</b>` +
             (tt && tt.value[1] != null ? `<br>${tt.marker}Temperatura: <b>${graus(tt.value[1])} °C</b>` + (b && b.tmin != null ? ` <span style="opacity:.7">(${graus(b.tmin / 10)} a ${graus(b.tmax / 10)})</span>` : '') : '') +
             (oo && oo.value[1] != null ? `<br>${oo.marker}Ponto de orvalho: <b>${graus(oo.value[1])} °C</b>` : ''); } },
-        series: [...P.banda('t', 'temp', d.bt, { opacidade: 0.16, nome: 'Extremos da temperatura' }), linha('Temperatura', d.t, 'temp'),
+        series: [...P.banda('t', 'temp', d.bt, { passo: d.passo, opacidade: 0.16, nome: 'Extremos da temperatura' }), linha('Temperatura', d.t, 'temp'),
           ...(comOrvalho ? [linha('Ponto de orvalho', d.orv, 'hum', { tracejada: true })] : [])] };
     });
     // A humidade: de 0 a 100 %, sempre.
@@ -83,7 +83,7 @@ Pulso.seccao({
           const hh = ps.find(p => p.seriesName === 'Humidade'); if (!hh) return ''; const b = d.mapa.get(hh.value[0] / 1000);
           return `<b>${hora(hh.value[0])}</b>` + (hh.value[1] != null ? `<br>${hh.marker}Humidade: <b>${P.num(hh.value[1], 0)} %</b>` +
             (b && b.hmin != null ? ` <span style="opacity:.7">(${b.hmin} a ${b.hmax})</span>` : '') : ''); } },
-        series: [...P.banda('h', 'hum', d.bh, { opacidade: 0.12, nome: 'Extremos da humidade' }), linha('Humidade', d.h, 'hum')] };
+        series: [...P.banda('h', 'hum', d.bh, { passo: d.passo, opacidade: 0.12, nome: 'Extremos da humidade' }), linha('Humidade', d.h, 'hum')] };
     });
     // O zoom e o balão andam juntos nos dois gráficos.
     if (gT.echarts && gH.echarts) echarts.connect([gT.echarts, gH.echarts]);
@@ -97,7 +97,7 @@ Pulso.seccao({
       const b = P.agrupar(regs, passo, { tmed: [r => r.tmed, 'media'], tmin: [r => r.tmin, 'min'], tmax: [r => r.tmax, 'max'], hmed: [r => r.hmed, 'media'], hmin: [r => r.hmin, 'min'], hmax: [r => r.hmax, 'max'] });
       const L = f => P.comLacunas(b, passo, f);
       const orvalho = x => { if (!placa || x.tmed == null || x.hmed == null) return null; const o = placa.ambPontoDeOrvalho(x.tmed / 10, x.hmed); return Number.isNaN(o) ? null : Math.round(o * 10) / 10; };
-      return { de, ate, mapa: new Map(b.map(x => [x.utc, x])),
+      return { de, ate, passo, mapa: new Map(b.map(x => [x.utc, x])),
         t: L(x => x.tmed == null ? null : x.tmed / 10), orv: L(orvalho), h: L(x => x.hmed),
         bt: L(x => x).map(([t, x]) => [t, x && x.tmin != null ? x.tmin / 10 : null, x && x.tmax != null ? x.tmax / 10 : null]),
         bh: L(x => x).map(([t, x]) => [t, x ? x.hmin : null, x ? x.hmax : null]) };

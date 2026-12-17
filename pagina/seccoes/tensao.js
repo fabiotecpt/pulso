@@ -49,7 +49,7 @@ Pulso.seccao({
           return `<b>${P.horaLegal(p.value[0], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b><br>${p.marker}Média: <b>${P.num(p.value[1], 1, 1)} V</b>` +
             (k ? `<br>Mínima ${P.num(k[0], 1, 1)} V · máxima ${P.num(k[1], 1, 1)} V` : ''); } },
         dataZoom: P.zoom(),
-        series: [...P.banda('b', cor, d.banda),
+        series: [...P.banda('b', cor, d.banda, { passo: d.passo }),
           { type: 'line', name: 'Média', data: d.media, symbol: 'none', lineStyle: { width: 1.6, color: P.cor(cor) }, itemStyle: { color: P.cor(cor) }, z: 3,
             markLine: { ...P.linhaFixa(207, '207 V'), data: [{ yAxis: 207 }, { yAxis: 253 }], label: { show: true, formatter: p => P.num(p.value, 0) + ' V', color: P.cor('faint'), fontSize: 10, position: 'insideEndTop' } } }]
       };
