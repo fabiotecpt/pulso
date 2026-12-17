@@ -1,6 +1,6 @@
 // O ambiente: os valores de agora, os mínimos e os máximos de hoje e dos últimos 30 dias, e dois
-// gráficos com o mesmo intervalo, a temperatura (com o ponto de orvalho, que se pode esconder) e a
-// humidade, cada um com a área dos extremos de cada quarto de hora.
+// gráficos com o mesmo intervalo, a temperatura (com o ponto de orvalho) e a humidade, cada um com a
+// área dos extremos de cada quarto de hora.
 'use strict';
 Pulso.seccao({
   id: 'ambiente', rotulo: 'Ambiente', icone: 'ambiente',
@@ -44,14 +44,13 @@ Pulso.seccao({
     P.cada(5000, () => { if (!document.hidden) lerCartoes().catch(() => {}); }, v);
 
     // ── os gráficos, com o mesmo intervalo e o zoom ligado
-    let comOrvalho = P.ler('ambiente.orvalho', true), dados = null;
+    let dados = null;
     const sel = P.intervalo({ chave: 'ambiente', aoMudar: () => desenhar() });
     const elT = h('div', { class: 'grafico alto' }), elH = h('div', { class: 'grafico alto' }), notaT = h('p', { class: 'note' }), notaH = h('p', { class: 'note' });
-    const caixaDoOrvalho = h('label', {}, h('input', { type: 'checkbox', checked: comOrvalho, onchange: e => {
-      comOrvalho = e.target.checked; P.guardar('ambiente.orvalho', comOrvalho); if (dados) gT.definir(dados); } }),
-      h('i', { style: `background:none;border-top:2px dashed ${P.cor('hum')};height:0;border-radius:0` }), 'Ponto de orvalho');
-    P.add(v, h('div', { class: 'panel' }, h('div', { class: 'row between' }, sel.el, h('div', { class: 'legenda' }, caixaDoOrvalho)), h('h3', {}, 'Temperatura'), elT, notaT),
-      h('div', { class: 'panel' }, h('h3', {}, 'Humidade'), elH, notaH));
+    // Cada gráfico com a sua legenda, como na Tensão; o ponto de orvalho está sempre à vista.
+    P.add(v, h('div', { class: 'panel' }, sel.el, h('h3', {}, 'Temperatura'), elT,
+      P.legenda([['Média', 'temp', 'linha'], ['Extremos', 'temp', 'area'], ['Ponto de orvalho médio', 'hum', true]]), notaT),
+      h('div', { class: 'panel' }, h('h3', {}, 'Humidade'), elH, P.legenda([['Média', 'hum', 'linha'], ['Extremos', 'hum', 'area']]), notaH));
 
     const hora = ms => P.horaLegal(ms, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     const graus = (x, casas = 1) => (x < 0 ? '−' : '') + P.num(Math.abs(x), casas, casas);
@@ -61,29 +60,31 @@ Pulso.seccao({
     const linha = (nome, dados, cor, passo, extra = {}) => ({ type: 'line', step: 'end', name: nome, data: P.patamares(dados, passo), symbol: 'none',
       lineStyle: { width: 2, color: P.cor(cor), ...(extra.tracejada ? { type: 'dashed', width: 1.5 } : {}) }, itemStyle: { color: P.cor(cor) }, z: 3 });
 
+    // O balão de cada gráfico: a hora do bloco, o nome da grandeza, e a média, a mínima e a máxima, uma por linha.
+    const balao = (t, nome, linhas) => `<b>${hora(t * 1000)}</b><br>${nome}` +
+      linhas.filter(([, x]) => x != null).map(([rot, x, uni]) => `<br>${rot}: <b>${x} ${uni}</b>`).join('');
+
     // A temperatura: a escala vai de 0 a 40 °C, e alarga-se às dezenas quando os valores (o ponto de orvalho
-    // incluído, se estiver à vista) saem dela.
+    // incluído) saem dela.
     const gT = P.grafico(elT, d => {
-      const base = P.base(), vistos = [...d.bt.flatMap(([, a, b]) => [a, b]), ...(comOrvalho ? d.orv.map(([, o]) => o) : [])].filter(x => x != null);
+      const base = P.base(), vistos = [...d.bt.flatMap(([, a, b]) => [a, b]), ...d.orv.map(([, o]) => o)].filter(x => x != null);
       const min = Math.min(0, Math.floor(Math.min(...vistos, 0) / 10) * 10), max = Math.max(40, Math.ceil(Math.max(...vistos, 40) / 10) * 10);
       return { ...base, grid: { ...base.grid, top: 16 }, xAxis: { ...P.eixoTempo(d.de, d.ate), axisPointer: P.SEM_SALTAR }, yAxis: eixo(min, max, 10, '°C'), dataZoom: P.zoom(),
         tooltip: { ...base.tooltip, formatter: ps => {
-          const t = P.blocoDoCursor(ps, d.passo), b = d.mapa.get(t); if (!b) return '';
-          const tt = ps.find(p => p.seriesName === 'Temperatura'), oo = ps.find(p => p.seriesName === 'Ponto de orvalho');
-          return `<b>${hora(t * 1000)}</b>` +
-            (tt && b.tmed != null ? `<br>${tt.marker}Temperatura: <b>${graus(b.tmed / 10)} °C</b>` + (b.tmin != null ? ` <span style="opacity:.7">(${graus(b.tmin / 10)} a ${graus(b.tmax / 10)})</span>` : '') : '') +
-            (oo && b.orv != null ? `<br>${oo.marker}Ponto de orvalho: <b>${graus(b.orv)} °C</b>` : ''); } },
+          const t = P.blocoDoCursor(ps, d.passo), b = d.mapa.get(t); if (!b || b.tmed == null) return '';
+          const C = x => x == null ? null : graus(x / 10);
+          return balao(t, 'Temperatura', [['Média', C(b.tmed), '°C'], ['Mínima', C(b.tmin), '°C'], ['Máxima', C(b.tmax), '°C'],
+            ['Ponto de orvalho médio', b.orv == null ? null : graus(b.orv), '°C']]); } },
         series: [...P.banda('t', 'temp', d.bt, { passo: d.passo, opacidade: 0.16, nome: 'Extremos da temperatura' }), linha('Temperatura', d.t, 'temp', d.passo),
-          ...(comOrvalho ? [linha('Ponto de orvalho', d.orv, 'hum', d.passo, { tracejada: true })] : [])] };
+          linha('Ponto de orvalho', d.orv, 'hum', d.passo, { tracejada: true })] };
     });
     // A humidade: de 0 a 100 %, sempre.
     const gH = P.grafico(elH, d => {
       const base = P.base();
       return { ...base, grid: { ...base.grid, top: 16 }, xAxis: { ...P.eixoTempo(d.de, d.ate), axisPointer: P.SEM_SALTAR }, yAxis: eixo(0, 100, 25, '%'), dataZoom: P.zoom(),
         tooltip: { ...base.tooltip, formatter: ps => {
-          const t = P.blocoDoCursor(ps, d.passo), b = d.mapa.get(t), hh = ps.find(p => p.seriesName === 'Humidade'); if (!b || !hh) return '';
-          return `<b>${hora(t * 1000)}</b>` + (b.hmed != null ? `<br>${hh.marker}Humidade: <b>${P.num(b.hmed, 0)} %</b>` +
-            (b.hmin != null ? ` <span style="opacity:.7">(${b.hmin} a ${b.hmax})</span>` : '') : ''); } },
+          const t = P.blocoDoCursor(ps, d.passo), b = d.mapa.get(t); if (!b || b.hmed == null) return '';
+          return balao(t, 'Humidade', [['Média', P.num(b.hmed, 0), '%'], ['Mínima', b.hmin, '%'], ['Máxima', b.hmax, '%']]); } },
         series: [...P.banda('h', 'hum', d.bh, { passo: d.passo, opacidade: 0.12, nome: 'Extremos da humidade' }), linha('Humidade', d.h, 'hum', d.passo)] };
     });
     // O zoom e o balão andam juntos nos dois gráficos.

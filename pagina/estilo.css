@@ -296,7 +296,8 @@ tr.det>td{padding:12px;background:var(--bg)}
 /* o ⓘ de explicação: só o ícone, discreto */
 .info{position:relative;display:inline-flex;align-items:center;border:0;background:none;color:var(--faint);cursor:pointer;padding:2px;border-radius:999px;font:inherit}
 .info:hover,.info[aria-expanded="true"]{color:var(--muted)}
-.info .balao{font-family:var(--f-body);font-size:.82rem;font-weight:500;text-align:justify;hyphens:auto}
+/* O balão quebra as linhas mesmo dentro de um rótulo que não as quebra (o do ponto de orvalho, no Ambiente). */
+.info .balao{font-family:var(--f-body);font-size:.82rem;font-weight:500;text-align:justify;hyphens:auto;white-space:normal}
 /* num cartão, o ⓘ abre o balão por baixo do título e com a largura do cartão: cabe sempre no ecrã */
 .cartao{position:relative}
 .cartao .info{position:static}
