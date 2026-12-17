@@ -42,10 +42,10 @@ Pulso.seccao({
     const graficos = FASES.map((f, i) => P.grafico(els[i], d => {
       const base = P.base(), cor = M.tri ? 'l' + (f + 1) : 'accent';
       return { ...base, grid: { ...base.grid, top: 12 },
-        xAxis: P.eixoTempo(d.de, d.ate),
+        xAxis: { ...P.eixoTempo(d.de, d.ate), axisPointer: P.SEM_SALTAR },
         yAxis: P.eixoValor({ min: d.ymin, max: d.ymax, axisLabel: { color: P.cor('muted'), formatter: x => P.num(x, 0) } }),
         // O balão: a hora do bloco da média onde está o cursor, e a média, a mínima e a máxima, uma por linha.
-        tooltip: { ...P.balaoPorBloco(base), formatter: ps => {
+        tooltip: { ...base.tooltip, formatter: ps => {
           const t = P.blocoDoCursor(ps, d.passoMedia), m = d.medias.get(t); if (m == null) return '';
           const k = d.ext.get(Math.floor(t / d.passo) * d.passo), V = x => `<b>${P.num(x, 1, 1)} V</b>`;
           return `<b>${P.horaLegal(t * 1000, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b><br>Média: ${V(m)}` +

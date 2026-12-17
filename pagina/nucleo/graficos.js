@@ -29,9 +29,8 @@
     // Um dedo desce a página; o aviso aparece só da primeira vez em cada gráfico.
     let avisou = false;
     el.addEventListener('touchmove', e => { if (e.touches.length === 1 && !avisou) { avisou = true; avisar('Use dois dedos para aproximar'); } }, { capture: true, passive: true });
-    // A hora debaixo do cursor, para o balão dos gráficos em degraus (P.blocoDoCursor). É uma só para todos:
-    // nos gráficos ligados, o balão do outro abre com a hora deste.
-    g.getZr().on('mousemove', e => { const v = g.convertFromPixel({ xAxisIndex: 0 }, e.offsetX); if (Number.isFinite(v)) horaDoCursor = v; });
+    // A hora do ponteiro, que chega antes do balão: é a que o balão dos gráficos em degraus usa.
+    g.on('updateAxisPointer', e => { const v = (e.axesInfo || []).find(a => a.axisDim === 'x')?.value; if (v != null) horaDoPonteiro = v; });
     const aoTema = () => desenhar();
     document.addEventListener('pulso:tema', aoTema);
     const ro = new ResizeObserver(() => g.resize()); ro.observe(el);
@@ -104,12 +103,12 @@
   };
   P.legenda = itens => h('div', { class: 'legenda' }, itens.filter(Boolean).map(([rot, cor, forma]) =>
     h('span', {}, h('i', { style: (AMOSTRAS[forma === true ? 'tracejado' : forma] || (c => `background:${c}`))(P.cor(cor)) }), rot)));
-  // O balão dos gráficos em degraus diz o bloco onde está o cursor, e não o do ponto mais perto dele (que, na
-  // metade direita de um degrau, é o início do seguinte). O ECharts salta sempre para o ponto mais perto, e
-  // não deixa desligar isso no balão: o bloco tira-se da hora do cursor, e o ponteiro deixa de se ver.
-  let horaDoCursor = null;
-  P.balaoPorBloco = base => ({ ...base.tooltip, axisPointer: { ...base.tooltip.axisPointer, lineStyle: { opacity: 0 } } });
-  P.blocoDoCursor = (ps, passo) => { const ms = horaDoCursor ?? ps[0]?.axisValue; return ms == null ? null : Math.floor(ms / 1000 / passo) * passo; };
+  // Nos gráficos em degraus, o ponteiro fica onde está o cursor (o eixo leva SEM_SALTAR), e o balão diz o bloco
+  // dessa hora. Sem isso, o ECharts saltava para o ponto mais perto, que, na metade direita de um degrau, é o
+  // início do seguinte. O balão recebe sempre a hora desse ponto: a do ponteiro guarda-se do evento dele.
+  P.SEM_SALTAR = { snap: false };
+  let horaDoPonteiro = null;
+  P.blocoDoCursor = (ps, passo) => { const ms = horaDoPonteiro ?? ps[0]?.axisValue; return ms == null ? null : Math.floor(ms / 1000 / passo) * passo; };
 
   // Agrupa registos em baldes de 'passo' segundos: cada valor reduz-se com a sua função.
   P.agrupar = (regs, passo, campos) => {

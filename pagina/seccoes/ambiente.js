@@ -66,8 +66,8 @@ Pulso.seccao({
     const gT = P.grafico(elT, d => {
       const base = P.base(), vistos = [...d.bt.flatMap(([, a, b]) => [a, b]), ...(comOrvalho ? d.orv.map(([, o]) => o) : [])].filter(x => x != null);
       const min = Math.min(0, Math.floor(Math.min(...vistos, 0) / 10) * 10), max = Math.max(40, Math.ceil(Math.max(...vistos, 40) / 10) * 10);
-      return { ...base, grid: { ...base.grid, top: 16 }, xAxis: P.eixoTempo(d.de, d.ate), yAxis: eixo(min, max, 10, '°C'), dataZoom: P.zoom(),
-        tooltip: { ...P.balaoPorBloco(base), formatter: ps => {
+      return { ...base, grid: { ...base.grid, top: 16 }, xAxis: { ...P.eixoTempo(d.de, d.ate), axisPointer: P.SEM_SALTAR }, yAxis: eixo(min, max, 10, '°C'), dataZoom: P.zoom(),
+        tooltip: { ...base.tooltip, formatter: ps => {
           const t = P.blocoDoCursor(ps, d.passo), b = d.mapa.get(t); if (!b) return '';
           const tt = ps.find(p => p.seriesName === 'Temperatura'), oo = ps.find(p => p.seriesName === 'Ponto de orvalho');
           return `<b>${hora(t * 1000)}</b>` +
@@ -79,8 +79,8 @@ Pulso.seccao({
     // A humidade: de 0 a 100 %, sempre.
     const gH = P.grafico(elH, d => {
       const base = P.base();
-      return { ...base, grid: { ...base.grid, top: 16 }, xAxis: P.eixoTempo(d.de, d.ate), yAxis: eixo(0, 100, 25, '%'), dataZoom: P.zoom(),
-        tooltip: { ...P.balaoPorBloco(base), formatter: ps => {
+      return { ...base, grid: { ...base.grid, top: 16 }, xAxis: { ...P.eixoTempo(d.de, d.ate), axisPointer: P.SEM_SALTAR }, yAxis: eixo(0, 100, 25, '%'), dataZoom: P.zoom(),
+        tooltip: { ...base.tooltip, formatter: ps => {
           const t = P.blocoDoCursor(ps, d.passo), b = d.mapa.get(t), hh = ps.find(p => p.seriesName === 'Humidade'); if (!b || !hh) return '';
           return `<b>${hora(t * 1000)}</b>` + (b.hmed != null ? `<br>${hh.marker}Humidade: <b>${P.num(b.hmed, 0)} %</b>` +
             (b.hmin != null ? ` <span style="opacity:.7">(${b.hmin} a ${b.hmax})</span>` : '') : ''); } },

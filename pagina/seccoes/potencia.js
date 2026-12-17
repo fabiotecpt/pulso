@@ -91,10 +91,10 @@ Pulso.seccao({
         return { ...P.linhaFixa(valor, `${k ? 'Por fase' : 'Contratada'} ${va(valor)}`, 'bad'), data: [valor, ...(M.icp.exportacao && d.fundo < 0 ? [-valor] : [])].map(y => ({ yAxis: y })) };
       };
       return { ...base, grid: { ...base.grid, top: 26 },
-        xAxis: { ...P.eixoTempo(d.de, d.ate), axisLine: { onZero: false, lineStyle: { color: P.cor('line') } } },
+        xAxis: { ...P.eixoTempo(d.de, d.ate), axisLine: { onZero: false, lineStyle: { color: P.cor('line') } }, axisPointer: P.SEM_SALTAR },
         yAxis: P.eixoValor({ min: d.fundo, max: d.topo, interval: d.intervalo, name: UNI, nameTextStyle: { color: P.cor('muted'), align: 'right' },
           axisLabel: { color: P.cor('muted'), formatter: x => emKva ? P.num(x / 1000, 1) : P.num(x) } }),
-        tooltip: { ...P.balaoPorBloco(base), formatter: ps => {
+        tooltip: { ...base.tooltip, formatter: ps => {
           const t = P.blocoDoCursor(ps, d.passo);
           const texto = (p, rot) => p ? `${rot}${rot ? 'média' : 'Média'} <b>${va(Math.round(p[0]))}</b>` + (p[1] != null ? ` · máximo <b>${va(p[1])}</b>` : '') : null;
           const linhas = d.series.flatMap(s => { const fase = M.tri ? `<b>${SERIES[s.k][0]}</b> · ` : '', separa = d.fundo < 0;
