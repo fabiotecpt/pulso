@@ -59,11 +59,10 @@ Pulso.seccao({
     const linha = (nome, dados, cor, passo, extra = {}) => ({ type: 'line', step: 'end', name: nome, data: P.patamares(dados, passo), symbol: 'none',
       lineStyle: { width: 2, color: P.cor(cor), ...(extra.tracejada ? { type: 'dashed', width: 1.5 } : {}) }, itemStyle: { color: P.cor(cor) }, z: 3 });
 
-    // O balão de cada gráfico: o bloco, com as duas pontas, o nome da grandeza, e a mínima, a média e a máxima
-    // lado a lado; por baixo, o que mais houver (o ponto de orvalho, na temperatura).
+    // O balão de cada gráfico: o bloco, com as duas pontas, e uma tabela com uma linha por grandeza, a mínima, a
+    // média e a máxima lado a lado; o ponto de orvalho, na temperatura, só tem a média.
     const comUnidade = (x, uni) => x == null ? null : `${x} ${uni}`;
-    const balao = (t, passo, nome, [min, med, max], uni, depois = '') =>
-      P.balaoDosExtremos(`<b>${P.blocoEmTexto(t, passo)}</b><br>${nome}`, [min, med, max].map(x => comUnidade(x, uni)), depois);
+    const linhaDe = (nome, valores, uni) => [nome, ...valores.map(x => comUnidade(x, uni))];
 
     // A temperatura: a escala vai de 0 a 40 °C, e alarga-se às dezenas quando os valores (o ponto de orvalho
     // incluído) saem dela.
@@ -74,8 +73,8 @@ Pulso.seccao({
         tooltip: { ...base.tooltip, formatter: ps => {
           const t = P.blocoDoCursor(ps, d.passo), b = d.mapa.get(t); if (!b || b.tmed == null) return '';
           const C = x => x == null ? null : graus(x / 10);
-          return balao(t, d.passo, 'Temperatura', [C(b.tmin), C(b.tmed), C(b.tmax)], '°C',
-            b.orv == null ? '' : `Ponto de orvalho médio: <b>${graus(b.orv)} °C</b>`); } },
+          return P.balaoDosExtremos(P.blocoEmTexto(t, d.passo), [linhaDe('Temperatura', [C(b.tmin), C(b.tmed), C(b.tmax)], '°C'),
+            ...(b.orv == null ? [] : [linhaDe('Ponto de orvalho', [null, graus(b.orv), null], '°C')])]); } },
         series: [...P.banda('t', 'temp', d.bt, { passo: d.passo, opacidade: 0.16, nome: 'Extremos da temperatura' }), linha('Temperatura', d.t, 'temp', d.passo),
           linha('Ponto de orvalho', d.orv, 'hum', d.passo, { tracejada: true })] };
     });
@@ -85,7 +84,7 @@ Pulso.seccao({
       return { ...base, grid: { ...base.grid, top: 16 }, xAxis: { ...P.eixoTempo(d.de, d.ate), axisPointer: P.SEM_SALTAR }, yAxis: eixo(0, 100, 25, '%'), dataZoom: P.zoom(),
         tooltip: { ...base.tooltip, formatter: ps => {
           const t = P.blocoDoCursor(ps, d.passo), b = d.mapa.get(t); if (!b || b.hmed == null) return '';
-          return balao(t, d.passo, 'Humidade', [b.hmin, P.num(b.hmed, 0), b.hmax], '%'); } },
+          return P.balaoDosExtremos(P.blocoEmTexto(t, d.passo), [linhaDe('Humidade', [b.hmin, P.num(b.hmed, 0), b.hmax], '%')]); } },
         series: [...P.banda('h', 'hum', d.bh, { passo: d.passo, opacidade: 0.12, nome: 'Extremos da humidade' }), linha('Humidade', d.h, 'hum', d.passo)] };
     });
     // O zoom e o balão andam juntos nos dois gráficos.

@@ -114,14 +114,17 @@
   // dele deixava em dúvida se era o que começa ou o que acaba. comData: false tira o dia.
   P.blocoEmTexto = (t, passo, comData = true) => P.horaLegal(t * 1000, { ...(comData ? { day: 'numeric', month: 'short' } : {}), hour: '2-digit', minute: '2-digit' })
     + ' a ' + P.horaLegal((t + passo) * 1000, { hour: '2-digit', minute: '2-digit' });
-  // O balão de uma grandeza com extremos: a cabeça (o bloco, a negrito, e o que mais vier), e a mínima, a média
-  // e a máxima lado a lado, com os nomes por cima e a média a negrito; depois, o que mais vier por baixo.
-  // valores = [mínima, média, máxima], já com a unidade; um null fica um traço.
-  P.balaoDosExtremos = (cabeca, [min, med, max], depois = '') => {
-    const c = x => `<td style="padding:0 7px;text-align:center">${x ?? '—'}</td>`;
-    return `${cabeca}<table style="border-collapse:collapse;margin:3px -7px 0">` +
-      `<tr style="opacity:.7">${c('Mínima')}${c('Média')}${c('Máxima')}</tr>` +
-      `<tr>${c(min)}${c(med == null ? null : `<b>${med}</b>`)}${c(max)}</tr></table>${depois}`;
+  // O balão das grandezas com extremos: o bloco, a negrito, e uma tabela com a mínima, a média e a máxima lado a
+  // lado, os nomes por cima e a média a negrito. Cada linha: [rótulo, mínima, média, máxima], já com a unidade;
+  // o rótulo pode faltar (uma grandeza só), e um valor que falta fica em branco (o ponto de orvalho só tem média).
+  // A tabela leva o tamanho de letra do balão e nada das tabelas da página (a largura, as linhas, o espaço).
+  P.balaoDosExtremos = (bloco, linhas) => {
+    const comRotulo = linhas.some(l => l[0]), td = 'border:0;padding:0 0 0 14px;text-align:right;vertical-align:baseline;white-space:nowrap';
+    const c = (x, primeira) => `<td style="${td};${primeira ? 'padding-left:0;text-align:left' : ''}">${x ?? ''}</td>`;
+    const rot = x => comRotulo ? c(x, true) : '';
+    return `<b>${bloco}</b><table style="border-collapse:collapse;width:auto;font-size:inherit;line-height:inherit;margin-top:2px">` +
+      `<tr style="opacity:.7">${rot('')}${['Mínima', 'Média', 'Máxima'].map((x, i) => c(x, !comRotulo && !i)).join('')}</tr>` +
+      linhas.map(([r, min, med, max]) => `<tr>${rot(r)}${c(min, !comRotulo)}${c(med == null ? null : `<b>${med}</b>`)}${c(max)}</tr>`).join('') + '</table>';
   };
 
   // Agrupa registos em baldes de 'passo' segundos: cada valor reduz-se com a sua função.

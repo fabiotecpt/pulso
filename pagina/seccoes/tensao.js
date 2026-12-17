@@ -49,7 +49,7 @@ Pulso.seccao({
         tooltip: { ...base.tooltip, formatter: ps => {
           const t = P.blocoDoCursor(ps, d.passoMedia), m = d.medias.get(t); if (m == null) return '';
           const k = d.ext.get(Math.floor(t / d.passo) * d.passo), V = x => x == null ? null : P.num(x, 1, 1) + ' V';
-          return P.balaoDosExtremos(`<b>${P.blocoEmTexto(t, d.passoMedia)}</b>`, [V(k?.[0]), V(m), V(k?.[1])]); } },
+          return P.balaoDosExtremos(P.blocoEmTexto(t, d.passoMedia), [[null, V(k?.[0]), V(m), V(k?.[1])]]); } },
         dataZoom: P.zoom(),
         series: [...P.banda('b', cor, d.banda, { passo: d.passo }),
           { type: 'line', step: 'end', name: 'Média', data: P.patamares(d.media, d.passoMedia), symbol: 'none', lineStyle: { width: 1.6, color: P.cor(cor) }, itemStyle: { color: P.cor(cor) }, z: 3,
