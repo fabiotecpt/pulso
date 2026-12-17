@@ -110,6 +110,10 @@
   P.SEM_SALTAR = { snap: false };
   let horaDoPonteiro = null;
   P.blocoDoCursor = (ps, passo) => { const ms = horaDoPonteiro ?? ps[0]?.axisValue; return ms == null ? null : Math.floor(ms / 1000 / passo) * passo; };
+  // Um bloco com as duas pontas ("17/12, 10:00 a 10:15"): cada intervalo marca-se pelo início, e só a hora
+  // dele deixava em dúvida se era o que começa ou o que acaba. comData: false tira o dia.
+  P.blocoEmTexto = (t, passo, comData = true) => P.horaLegal(t * 1000, { ...(comData ? { day: 'numeric', month: 'short' } : {}), hour: '2-digit', minute: '2-digit' })
+    + ' a ' + P.horaLegal((t + passo) * 1000, { hour: '2-digit', minute: '2-digit' });
 
   // Agrupa registos em baldes de 'passo' segundos: cada valor reduz-se com a sua função.
   P.agrupar = (regs, passo, campos) => {

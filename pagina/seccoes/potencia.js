@@ -99,7 +99,7 @@ Pulso.seccao({
           const texto = (p, rot) => p ? `${rot}${rot ? 'média' : 'Média'} <b>${va(Math.round(p[0]))}</b>` + (p[1] != null ? ` · máximo <b>${va(p[1])}</b>` : '') : null;
           const linhas = d.series.flatMap(s => { const fase = M.tri ? `<b>${SERIES[s.k][0]}</b> · ` : '', separa = d.fundo < 0;
             return [texto(s.acima.mapa.get(t), fase + (separa ? 'Consumo: ' : '')), texto(s.abaixo.mapa.get(t), fase + 'Injeção: ')]; }).filter(Boolean);
-          return linhas.length ? `<b>${P.horaLegal(t * 1000, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b><br>${linhas.join('<br>')}` : ''; } },
+          return linhas.length ? `<b>${P.blocoEmTexto(t, d.passo)}</b><br>${linhas.join('<br>')}` : ''; } },
         dataZoom: P.zoom(),
         series: d.series.flatMap(({ k, acima, abaixo }) => [[acima, 1, SERIES[k][1], ''], [abaixo, -1, corDaInjetada(k), 'i']].flatMap(([lado, sinal, nomeDaCor, id]) => {
           const cor = P.cor(nomeDaCor), comum = { type: 'line', step: 'end', stack: 's' + id + k, symbol: 'none', itemStyle: { color: cor } };

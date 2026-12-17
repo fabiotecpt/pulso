@@ -44,12 +44,14 @@ Pulso.seccao({
       return { ...base, grid: { ...base.grid, top: 12 },
         xAxis: { ...P.eixoTempo(d.de, d.ate), axisPointer: P.SEM_SALTAR },
         yAxis: P.eixoValor({ min: d.ymin, max: d.ymax, axisLabel: { color: P.cor('muted'), formatter: x => P.num(x, 0) } }),
-        // O balão: a hora do bloco da média onde está o cursor, e a média, a mínima e a máxima, uma por linha.
+        // O balão: o bloco da média onde está o cursor, com as duas pontas, e a média, a mínima e a máxima, uma
+        // por linha. Quando a média é mais fina do que os extremos (ao minuto, contra 5 min), os extremos dizem
+        // o bloco deles.
         tooltip: { ...base.tooltip, formatter: ps => {
           const t = P.blocoDoCursor(ps, d.passoMedia), m = d.medias.get(t); if (m == null) return '';
-          const k = d.ext.get(Math.floor(t / d.passo) * d.passo), V = x => `<b>${P.num(x, 1, 1)} V</b>`;
-          return `<b>${P.horaLegal(t * 1000, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b><br>Média: ${V(m)}` +
-            (k ? `<br>Mínima: ${V(k[0])}<br>Máxima: ${V(k[1])}` : ''); } },
+          const te = Math.floor(t / d.passo) * d.passo, k = d.ext.get(te), V = x => `<b>${P.num(x, 1, 1)} V</b>`;
+          return `<b>${P.blocoEmTexto(t, d.passoMedia)}</b><br>Média: ${V(m)}` +
+            (k ? (d.passo !== d.passoMedia ? `<br>De ${P.blocoEmTexto(te, d.passo, false)}:` : '') + `<br>Mínima: ${V(k[0])}<br>Máxima: ${V(k[1])}` : ''); } },
         dataZoom: P.zoom(),
         series: [...P.banda('b', cor, d.banda, { passo: d.passo }),
           { type: 'line', step: 'end', name: 'Média', data: P.patamares(d.media, d.passoMedia), symbol: 'none', lineStyle: { width: 1.6, color: P.cor(cor) }, itemStyle: { color: P.cor(cor) }, z: 3,

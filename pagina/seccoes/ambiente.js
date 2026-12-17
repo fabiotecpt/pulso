@@ -52,7 +52,6 @@ Pulso.seccao({
       P.legenda([['Média', 'temp', 'linha'], ['Extremos', 'temp', 'area'], ['Ponto de orvalho médio', 'hum', true]]), notaT),
       h('div', { class: 'panel' }, h('h3', {}, 'Humidade'), elH, P.legenda([['Média', 'hum', 'linha'], ['Extremos', 'hum', 'area']]), notaH));
 
-    const hora = ms => P.horaLegal(ms, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     const graus = (x, casas = 1) => (x < 0 ? '−' : '') + P.num(Math.abs(x), casas, casas);
     const eixo = (min, max, intervalo, uni) => ({ type: 'value', min, max, interval: intervalo, axisLine: { show: false }, axisTick: { show: false },
       axisLabel: { color: P.cor('muted'), formatter: x => graus(x, 0) + ' ' + uni }, splitLine: { lineStyle: { color: P.cor('line'), type: 'dashed' } } });
@@ -60,8 +59,8 @@ Pulso.seccao({
     const linha = (nome, dados, cor, passo, extra = {}) => ({ type: 'line', step: 'end', name: nome, data: P.patamares(dados, passo), symbol: 'none',
       lineStyle: { width: 2, color: P.cor(cor), ...(extra.tracejada ? { type: 'dashed', width: 1.5 } : {}) }, itemStyle: { color: P.cor(cor) }, z: 3 });
 
-    // O balão de cada gráfico: a hora do bloco, o nome da grandeza, e a média, a mínima e a máxima, uma por linha.
-    const balao = (t, nome, linhas) => `<b>${hora(t * 1000)}</b><br>${nome}` +
+    // O balão de cada gráfico: o bloco, com as duas pontas, o nome da grandeza, e a média, a mínima e a máxima, uma por linha.
+    const balao = (t, passo, nome, linhas) => `<b>${P.blocoEmTexto(t, passo)}</b><br>${nome}` +
       linhas.filter(([, x]) => x != null).map(([rot, x, uni]) => `<br>${rot}: <b>${x} ${uni}</b>`).join('');
 
     // A temperatura: a escala vai de 0 a 40 °C, e alarga-se às dezenas quando os valores (o ponto de orvalho
@@ -73,7 +72,7 @@ Pulso.seccao({
         tooltip: { ...base.tooltip, formatter: ps => {
           const t = P.blocoDoCursor(ps, d.passo), b = d.mapa.get(t); if (!b || b.tmed == null) return '';
           const C = x => x == null ? null : graus(x / 10);
-          return balao(t, 'Temperatura', [['Média', C(b.tmed), '°C'], ['Mínima', C(b.tmin), '°C'], ['Máxima', C(b.tmax), '°C'],
+          return balao(t, d.passo, 'Temperatura', [['Média', C(b.tmed), '°C'], ['Mínima', C(b.tmin), '°C'], ['Máxima', C(b.tmax), '°C'],
             ['Ponto de orvalho médio', b.orv == null ? null : graus(b.orv), '°C']]); } },
         series: [...P.banda('t', 'temp', d.bt, { passo: d.passo, opacidade: 0.16, nome: 'Extremos da temperatura' }), linha('Temperatura', d.t, 'temp', d.passo),
           linha('Ponto de orvalho', d.orv, 'hum', d.passo, { tracejada: true })] };
@@ -84,7 +83,7 @@ Pulso.seccao({
       return { ...base, grid: { ...base.grid, top: 16 }, xAxis: { ...P.eixoTempo(d.de, d.ate), axisPointer: P.SEM_SALTAR }, yAxis: eixo(0, 100, 25, '%'), dataZoom: P.zoom(),
         tooltip: { ...base.tooltip, formatter: ps => {
           const t = P.blocoDoCursor(ps, d.passo), b = d.mapa.get(t); if (!b || b.hmed == null) return '';
-          return balao(t, 'Humidade', [['Média', P.num(b.hmed, 0), '%'], ['Mínima', b.hmin, '%'], ['Máxima', b.hmax, '%']]); } },
+          return balao(t, d.passo, 'Humidade', [['Média', P.num(b.hmed, 0), '%'], ['Mínima', b.hmin, '%'], ['Máxima', b.hmax, '%']]); } },
         series: [...P.banda('h', 'hum', d.bh, { passo: d.passo, opacidade: 0.12, nome: 'Extremos da humidade' }), linha('Humidade', d.h, 'hum', d.passo)] };
     });
     // O zoom e o balão andam juntos nos dois gráficos.
