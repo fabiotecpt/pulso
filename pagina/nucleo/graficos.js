@@ -95,10 +95,11 @@
   // até um mínimo de 15 minutos à vista.
   P.zoom = () => [{ type: 'inside', throttle: 50, zoomOnMouseWheel: 'shift', moveOnMouseWheel: false, preventDefaultMouseMove: false, minValueSpan: 900000, filterMode: 'none' }];
   // Cada item: [rótulo, cor, forma]; a forma é true (ou 'tracejado') para uma linha tracejada, 'linha' para
-  // uma linha cheia, 'area' para um sombreado como o dos extremos, e nada para um quadrado cheio.
+  // uma linha cheia, 'area' para um sombreado como o dos extremos, e nada para um quadrado cheio. As linhas
+  // ficam a meio da altura das letras, e não no pé delas (onde pareciam um sublinhado).
   const AMOSTRAS = {
-    linha: c => `background:none;border-top:2px solid ${c};height:0;border-radius:0;width:14px`,
-    tracejado: c => `background:none;border-top:2px dashed ${c};height:0;border-radius:0;width:14px`,
+    linha: c => `background:none;border-top:2px solid ${c};height:0;border-radius:0;width:14px;vertical-align:middle`,
+    tracejado: c => `background:none;border-top:2px dashed ${c};height:0;border-radius:0;width:14px;vertical-align:middle`,
     area: c => `background:${c};opacity:.3`
   };
   P.legenda = itens => h('div', { class: 'legenda' }, itens.filter(Boolean).map(([rot, cor, forma]) =>
