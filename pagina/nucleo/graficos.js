@@ -10,7 +10,17 @@
   P.grafico = (el, construir) => {
     if (!window.echarts) { P.troca(el, h('p', { class: 'note' }, 'O ECharts não carregou (sem internet?).')); return { definir() {} }; }
     let g = echarts.init(el, null, { renderer: 'canvas' }), ultimo = null;
-    const desenhar = () => { if (ultimo) g.setOption(construir(ultimo), true); };
+    // Nos gráficos em degraus (o eixo com SEM_SALTAR), o balão fica junto à linha do ponteiro. No gráfico ligado,
+    // o que não tem o rato por cima, o ECharts punha-o no ponto de dados mais perto, e saltava de ponto em ponto.
+    const comPosicao = o => {
+      if (!o.tooltip || o.xAxis?.axisPointer !== P.SEM_SALTAR) return o;
+      o.tooltip = { ...o.tooltip, position: (rato, ps, dom, rect, { contentSize: [w, a], viewSize: [W, H] }) => {
+        const x = horaDoPonteiro == null ? rato[0] : g.convertToPixel({ xAxisIndex: 0 }, horaDoPonteiro);
+        return [x + 16 + w > W ? Math.max(0, x - 16 - w) : x + 16, Math.max(0, Math.min(rato[1] - a / 2, H - a))];
+      } };
+      return o;
+    };
+    const desenhar = () => { if (ultimo) g.setOption(comPosicao(construir(ultimo)), true); };
     const tela = el.firstElementChild, aviso = h('div', { class: 'por-cima', hidden: true }), dica = h('div', { class: 'dica-roda', 'aria-hidden': 'true' });
     tela.classList.add('tela'); el.append(aviso, dica);
     const anel = P.roda(), tapar = (...c) => { P.troca(aviso, ...c); aviso.hidden = false; tela.classList.add('esbatida'); };
@@ -46,7 +56,7 @@
       // troca-se com elas: o antigo lia os valores e o passo de antes.
       refinar(novos) {
         ultimo = { ...ultimo, ...novos };
-        const o = construir(ultimo);
+        const o = comPosicao(construir(ultimo));
         g.setOption({ series: o.series, ...(o.tooltip ? { tooltip: o.tooltip } : {}) });
       },
       aLer(fracao) { if (aviso.hidden || !anel.isConnected) tapar(anel); anel.andar(fracao); },
@@ -115,16 +125,17 @@
   P.blocoEmTexto = (t, passo, comData = true) => P.horaLegal(t * 1000, { ...(comData ? { day: 'numeric', month: 'short' } : {}), hour: '2-digit', minute: '2-digit' })
     + ' a ' + P.horaLegal((t + passo) * 1000, { hour: '2-digit', minute: '2-digit' });
   // O balão das grandezas com extremos: o bloco, a negrito, e uma tabela com a mínima, a média e a máxima lado a
-  // lado, os nomes por cima e a média a negrito. Cada linha: [rótulo, mínima, média, máxima], já com a unidade;
-  // o rótulo pode faltar (uma grandeza só), e um valor que falta fica em branco (o ponto de orvalho só tem média).
+  // lado, os nomes por cima e a média a negrito. Cada linha: [rótulo, ...valores, pela ordem das colunas], já com
+  // a unidade; o rótulo pode faltar (uma grandeza só), e um valor que falta fica em branco (o ponto de orvalho só
+  // tem média). As colunas mudam onde não há mínima (a Potência: a média e a máxima).
   // A tabela leva o tamanho de letra do balão e nada das tabelas da página (a largura, as linhas, o espaço).
-  P.balaoDosExtremos = (bloco, linhas) => {
+  P.balaoDosExtremos = (bloco, linhas, colunas = ['Mínima', 'Média', 'Máxima']) => {
     const comRotulo = linhas.some(l => l[0]), td = 'border:0;padding:0 0 0 14px;text-align:right;vertical-align:baseline;white-space:nowrap';
     const c = (x, primeira) => `<td style="${td};${primeira ? 'padding-left:0;text-align:left' : ''}">${x ?? ''}</td>`;
     const rot = x => comRotulo ? c(x, true) : '';
     return `<b>${bloco}</b><table style="border-collapse:collapse;width:auto;font-size:inherit;line-height:inherit;margin-top:2px">` +
-      `<tr style="opacity:.7">${rot('')}${['Mínima', 'Média', 'Máxima'].map((x, i) => c(x, !comRotulo && !i)).join('')}</tr>` +
-      linhas.map(([r, min, med, max]) => `<tr>${rot(r)}${c(min, !comRotulo)}${c(med == null ? null : `<b>${med}</b>`)}${c(max)}</tr>`).join('') + '</table>';
+      `<tr style="opacity:.7">${rot('')}${colunas.map((x, i) => c(x, !comRotulo && !i)).join('')}</tr>` +
+      linhas.map(([r, ...v]) => `<tr>${rot(r)}${colunas.map((col, i) => c(col === 'Média' && v[i] != null ? `<b>${v[i]}</b>` : v[i], !comRotulo && !i)).join('')}</tr>`).join('') + '</table>';
   };
 
   // Agrupa registos em baldes de 'passo' segundos: cada valor reduz-se com a sua função.

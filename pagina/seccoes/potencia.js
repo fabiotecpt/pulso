@@ -95,11 +95,13 @@ Pulso.seccao({
         yAxis: P.eixoValor({ min: d.fundo, max: d.topo, interval: d.intervalo, name: UNI, nameTextStyle: { color: P.cor('muted'), align: 'right' },
           axisLabel: { color: P.cor('muted'), formatter: x => emKva ? P.num(x / 1000, 1) : P.num(x) } }),
         tooltip: { ...base.tooltip, formatter: ps => {
-          const t = P.blocoDoCursor(ps, d.passo);
-          const texto = (p, rot) => p ? `${rot}${rot ? 'média' : 'Média'} <b>${va(Math.round(p[0]))}</b>` + (p[1] != null ? ` · máximo <b>${va(p[1])}</b>` : '') : null;
-          const linhas = d.series.flatMap(s => { const fase = M.tri ? `<b>${SERIES[s.k][0]}</b> · ` : '', separa = d.fundo < 0;
-            return [texto(s.acima.mapa.get(t), fase + (separa ? 'Consumo: ' : '')), texto(s.abaixo.mapa.get(t), fase + 'Injeção: ')]; }).filter(Boolean);
-          return linhas.length ? `<b>${P.blocoEmTexto(t, d.passo)}</b><br>${linhas.join('<br>')}` : ''; } },
+          // Como na Tensão e no Ambiente: o bloco, e uma tabela com a média e a máxima lado a lado (não há mínima),
+          // uma linha por lado: o Consumo e a Injeção, quando há injeção à vista; num trifásico, por série.
+          const t = P.blocoDoCursor(ps, d.passo), separa = d.fundo < 0;
+          const linha = (p, rot) => p ? [rot || null, va(Math.round(p[0])), p[1] != null ? va(p[1]) : null] : null;
+          const linhas = d.series.flatMap(s => { const fase = M.tri ? SERIES[s.k][0] + (separa ? ' · ' : '') : '';
+            return [linha(s.acima.mapa.get(t), fase + (separa ? 'Consumo' : '')), linha(s.abaixo.mapa.get(t), fase + 'Injeção')]; }).filter(Boolean);
+          return linhas.length ? P.balaoDosExtremos(P.blocoEmTexto(t, d.passo), linhas, ['Média', 'Máxima']) : ''; } },
         dataZoom: P.zoom(),
         series: d.series.flatMap(({ k, acima, abaixo }) => [[acima, 1, SERIES[k][1], ''], [abaixo, -1, corDaInjetada(k), 'i']].flatMap(([lado, sinal, nomeDaCor, id]) => {
           const cor = P.cor(nomeDaCor), comum = { type: 'line', step: 'end', stack: 's' + id + k, symbol: 'none', itemStyle: { color: cor } };
