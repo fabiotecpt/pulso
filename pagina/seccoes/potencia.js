@@ -100,7 +100,9 @@ Pulso.seccao({
           const t = P.blocoDoCursor(ps, d.passo), separa = d.fundo < 0;
           const linha = (p, rot) => p ? [rot || null, va(Math.round(p[0])), p[1] != null ? va(p[1]) : null] : null;
           const linhas = d.series.flatMap(s => { const fase = M.tri ? SERIES[s.k][0] + (separa ? ' · ' : '') : '';
-            return [linha(s.acima.mapa.get(t), fase + (separa ? 'Consumo' : '')), linha(s.abaixo.mapa.get(t), fase + 'Injeção')]; }).filter(Boolean);
+            const houve = s.sentidos?.get(t);
+            return [houve && !houve.consumo ? null : linha(s.acima.mapa.get(t), fase + (separa ? 'Consumo' : '')),
+              houve && !houve.injecao ? null : linha(s.abaixo.mapa.get(t), fase + 'Injeção')]; }).filter(Boolean);
           return linhas.length ? P.balaoDosExtremos(P.blocoEmTexto(t, d.passo), linhas, ['Média', 'Máxima']) : ''; } },
         dataZoom: P.zoom(),
         series: d.series.flatMap(({ k, acima, abaixo }) => [[acima, 1, SERIES[k][1], ''], [abaixo, -1, corDaInjetada(k), 'i']].flatMap(([lado, sinal, nomeDaCor, id]) => {
@@ -127,6 +129,12 @@ Pulso.seccao({
       if (ultimo) pontos.push([fim * 1000, ultimo[0], ultimo[1]]);
       return { pontos, mapa };
     }
+    // Os sentidos que houve num minuto, pelos segundos a consumir que cada registo guarda: com 60, não houve
+    // injeção; com 0, não houve consumo. No total de um trifásico, conta qualquer fase. Sem o registo, não se sabe.
+    const sentidosDe = (k, r) => {
+      const xs = (k ? [r.s[k - 1]] : r.s).filter(Boolean); if (!xs.length) return null;
+      return { consumo: xs.some(x => x.seg > 0), injecao: xs.some(x => x.seg < 60) };
+    };
     function construir(de, ate, passo) {
       const dentro = r => r.utc >= de && r.utc < ate, min = dados.min.filter(dentro), ext = dados.ext.filter(dentro);
       return SERIES.map((_, k) => k).filter(k => visivel[k]).map(k => {
@@ -134,9 +142,12 @@ Pulso.seccao({
         const maximos = new Map(P.agrupar(ext, passoExt, { i: [campo(maxima, 'i'), 'max'], e: [campo(maxima, 'e'), 'max'], c: [r => { const x = maxima(r); return x && R.nosCabos(x); }, 'max'] }).map(b => [b.utc, b]));
         const baldes = P.agrupar(min, passo, { i: [campo(media, 'i'), 'media'], e: [campo(media, 'e'), 'media'] }).filter(b => b.i != null)
           .map(b => ({ utc: b.utc, i: b.i, e: b.e, m: maximos.get(Math.floor(b.utc / passoExt) * passoExt) || { i: null, e: null, c: null } }));
+        // Com a média ao minuto, o balão tira a linha do sentido que não houve nesse minuto: a máxima, que é dos
+        // 5 min, seria de outro minuto.
+        const sentidos = passo === 60 ? new Map(min.map(r => [r.utc, sentidosDe(k, r)]).filter(([, x]) => x)) : null;
         if (juntar) return { k, acima: lado(baldes.map(b => [b.utc, b.i + b.e, b.m.c]), passo), abaixo: lado([], passo) };
         // Cada lado só se desenha quando houve alguma coisa nele: sem isso, ficava uma linha em cima do zero.
-        return { k, acima: lado(baldes.filter(b => b.i || b.m.i || !b.e).map(b => [b.utc, b.i, b.m.i]), passo), abaixo: lado(baldes.filter(b => b.e || b.m.e).map(b => [b.utc, b.e, b.m.e]), passo) };
+        return { k, sentidos, acima: lado(baldes.filter(b => b.i || b.m.i || !b.e).map(b => [b.utc, b.i, b.m.i]), passo), abaixo: lado(baldes.filter(b => b.e || b.m.e).map(b => [b.utc, b.e, b.m.e]), passo) };
       });
     }
     function escreverLegenda(passo, injeta) {
