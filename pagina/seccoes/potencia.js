@@ -142,12 +142,15 @@ Pulso.seccao({
         const maximos = new Map(P.agrupar(ext, passoExt, { i: [campo(maxima, 'i'), 'max'], e: [campo(maxima, 'e'), 'max'], c: [r => { const x = maxima(r); return x && R.nosCabos(x); }, 'max'] }).map(b => [b.utc, b]));
         const baldes = P.agrupar(min, passo, { i: [campo(media, 'i'), 'media'], e: [campo(media, 'e'), 'media'] }).filter(b => b.i != null)
           .map(b => ({ utc: b.utc, i: b.i, e: b.e, m: maximos.get(Math.floor(b.utc / passoExt) * passoExt) || { i: null, e: null, c: null } }));
-        // Com a média ao minuto, o balão tira a linha do sentido que não houve nesse minuto: a máxima, que é dos
-        // 5 min, seria de outro minuto.
+        // Com a média ao minuto, o sentido que não houve num minuto sai desse minuto, no gráfico e no balão: a
+        // máxima, que é dos 5 min, seria de outro minuto.
         const sentidos = passo === 60 ? new Map(min.map(r => [r.utc, sentidosDe(k, r)]).filter(([, x]) => x)) : null;
         if (juntar) return { k, acima: lado(baldes.map(b => [b.utc, b.i + b.e, b.m.c]), passo), abaixo: lado([], passo) };
         // Cada lado só se desenha quando houve alguma coisa nele: sem isso, ficava uma linha em cima do zero.
-        return { k, sentidos, acima: lado(baldes.filter(b => b.i || b.m.i || !b.e).map(b => [b.utc, b.i, b.m.i]), passo), abaixo: lado(baldes.filter(b => b.e || b.m.e).map(b => [b.utc, b.e, b.m.e]), passo) };
+        const houve = (b, sentido) => sentidos?.get(b.utc)?.[sentido] !== false;
+        return { k, sentidos,
+          acima: lado(baldes.filter(b => (b.i || b.m.i || !b.e) && houve(b, 'consumo')).map(b => [b.utc, b.i, b.m.i]), passo),
+          abaixo: lado(baldes.filter(b => (b.e || b.m.e) && houve(b, 'injecao')).map(b => [b.utc, b.e, b.m.e]), passo) };
       });
     }
     function escreverLegenda(passo, injeta) {
