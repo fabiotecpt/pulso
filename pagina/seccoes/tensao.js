@@ -44,19 +44,39 @@ Pulso.seccao({
       return { ...base, grid: { ...base.grid, top: 12 },
         xAxis: { ...P.eixoTempo(d.de, d.ate), axisPointer: P.SEM_SALTAR },
         yAxis: P.eixoValor({ min: d.ymin, max: d.ymax, axisLabel: { color: P.cor('muted'), formatter: x => P.num(x, 0) } }),
-        // O balão: o bloco da média onde está o cursor, com as duas pontas, e a média, a mínima e a máxima, uma
-        // por linha.
+        // O balão: o bloco da média onde está o cursor, com as duas pontas, e a mínima, a média e a máxima lado
+        // a lado.
         tooltip: { ...base.tooltip, formatter: ps => {
           const t = P.blocoDoCursor(ps, d.passoMedia), m = d.medias.get(t); if (m == null) return '';
-          const te = Math.floor(t / d.passo) * d.passo, k = d.ext.get(te), V = x => `<b>${P.num(x, 1, 1)} V</b>`;
-          return `<b>${P.blocoEmTexto(t, d.passoMedia)}</b><br>Média: ${V(m)}` +
-            (k ? `<br>Mínima: ${V(k[0])}<br>Máxima: ${V(k[1])}` : ''); } },
+          const k = d.ext.get(Math.floor(t / d.passo) * d.passo), V = x => x == null ? null : P.num(x, 1, 1) + ' V';
+          return P.balaoDosExtremos(`<b>${P.blocoEmTexto(t, d.passoMedia)}</b>`, [V(k?.[0]), V(m), V(k?.[1])]); } },
         dataZoom: P.zoom(),
         series: [...P.banda('b', cor, d.banda, { passo: d.passo }),
           { type: 'line', step: 'end', name: 'Média', data: P.patamares(d.media, d.passoMedia), symbol: 'none', lineStyle: { width: 1.6, color: P.cor(cor) }, itemStyle: { color: P.cor(cor) }, z: 3,
             markLine: { ...P.linhaFixa(207, '207 V'), data: [{ yAxis: 207 }, { yAxis: 253 }], label: { show: true, formatter: p => P.num(p.value, 0) + ' V', color: P.cor('faint'), fontSize: 10, position: 'insideEndTop' } } }]
       };
     }));
+
+    // Os registos ficam em memória: aproximar refaz as médias e os extremos com mais pormenor, só na parte à
+    // vista e um pouco à volta, sem os voltar a pedir (como na Potência). Cada fase refina o seu gráfico.
+    let lidos = null;
+    const aVista = FASES.map(() => null);
+    function construir(i, de, ate, passo) {
+      const f = FASES[i], passoExt = Math.max(300, passo), dentro = r => r.utc >= de && r.utc < ate;
+      const bm = P.agrupar(lidos.min.filter(dentro), passo, { v: [r => r.v[f], 'media'] });
+      const be = P.agrupar(lidos.ext.filter(dentro), passoExt, { a: [r => r.vmin[f], 'min'], b: [r => r.vmax[f], 'max'] });
+      const ext = new Map(); for (const b of be) if (b.a != null) ext.set(b.utc, [b.a / 10, b.b / 10]);
+      return { passo: passoExt, passoMedia: passo, ext, bm, be,
+        media: P.comLacunas(bm, passo, b => b.v == null ? null : b.v / 10),
+        medias: new Map(bm.filter(b => b.v != null).map(b => [b.utc, b.v / 10])),
+        banda: P.comLacunas(be, passoExt, b => b).map(([t, b]) => [t, b && b.a != null ? b.a / 10 : null, b && b.b != null ? b.b / 10 : null]) };
+    }
+    graficos.forEach((g, i) => { if (g.aoAproximar) g.aoAproximar((de, ate) => {
+      if (!lidos) return;
+      const passo = P.resolucao(ate - de, 60), margem = ate - de;
+      if (passo === aVista[i] && passo === P.resolucao(lidos.ate - lidos.de, 60)) return;
+      aVista[i] = passo; g.refinar(construir(i, Math.max(lidos.de, de - margem), Math.min(lidos.ate, ate + margem), passo));
+    }); });
 
     let pedido = 0;
     async function desenhar() {
@@ -65,25 +85,20 @@ Pulso.seccao({
       const aLer = f => { if (meu === pedido) graficos.forEach(g => g.aLer(f)); };
       P.troca(nota); aLer(0);
       try {
-        const passo = P.resolucao(dur, 60), passoExt = Math.max(300, passo);
         const min = await R.ler(M.tri ? 'tri_eletrico' : 'mono_eletrico', de, ateAgora, f => aLer(f * 0.6));
         const ext = await R.ler(M.tri ? 'tri_extremos' : 'mono_extremos', de, ateAgora, f => aLer(0.6 + f * 0.4));
         if (meu !== pedido) return;
+        lidos = { de, ate, min, ext };
+        const passo = P.resolucao(dur, 60), dados = FASES.map((_, i) => construir(i, de, ate, passo));
+        aVista.fill(passo);
         let lo = Infinity, hi = -Infinity;
-        const media = [], banda = [], extMapa = [], medias = [];
-        for (const f of FASES) {
-          const bm = P.agrupar(min, passo, { v: [r => r.v[f], 'media'] });
-          const be = P.agrupar(ext, passoExt, { a: [r => r.vmin[f], 'min'], b: [r => r.vmax[f], 'max'] });
-          media.push(P.comLacunas(bm, passo, b => b.v == null ? null : b.v / 10));
-          medias.push(new Map(bm.filter(b => b.v != null).map(b => [b.utc, b.v / 10])));
-          banda.push(P.comLacunas(be, passoExt, b => b).map(([t, b]) => [t, b && b.a != null ? b.a / 10 : null, b && b.b != null ? b.b / 10 : null]));
-          const mapa = new Map(); extMapa.push(mapa);
-          for (const b of be) { if (b.a != null) lo = Math.min(lo, b.a / 10); if (b.b != null) hi = Math.max(hi, b.b / 10); if (b.a != null) mapa.set(b.utc, [b.a / 10, b.b / 10]); }
+        for (const { bm, be } of dados) {
+          for (const b of be) { if (b.a != null) lo = Math.min(lo, b.a / 10); if (b.b != null) hi = Math.max(hi, b.b / 10); }
           for (const b of bm) if (b.v != null) { lo = Math.min(lo, b.v / 10); hi = Math.max(hi, b.v / 10); }
         }
-        // A mesma escala em todas as fases, sempre com o 207 e o 253 à vista.
+        // A mesma escala em todas as fases, sempre com o 207 e o 253 à vista; aproximar não a muda.
         const ymin = Math.floor(Math.min(lo, 207) - 2), ymax = Math.ceil(Math.max(hi, 253) + 2);
-        graficos.forEach((g, i) => g.definir({ de, ate, passo: passoExt, passoMedia: passo, ymin, ymax, media: media[i], medias: medias[i], banda: banda[i], ext: extMapa[i] }));
+        graficos.forEach((g, i) => g.definir({ de, ate, ymin, ymax, ...dados[i] }));
         P.troca(nota, isFinite(lo) ? `No intervalo, de ${P.num(lo, 1, 1)} a ${P.num(hi, 1, 1)} V. ` + (lo < 207 || hi > 253 ? 'Saiu do intervalo de 207 a 253 V.' : 'Sempre dentro do intervalo de 207 a 253 V.') : 'Sem registos neste intervalo.');
       } catch (e) { if (meu === pedido) graficos.forEach(g => g.falhou(e)); }
     }

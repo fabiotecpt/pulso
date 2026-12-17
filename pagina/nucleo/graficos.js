@@ -114,6 +114,15 @@
   // dele deixava em dúvida se era o que começa ou o que acaba. comData: false tira o dia.
   P.blocoEmTexto = (t, passo, comData = true) => P.horaLegal(t * 1000, { ...(comData ? { day: 'numeric', month: 'short' } : {}), hour: '2-digit', minute: '2-digit' })
     + ' a ' + P.horaLegal((t + passo) * 1000, { hour: '2-digit', minute: '2-digit' });
+  // O balão de uma grandeza com extremos: a cabeça (o bloco, a negrito, e o que mais vier), e a mínima, a média
+  // e a máxima lado a lado, com os nomes por cima e a média a negrito; depois, o que mais vier por baixo.
+  // valores = [mínima, média, máxima], já com a unidade; um null fica um traço.
+  P.balaoDosExtremos = (cabeca, [min, med, max], depois = '') => {
+    const c = x => `<td style="padding:0 7px;text-align:center">${x ?? '—'}</td>`;
+    return `${cabeca}<table style="border-collapse:collapse;margin:3px -7px 0">` +
+      `<tr style="opacity:.7">${c('Mínima')}${c('Média')}${c('Máxima')}</tr>` +
+      `<tr>${c(min)}${c(med == null ? null : `<b>${med}</b>`)}${c(max)}</tr></table>${depois}`;
+  };
 
   // Agrupa registos em baldes de 'passo' segundos: cada valor reduz-se com a sua função.
   P.agrupar = (regs, passo, campos) => {
