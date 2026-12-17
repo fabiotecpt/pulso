@@ -1,5 +1,6 @@
 // Os custos: a comparação dos tarifários numa tabela só, com a escolha entre as Combinações, a
-// energia consumida e a injetada (documentação do dinheiro, 21). Vem do protótipo dos custos.
+// energia consumida e a injetada (documentação do dinheiro, 21). Vem do protótipo dos custos; as
+// contas são as da placa, em WebAssembly (nucleo/dinheiro.js).
 // A estimativa e o mês até hoje usam as grandezas do Mostrador; o último ano e um período à
 // escolha fazem-se no browser, pelos registos de energia (provisório: o núcleo).
 'use strict';
@@ -14,7 +15,7 @@ Pulso.seccao({
     const CONTADOR = { ciclo: M.ciclo };
 
     add(view, Pu.carregar('A ler os tarifários e os consumos do Monitor…'));
-    const [, C] = await Promise.all([T.carregar(true), T.consumosDoMostrador()]);
+    const [, C] = await Promise.all([T.carregar(true), T.consumosDoMostrador(), D.preparar()]);
     const S = T.local;
     const atualDe = parte => S.tarifarios.find(t => t['atual_' + parte] && t[parte]);
     const nomeDoMes = Pu.horaLegal((C.de + 43200) * 1000, { month: 'long' });
@@ -137,7 +138,7 @@ Pulso.seccao({
     // A conferência: a estimativa do par atual, calculada aqui, contra a do Mostrador (21202).
     function conferencia() {
       const O = opcoes(C.estimativa); if (!O.aC || C.totalEstimativa == null) return null;
-      const aqui = Math.round((O.aC.r.total - (O.aX ? O.aX.r.receita : 0)) / 1e9), la = C.totalEstimativa;
+      const aqui = D.emCentimos(O.aC.r.total - (O.aX ? O.aX.r.receita : 0)), la = C.totalEstimativa;
       const ok = Math.abs(aqui - la) <= 1;
       return h('span', { class: 'tag ' + (ok ? 'ok' : 'mau'), title: `Página ${aqui / 100} €, Monitor ${la / 100} €` }, ok ? 'A estimativa confere com o Monitor' : `A estimativa difere do Monitor em ${Pu.num(Math.abs(aqui - la) / 100, 2, 2)} €`);
     }

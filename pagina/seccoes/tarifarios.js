@@ -8,6 +8,7 @@ Pulso.seccao({
     const Pu = Pulso, M = Pu.mundo, D = Pu.dinheiro, T = Pu.tarifarios, h = Pu.h, add = Pu.add;
     const { ESCALOES, OPCOES, PERIODOS, ROT, MAX_TARIFARIOS, clone, U, semIva, okNum, blocoEnergia, potenciaDoModelo, novoConsumo, novoExcedente, novoTarifario, TAR_POT_REDUZIDA_ATE_KVA } = D;
     const { kva: fmtKva, pr, pct, data: dataPt } = T.fmt;
+    await D.preparar();   // o preço sem IVA e a leitura dos preços são os da placa
     const MODELO = D.modeloDeFabrica(M.regiao);
     const CONTADOR = { kva: M.kva || 6.9 };
     const opcaoAtual = () => M.opcao || 'tri_horario';

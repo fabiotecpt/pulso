@@ -100,14 +100,56 @@ struct EnergiaDaConta {
 //  As contas
 // ---------------------------------------------------------------------------
 
+//  As linhas de uma fatura, para quem as mostra (a página, no detalhe de cada
+//  conta). A placa não as guarda: o registo é opcional, e sem ele a conta é a
+//  mesma.
+enum TipoDaLinha : uint8_t {
+  LINHA_POTENCIA_TAR        = 0,
+  LINHA_POTENCIA_FORNECEDOR = 1,
+  LINHA_POTENCIA_TOTAL      = 2,
+  LINHA_ENERGIA_TAR         = 3,   // com o período
+  LINHA_ENERGIA_FORNECEDOR  = 4,
+  LINHA_ENERGIA_TOTAL       = 5,
+  LINHA_DGEG                = 6,
+  LINHA_IEC                 = 7,
+  LINHA_TARIFA_SOCIAL_KWH   = 8,
+  LINHA_TARIFA_SOCIAL_DIA   = 9,
+  LINHA_CAV                 = 10
+};
+
+enum UnidadeDaLinha : uint8_t {
+  UNIDADE_DIAS  = 0,
+  UNIDADE_MESES = 1,
+  UNIDADE_WH    = 2
+};
+
+struct LinhaDaFatura {
+  TipoDaLinha    tipo;
+  uint8_t        periodo;      // o índice na opção, só nas da energia
+  UnidadeDaLinha unidade;
+  bool           reduzido;     // a parte dos kWh à taxa reduzida
+  uint16_t       taxa;         // centésimos de %
+  int64_t        quantidade;   // dias, meses ou Wh
+  int64_t        preco;        // 1e-8 €, sem IVA
+  int64_t        base;         // 1e-11 €
+};
+
+struct RegistoDasLinhas {
+  LinhaDaFatura* linhas;
+  uint16_t       maximo;
+  uint16_t       quantas;
+  bool           transbordou;  // mais linhas do que cabem: as que faltam não se mostram
+};
+
 //  As bases de cada taxa de IVA de uma fatura. Uma fatura pode juntar várias
 //  contas (o ensaio de janeiro junta dois troços, com a TAR a mudar a meio).
 static const uint8_t CONTAS_TAXAS_MAXIMAS = 8;
 struct AcumuladorDaFatura {
-  uint16_t taxas[CONTAS_TAXAS_MAXIMAS];
-  int64_t  bases[CONTAS_TAXAS_MAXIMAS];   // 1e-11 €
-  uint8_t  quantas;
-  bool     transbordou;                   // mais taxas do que cabem: a conta não vale
+  uint16_t          taxas[CONTAS_TAXAS_MAXIMAS];
+  int64_t           bases[CONTAS_TAXAS_MAXIMAS];   // 1e-11 €
+  uint8_t           quantas;
+  bool              transbordou;                   // mais taxas do que cabem: a conta não vale
+  RegistoDasLinhas* registo;                       // nullptr na placa; contasComecar põe-no a nullptr
 };
 
 //  O total de uma fatura: a base, o IVA e os dois juntos, em 1e-11 €.
@@ -140,6 +182,13 @@ int64_t contasEmCentimos(int64_t valor);
 
 //  O preço sem IVA de um custo, em 1e-8 €: o próprio, ou tirado o IVA.
 int64_t contasSemIva(const CustoDoTarifario& custo);
+
+//  Os números do ficheiro dos tarifários para as unidades das contas, iguais
+//  na placa e na página: um real arredondado ao inteiro mais próximo, metade
+//  para longe do zero (como o llround, mas sem a biblioteca C).
+int64_t  contasArredondar(double v);
+int64_t  contasParaOitoCasas(double euros);         // € → 1e-8 €
+uint16_t contasParaCentesimos(double percentagem);  // % → centésimos de %
 
 //  O limite do IVA reduzido para estes dias, em Wh: o do tarifário × dias / 30,
 //  em kWh inteiros, por defeito. Zero sem IVA diferenciado.

@@ -267,8 +267,8 @@ static const ModeloDaRegiao& dinModeloDe(Regiao regiao) {
 //  A leitura de um ficheiro
 // ---------------------------------------------------------------------------
 
-static int64_t dinParaOitoCasas(double v) { return (int64_t)llround(v * 100000000.0); }
-static uint16_t dinParaCentesimos(double v) { return (uint16_t)lround(v * 100.0); }
+//  Os preços e as taxas convertem-se no módulo das contas (contasParaOitoCasas,
+//  contasParaCentesimos), para a página ler o ficheiro da mesma maneira.
 
 static bool dinNumero(JsonVariantConst v, double minimo, double maximo, double& destino) {
   if (!v.is<double>() && !v.is<long long>()) return false;
@@ -285,14 +285,14 @@ static bool dinLerCusto(JsonVariantConst o, CustoDoTarifario& k, bool comReduzid
   if (!dinNumero(o["valor"], 0, DIN_PRECO_MAXIMO, valor)) return false;
   if (!dinNumero(o["iva_pct"], 0, DIN_IVA_MAXIMO, iva)) return false;
   if (!o["iva_incluido"].is<bool>()) return false;
-  k.valor       = dinParaOitoCasas(valor);
-  k.ivaPct      = dinParaCentesimos(iva);
+  k.valor       = contasParaOitoCasas(valor);
+  k.ivaPct      = contasParaCentesimos(iva);
   k.ivaIncluido = o["iva_incluido"].as<bool>();
   if (comReduzido) {
     double reduzido = 0;
     if (!dinNumero(o["iva_reduzido_pct"], 0, DIN_IVA_MAXIMO, reduzido)) return false;
     k.temReduzido    = true;
-    k.ivaReduzidoPct = dinParaCentesimos(reduzido);
+    k.ivaReduzidoPct = contasParaCentesimos(reduzido);
   }
   if (comCobranca) {
     const char* c = o["cobranca"] | "";
@@ -333,7 +333,7 @@ static RecusaDosTarifarios dinLerConsumoFixo(JsonObjectConst f, OpcaoDoTarifario
   if (pot.isNull() || !dinNumero(pot["kva"], 0.001, DIN_KVA_MAXIMO, kva) || !pot["separar_tar"].is<bool>()) {
     return DIN_RECUSA_POTENCIA;
   }
-  c.kvaMilesimos         = (uint32_t)lround(kva * 1000.0);
+  c.kvaMilesimos         = (uint32_t)contasArredondar(kva * 1000.0);
   c.separarTarDaPotencia = pot["separar_tar"].as<bool>();
   if (!dinLerCusto(pot["tar"], c.potenciaTar, false, false) ||
       !dinLerCusto(pot["fornecedor"], c.potenciaFornecedor, false, false) ||
@@ -355,7 +355,7 @@ static RecusaDosTarifarios dinLerConsumoFixo(JsonObjectConst f, OpcaoDoTarifario
 
   double limite = 0;
   if (!dinNumero(f["iva_reduzido_kwh_30dias"], 0, DIN_LIMITE_MAXIMO, limite)) return DIN_RECUSA_CUSTO;
-  c.ivaReduzidoKwh30Dias = (uint32_t)lround(limite);
+  c.ivaReduzidoKwh30Dias = (uint32_t)contasArredondar(limite);
 
   if (!dinLerCusto(f["dgeg"], c.dgeg, false, true) || !dinLerCusto(f["cav"], c.cav, false, true) ||
       !dinLerCusto(f["iec_eur_kwh"], c.iec, false, false) ||

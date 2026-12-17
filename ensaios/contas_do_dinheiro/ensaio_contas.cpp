@@ -5,7 +5,8 @@
 //  as duas faturas do ensaio.js da página (pasta pagina),
 //  com os mesmos tarifários e os mesmos consumos: a de abril aceita até 2
 //  cêntimos (ela arredonda linha a linha), a de janeiro tem de bater ao
-//  cêntimo. Confere também o excedente e o consumo e o excedente por hora.
+//  cêntimo. Confere também o excedente, o consumo e o excedente por hora, e a
+//  leitura dos números do ficheiro.
 // ============================================================================
 
 #include "contas_do_dinheiro.h"
@@ -166,6 +167,19 @@ extern "C" int correr() {
     conferir("consumo por hora pequeno", contasConsumoPorHora(abril(), 0, false, 30), 6, 0);
     //  500 W injetados a 0,06 €/kWh, sem IVA: 0,030 €/h.
     conferir("excedente por hora", contasExcedentePorHora(c(6000000, 0), 500), 30, 0);
+  }
+
+  texto("A leitura do ficheiro");
+  fim();
+  {
+    //  Como o llround da placa: metade para longe do zero, também nos negativos
+    //  (a TAR social da energia pode ser negativa).
+    conferir("arredondar 2,5", contasArredondar(2.5), 3, 0);
+    conferir("arredondar -2,5", contasArredondar(-2.5), -3, 0);
+    conferir("arredondar -2,4", contasArredondar(-2.4), -2, 0);
+    conferir("a repartição de 7 casas, em 1e-8", contasParaOitoCasas(0.0020666), 206660, 0);
+    conferir("uma TAR negativa, em 1e-8", contasParaOitoCasas(-0.0042), -420000, 0);
+    conferir("23 %, em centésimos", contasParaCentesimos(23), 2300, 0);
   }
 
   texto(falhas == 0 ? "Tudo certo." : "Há falhas.");

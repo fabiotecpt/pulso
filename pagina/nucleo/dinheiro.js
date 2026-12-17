@@ -1,7 +1,6 @@
-// As contas e o formato dos tarifários, tal como ficaram validados no protótipo dos custos
-// (documentação do dinheiro, 21). São a referência para as contas do firmware: o ensaio.js refaz
-// com elas as duas faturas, e o gerar_exemplos.js gera os ficheiros de exemplo.
-// Unidades: preço em 1e-8 €; energia em Wh; valores em 1e-11 €. Inteiros, como no firmware.
+// O formato dos tarifários, tal como ficou validado no protótipo dos custos, e as contas, que são as da
+// placa em WebAssembly (documentação do dinheiro, 21). O ensaio.js refaz com elas as duas faturas, e o
+// gerar_exemplos.js gera os ficheiros de exemplo.
 'use strict';
 Pulso.dinheiro = (() => {
 const fmtKva=k=>k.toLocaleString('pt-PT',{minimumFractionDigits:2})+' kVA';
@@ -89,55 +88,58 @@ function remotosDeExemplo(m){
   return[a,b,z,x,ix];
 }
 // ───────────────────────── as contas ─────────────────────────
-// Unidades: preço em 1e-8 €; energia em Wh; valores em 1e-11 € (Wh × 1e-8 €/kWh). Inteiros, como no firmware.
-const U=v=>Math.round(Number(v)*1e8);
-const semIva=k=>k.iva_incluido?Math.round(U(k.valor)/(1+k.iva_pct/100)):U(k.valor);
+// As contas são as da placa (contas_do_dinheiro.cpp), em WebAssembly (placa_na_pagina.js): aqui só se lhes
+// dão os tarifários, campo a campo, e se lêem as linhas e os totais. Unidades: preço em 1e-8 €; energia em
+// Wh; valores em 1e-11 €. O módulo carrega-se com preparar(), antes da primeira conta.
+let W=null;
+async function preparar(){if(!W)W=await Pulso.placa();return W}
+const placa=()=>{if(!W)throw new Error('As contas do dinheiro ainda não foram preparadas (Pulso.dinheiro.preparar()).');return W};
+// € → 1e-8 €, e o preço sem IVA, como a placa lê o ficheiro.
+const U=v=>placa().dinParaOitoCasas(Number(v));
+const semIva=k=>placa().dinSemIva(Number(k.valor),Number(k.iva_pct),k.iva_incluido?1:0);
+// Um valor em 1e-11 € arredondado ao cêntimo (metade para longe do zero), como a placa.
+const emCentimos=v=>placa().dinEmCentimos(v);
 const okNum=v=>typeof v==='number'&&isFinite(v);
-function energiaDoPeriodo(cons,op,ciclo){const d=cons[ciclo]||cons.diario;
-  if(op==='simples')return{consumo:cons.simples};
-  if(op==='bi_horario')return{vazio:d.vazio,fora_vazio:d.ponta+d.cheia};
-  return{vazio:d.vazio,ponta:d.ponta,cheia:d.cheia}}
-// As contas do consumo. cen = {ciclo, trocos:[{rotulo, tar, dias, meses, consumo}]}; tar é o tarifário, e conta-se a parte do consumo dele.
+// Os lugares dos custos no módulo (placa_na_pagina.cpp).
+const LUGAR={pot:{tar:0,fornecedor:1,total:2},energia:(p,parte)=>3+3*p+{tar:0,fornecedor:1,total:2}[parte],dgeg:12,cav:13,iec:14,tsKwh:15,tsDia:16,excedente:17};
+// Um custo do ficheiro para o módulo. A taxa reduzida só onde a placa a lê (a energia e a repartição por kWh).
+function custo(lugar,k,comReduzido){W.dinCusto(lugar,Number(k.valor),Number(k.iva_pct),comReduzido?Number(k.iva_reduzido_pct):-1,k.iva_incluido?1:0,k.cobranca==='dia'?1:0)}
+function carregarConsumo(cs){const f=cs.fixo,op=OPCOES.indexOf(cs.opcao),en=f.energia_eur_kwh;
+  W.dinTarifario(op,Number(f.potencia.kva),f.potencia.separar_tar?1:0,en.separar_tar?1:0,Number(f.iva_reduzido_kwh_30dias||0));
+  for(const parte of ['tar','fornecedor','total'])custo(LUGAR.pot[parte],f.potencia[parte],false);
+  PERIODOS[cs.opcao].forEach((pp,p)=>{for(const parte of ['tar','fornecedor','total'])custo(LUGAR.energia(p,parte),en[pp][parte],true)});
+  custo(LUGAR.dgeg,f.dgeg,false);custo(LUGAR.cav,f.cav,false);custo(LUGAR.iec,f.iec_eur_kwh,false);
+  custo(LUGAR.tsKwh,f.tarifa_social_eur_kwh,true);custo(LUGAR.tsDia,f.tarifa_social_eur_dia,false)}
+// Os nomes das linhas que o módulo devolve, pelo tipo (TipoDaLinha, no contas_do_dinheiro.h).
+const UNIDADE=['dias','meses','kWh'];
+function nomeDaLinha(tipo,periodo,op,kva){
+  if(tipo<=2)return['Potência',[`Tarifa de acesso às redes (TAR), ${fmtKva(kva)}`,`Comercializador, ${fmtKva(kva)}`,`Potência, ${fmtKva(kva)}`][tipo]];
+  if(tipo<=5){const pp=PERIODOS[op][periodo],nomeP=op==='simples'?'Energia':`Energia em ${ROT[pp].toLowerCase()}`;
+    return['Energia',[`${nomeP}: TAR`,`${nomeP}: comercializador`,nomeP][tipo-3]]}
+  return['Taxas',{6:'Taxa de exploração DGEG',7:'Imposto especial de consumo (IEC)',8:'Repartição dos custos da Tarifa Social (por kWh)',
+    9:'Repartição dos custos da Tarifa Social (por dia)',10:'Contribuição audiovisual (CAV)'}[tipo]]}
+// As contas do consumo. cen = {ciclo, trocos:[{rotulo, tar, dias, meses, consumo}]}; tar é o tarifário, e conta-se a parte
+// do consumo dele, com a energia do ciclo da conta. Devolve as linhas, a base de cada taxa de IVA e os totais.
 function contasDoConsumo(cen){
-  const linhas=[];
+  placa();W.dinComecar();
+  const linhas=[];let lidas=0;
   for(const t of cen.trocos){
-    const cs=t.tar.consumo,f=cs.fixo,op=cs.opcao,tit=cen.trocos.length>1?` (${t.rotulo})`:'';
-    const esc=f.potencia;
-    const add=(grupo,descr,qtd,unid,k,base,pct)=>{if(base)linhas.push({grupo,descr:descr+tit,qtd,unid,preco:k,base,pct})};
-    for(const [parte,nome] of esc.separar_tar?[['tar','Tarifa de acesso às redes (TAR)'],['fornecedor','Comercializador']]:[['total','Potência']]){
-      const p=semIva(esc[parte]);add('Potência',`${nome}, ${fmtKva(esc.kva)}`,t.dias,'dias',p,p*1000*t.dias,esc[parte].iva_pct)}
-    // Os custos que vêm ao dia escrevem-se ao dia; os mensais contam um mês inteiro por fatura.
-    const periodico=(nome,k)=>{const p=semIva(k);
-      if(k.cobranca==='dia')add('Taxas',nome,t.dias,'dias',p,p*1000*t.dias,k.iva_pct);
-      else if(t.meses)add('Taxas',nome,t.meses,'meses',p,p*1000*t.meses,k.iva_pct)};
-    const per=energiaDoPeriodo(t.consumo,op,cen.ciclo);
-    const C=Object.values(per).reduce((a,b)=>a+b,0);
-    const L=Math.floor((f.iva_reduzido_kwh_30dias||0)*t.dias/30)*1000; // kWh inteiros, por defeito
-    const red=C>0?Math.min(C,L):0;
-    const kwhLinhas=(grupo,nome,k,wh)=>{const p=semIva(k);const r=C>0?Math.round(wh*red/C):0;const n=wh-r;
-      if(r>0&&'iva_reduzido_pct' in k&&k.iva_reduzido_pct!==k.iva_pct){
-        add(grupo,nome+' (IVA reduzido)',r/1000,'kWh',p,r*p,k.iva_reduzido_pct);
-        if(n>0)add(grupo,nome,n/1000,'kWh',p,n*p,k.iva_pct);
-      }else add(grupo,nome,wh/1000,'kWh',p,wh*p,k.iva_pct)};
-    const en=f.energia_eur_kwh;
-    for(const pp of PERIODOS[op]){const nomeP=op==='simples'?'Energia':`Energia em ${ROT[pp].toLowerCase()}`;
-      for(const [parte,nome] of en.separar_tar?[['tar','TAR'],['fornecedor','comercializador']]:[['total','']])
-        kwhLinhas('Energia',nome?`${nomeP}: ${nome}`:nomeP,en[pp][parte],per[pp])}
-    periodico('Taxa de exploração DGEG',f.dgeg);
-    kwhLinhas('Taxas','Imposto especial de consumo (IEC)',f.iec_eur_kwh,C);
-    kwhLinhas('Taxas','Repartição dos custos da Tarifa Social (por kWh)',f.tarifa_social_eur_kwh,C);
-    {const p=semIva(f.tarifa_social_eur_dia);add('Taxas','Repartição dos custos da Tarifa Social (por dia)',t.dias,'dias',p,p*1000*t.dias,f.tarifa_social_eur_dia.iva_pct)}
-    periodico('Contribuição audiovisual (CAV)',f.cav);
+    const cs=t.tar.consumo,tit=cen.trocos.length>1?` (${t.rotulo})`:'';
+    carregarConsumo(cs);
+    const d=t.consumo[cen.ciclo]||t.consumo.diario;
+    const n=W.dinSomar(t.dias,t.meses,t.consumo.simples||0,d.vazio||0,d.ponta||0,d.cheia||0);
+    for(;lidas<n;lidas++){const L=c=>W.dinLinha(lidas,c),un=UNIDADE[L(2)];
+      const[grupo,nome]=nomeDaLinha(L(0),L(1),cs.opcao,cs.fixo.potencia.kva);
+      linhas.push({grupo,descr:nome+(L(3)?' (IVA reduzido)':'')+tit,qtd:un==='kWh'?L(5)/1000:L(5),unid:un,preco:L(6),base:L(7),pct:L(4)})}
   }
-  const porIva=new Map();for(const l of linhas)porIva.set(l.pct,(porIva.get(l.pct)||0)+l.base);
-  const base=[...porIva.values()].reduce((a,b)=>a+b,0);
-  const iva=[...porIva.entries()].reduce((a,[p,b])=>a+b*p/100,0);
-  return{linhas,porIva,base,iva,total:base+iva};
+  const total=W.dinFechar(),porIva=new Map();
+  for(let i=0;i<W.dinTaxas();i++)porIva.set(W.dinTaxa(i),W.dinBaseDaTaxa(i));
+  return{linhas,porIva,base:W.dinTotalParte(0),iva:W.dinTotalParte(1),total};
 }
 // As contas do excedente: o IVA do excedente entrega-o o comercializador por conta do cliente, e é uma despesa
-// dele. O retorno é a base sem IVA menos o IVA.
-function contasDoExcedente(x,wh){const p=semIva(x.fixo),base=wh*p,iva=base*x.fixo.iva_pct/100;
-  return{kwh:wh/1000,preco:p,pct:x.fixo.iva_pct,base,iva,receita:base-iva}}
+// dele. O que rende é a base sem IVA menos o IVA.
+function contasDoExcedente(x,wh){placa();custo(LUGAR.excedente,x.fixo,false);const receita=W.dinExcedente(wh);
+  return{kwh:wh/1000,preco:W.dinExcedenteParte(3),pct:x.fixo.iva_pct,base:W.dinExcedenteParte(0),iva:W.dinExcedenteParte(1),receita}}
 // O que o ensaio das faturas usa: as faturas não têm excedente.
 const calcular=cen=>contasDoConsumo(cen);
 // Uma combinação junta o consumo de um tarifário ao excedente de outro, ou do mesmo. Uma parte que depende
@@ -159,7 +161,7 @@ function ensaios(){
 }
 return{ESCALOES,OPCOES,PERIODOS,ROT,MAX_TARIFARIOS,VERSAO_ESQUEMA,clone,c,ck,preco,IVA_DA_REGIAO,TAR_POT_REDUZIDA_ATE_KVA,escalaoModelo,
   modeloDeFabrica,blocoEnergia,potenciaDoModelo,novoConsumo,novoExcedente,novoTarifario,comExcedente,tarifariosDeExemplo,remotosDeExemplo,
-  U,semIva,okNum,energiaDoPeriodo,contasDoConsumo,contasDoExcedente,calcular,combina,ensaios,fmtKva};
+  preparar,U,semIva,emCentimos,okNum,contasDoConsumo,contasDoExcedente,calcular,combina,ensaios,fmtKva};
 })();
 
 // ───────────── os tarifários do Mostrador, partilhados pelos Custos e pelos Tarifários ─────────────
@@ -223,7 +225,7 @@ Pulso.tarifarios = (() => {
   const fmt = {
     kva: k => k.toLocaleString('pt-PT', { minimumFractionDigits: 2 }) + ' kVA',
     eur: (x, d = 2) => Math.abs(x / 1e11).toLocaleString('pt-PT', { minimumFractionDigits: d, maximumFractionDigits: d }) + ' €',
-    eurC: x => Math.abs(Math.round(x / 1e9) / 100).toLocaleString('pt-PT', { minimumFractionDigits: 2 }) + ' €',
+    eurC: x => Math.abs(D.emCentimos(x) / 100).toLocaleString('pt-PT', { minimumFractionDigits: 2 }) + ' €',
     pr: p => (p / 1e8).toLocaleString('pt-PT', { minimumFractionDigits: 4, maximumFractionDigits: 8 }),
     qtd: (v, u) => v.toLocaleString('pt-PT', { minimumFractionDigits: u === 'kWh' ? 1 : 0, maximumFractionDigits: u === 'kWh' ? 1 : 0 }),
     pct: v => v.toLocaleString('pt-PT') + ' %',

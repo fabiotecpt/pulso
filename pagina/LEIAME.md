@@ -25,7 +25,7 @@
    - 4.2. `nucleo\nucleo.js`: a barra de ícones, o tema, o acesso à API, o mundo em vigor e as peças comuns. Cada secção regista-se nele.
    - 4.3. `nucleo\registos.js`: a leitura dos registos pelo `/api/ler`, a hora legal e a energia por período. Esta parte é provisória, até os motores correrem no browser.
    - 4.4. `nucleo\graficos.js`: o ECharts com as cores do tema, e o seletor do intervalo (até 31 dias sem a subscrição).
-   - 4.5. `nucleo\dinheiro.js`: o formato dos tarifários e as contas validadas no protótipo dos custos, e os tarifários e os consumos do Mostrador.
+   - 4.5. `nucleo\dinheiro.js`: o formato dos tarifários, as contas, que são as da placa em WebAssembly (`ferramentas\placa_na_pagina`), e os tarifários e os consumos do Mostrador.
    - 4.6. `nucleo\disjuntor.js`: o disjuntor simulado sobre os registos, para a potência contratada recomendada. As regras do ICP vêm do `nucleo\placa_na_pagina.js`, que é o código da placa em WebAssembly (as regras do ICP do motor elétrico e o ponto de orvalho do ambiente), gerado pelo `ferramentas\placa_na_pagina` e que não se edita à mão.
    - 4.7. `seccoes\*.js`: uma secção por ficheiro (Resumo, Contador, Potência, Energia, Tarifários, Custos, Tensão, Ambiente, Armazenamento e Configuração). Nenhuma chama outra. A ordem dos `<script>` no `index.html` é a ordem da barra.
 
@@ -33,7 +33,7 @@
    ```
    node ensaio.js
    ```
-   Refaz as duas faturas com as contas do `nucleo\dinheiro.js` e sai com erro se alguma não bater: a de janeiro ao cêntimo, a de abril com até 2 cêntimos (ela arredonda linha a linha). Corre-se depois de mexer nas contas, e as contas do firmware ensaiam-se contra os mesmos números.
+   Refaz as duas faturas com as contas do `nucleo\dinheiro.js`, que são as da placa em WebAssembly, e sai com erro se alguma não bater: a de janeiro ao cêntimo, a de abril com até 2 cêntimos (ela arredonda linha a linha). Corre-se depois de mexer nas contas, e as contas do firmware ensaiam-se contra os mesmos números.
 
 6. **Os ficheiros de exemplo**:
    ```
