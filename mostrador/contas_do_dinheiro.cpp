@@ -7,6 +7,7 @@
 // ============================================================================
 
 #include "contas_do_dinheiro.h"
+#include "tabela_da_lei.h"
 
 // ---------------------------------------------------------------------------
 //  Utilitários
@@ -224,6 +225,165 @@ ContaDoExcedente contasDoExcedente(const CustoDoTarifario& preco, int64_t wh) {
   x.iva     = dividirArredondado(x.base * preco.ivaPct, CEM_POR_CENTO);
   x.valor   = x.base - x.iva;
   return x;
+}
+
+// ---------------------------------------------------------------------------
+//  A tabela da lei
+// ---------------------------------------------------------------------------
+
+//  Os dias desde 1970-01-01 para a data civil (o algoritmo de H. Hinnant).
+int32_t contasDataDeUtc(int64_t utc) {
+  int64_t       z   = ((utc >= 0) ? utc : utc - 86399) / 86400 + 719468;
+  const int64_t era = ((z >= 0) ? z : z - 146096) / 146097;
+  const int64_t doe = z - era * 146097;
+  const int64_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  const int64_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  const int64_t mp  = (5 * doy + 2) / 153;
+  const int64_t d   = doy - (153 * mp + 2) / 5 + 1;
+  const int64_t m   = (mp < 10) ? mp + 3 : mp - 9;
+  const int64_t y   = yoe + era * 400 + ((m <= 2) ? 1 : 0);
+  return (int32_t)(y * 10000 + m * 100 + d);
+}
+
+const TabelaDaLei* contasTabelaDaLei(int32_t data) {
+  const TabelaDaLei* vale       = nullptr;
+  const TabelaDaLei* maisRecente = nullptr;
+  for (uint8_t i = 0; i < NUMERO_DE_TABELAS_DA_LEI; i++) {
+    const TabelaDaLei& t = TABELAS_DA_LEI[i];
+    if (maisRecente == nullptr || t.inicio > maisRecente->inicio) maisRecente = &t;
+    if (t.inicio <= data && (vale == nullptr || t.inicio > vale->inicio)) vale = &t;
+  }
+  return (vale != nullptr) ? vale : maisRecente;
+}
+
+const TarDaPotencia* contasTarDaPotencia(const TabelaDaLei* tabela, uint32_t kvaMilesimos) {
+  if (tabela == nullptr) return nullptr;
+  for (uint8_t i = 0; i < tabela->potencias; i++) {
+    if (tabela->potencia[i].kvaMilesimos == kvaMilesimos) return &tabela->potencia[i];
+  }
+  return nullptr;
+}
+
+bool contasPotenciaDaLei(uint32_t kvaMilesimos) {
+  return contasTarDaPotencia(contasTabelaDaLei(99991231), kvaMilesimos) != nullptr;
+}
+
+int64_t contasTarDaEnergia(const TabelaDaLei* tabela, uint32_t kvaMilesimos, OpcaoDoTarifario opcao, uint8_t periodo,
+                           bool social) {
+  if (tabela == nullptr || periodo >= CONTAS_PERIODOS_MAXIMOS || (uint8_t)opcao > 2) return CONTAS_SEM_VALOR;
+  for (uint8_t i = 0; i < tabela->faixas; i++) {
+    const TarDaEnergia& f = tabela->energia[i];
+    if (kvaMilesimos > f.ateKvaMilesimos) continue;
+    if (social && kvaMilesimos > f.socialAteKvaMilesimos) return CONTAS_SEM_VALOR;
+    return social ? f.social[opcao][periodo] : f.normal[opcao][periodo];
+  }
+  return CONTAS_SEM_VALOR;
+}
+
+// ---------------------------------------------------------------------------
+//  Montar o tarifário
+// ---------------------------------------------------------------------------
+
+//  Um custo com outro valor, já sem IVA, e a mesma taxa.
+static CustoDoTarifario semIvaComValor(const CustoDoTarifario& modelo, int64_t valor) {
+  CustoDoTarifario k = modelo;
+  k.valor            = valor;
+  k.ivaIncluido      = false;
+  return k;
+}
+
+//  Troca a TAR de um custo: a TAR à parte passa à nova; no total, sai a velha
+//  e entra a nova.
+static void trocarTar(bool separada, CustoDoTarifario& tar, CustoDoTarifario& total, int64_t velha, int64_t nova) {
+  if (separada) tar = semIvaComValor(tar, nova);
+  else total = semIvaComValor(total, contasSemIva(total) - velha + nova);
+}
+
+//  Um valor da lei: o do cliente, ou o da tabela mais nova, convertido ao dia
+//  se ele o paga ao dia (× 12 / 365,25). O que ele não paga fica a zero.
+static CustoDoTarifario valorDaLei(bool paga, const CustoDoTarifario& doCliente, bool daTabela, int64_t tabela,
+                                   bool mensal) {
+  CustoDoTarifario k = {};
+  if (!paga) return k;
+  k = doCliente;
+  if (!daTabela) return k;
+  const int64_t v = (mensal && k.cobranca == COBRANCA_AO_DIA) ? dividirArredondado(tabela * 1200, 36525) : tabela;
+  return semIvaComValor(k, v);
+}
+
+void contasMontarConsumo(OpcaoDoTarifario opcao, const PotenciaDoTarifario& p, const EnergiaDoTarifario& e,
+                         bool oferta, const ClienteDoDinheiro& cliente, const TabelaDaLei* tabela, ConsumoFixo& c) {
+  c              = ConsumoFixo{};
+  c.opcao        = opcao;
+  c.kvaMilesimos = p.kvaMilesimos;
+
+  //  Os valores da lei do cliente passam aos da tabela quando ele os assume e
+  //  a tabela é mais nova; a TAR que ele escreveu, também.
+  const bool           leiDaTabela = cliente.assumirMaisRecentes && tabela != nullptr && tabela->inicio > cliente.tabela;
+  const bool           tarDaTabela = !oferta && leiDaTabela;
+  const bool           social      = oferta && cliente.tarifaSocial;
+  const TarDaPotencia* tp          = contasTarDaPotencia(tabela, p.kvaMilesimos);
+
+  //  A potência. Até 3,45 kVA, uma oferta só com o total separa a TAR da
+  //  tabela, para cada parte ter o seu IVA.
+  c.separarTarDaPotencia = p.separarTar;
+  c.potenciaTar          = p.tar;
+  c.potenciaFornecedor   = p.fornecedor;
+  c.potenciaTotal        = p.total;
+  if (oferta && !p.separarTar && tp != nullptr && p.kvaMilesimos <= CONTAS_TAR_SEPARADA_ATE_KVA) {
+    c.separarTarDaPotencia = true;
+    c.potenciaTar          = semIvaComValor(p.tar, tp->normal);
+    c.potenciaFornecedor   = semIvaComValor(p.total, contasSemIva(p.total) - tp->normal);
+  }
+  if (tp != nullptr) {
+    const bool temSocial = (tp->social != CONTAS_SEM_VALOR);
+    if (social && temSocial) {
+      trocarTar(c.separarTarDaPotencia, c.potenciaTar, c.potenciaTotal, tp->normal, tp->social);
+    } else if (tarDaTabela && c.separarTarDaPotencia) {
+      c.potenciaTar = semIvaComValor(c.potenciaTar, (cliente.tarifaSocial && temSocial) ? tp->social : tp->normal);
+    }
+  }
+
+  //  A energia, período a período, com a mesma troca da TAR.
+  c.separarTarDaEnergia = e.separarTar;
+  for (uint8_t q = 0; q < contasPeriodosDaOpcao(opcao); q++) {
+    c.energia[q]          = e.periodo[q];
+    const int64_t normal  = contasTarDaEnergia(tabela, p.kvaMilesimos, opcao, q, false);
+    const int64_t daSocial = contasTarDaEnergia(tabela, p.kvaMilesimos, opcao, q, true);
+    if (normal == CONTAS_SEM_VALOR) continue;
+    if (social && daSocial != CONTAS_SEM_VALOR) {
+      trocarTar(e.separarTar, c.energia[q].tar, c.energia[q].total, normal, daSocial);
+    } else if (tarDaTabela && e.separarTar) {
+      c.energia[q].tar =
+          semIvaComValor(c.energia[q].tar, (cliente.tarifaSocial && daSocial != CONTAS_SEM_VALOR) ? daSocial : normal);
+    }
+  }
+
+  //  O limite do IVA reduzido é do cliente, até 6,9 kVA.
+  c.ivaReduzidoKwh30Dias = (p.kvaMilesimos <= CONTAS_IVA_REDUZIDO_ATE_KVA) ? cliente.ivaReduzidoKwh30Dias : 0;
+
+  //  As taxas: os valores da lei do cliente, e a repartição dos custos da
+  //  Tarifa Social, que numa oferta só entra se ele a quiser lá.
+  const bool lei = leiDaTabela;
+  c.dgeg = valorDaLei(cliente.pagaDgeg, cliente.dgeg, lei,
+                      (tabela != nullptr) ? (cliente.empresa ? tabela->dgegEmpresa : tabela->dgegCasa) : 0, true);
+  c.cav  = valorDaLei(cliente.pagaCav, cliente.cav, lei, (tabela != nullptr) ? tabela->cav : 0, true);
+  c.iec  = valorDaLei(cliente.pagaIec, cliente.iec, lei, (tabela != nullptr) ? tabela->iec : 0, false);
+  const bool reparticao = !oferta || cliente.reparticaoNasOfertas;
+  if (reparticao && cliente.pagaReparticaoKwh) c.tarifaSocialKwh = cliente.reparticaoKwh;
+  if (reparticao && cliente.pagaReparticaoDia) c.tarifaSocialDia = cliente.reparticaoDia;
+}
+
+CustoDoTarifario contasPrecoDoExcedente(const CustoDoTarifario& preco, bool oferta, const CustoDoTarifario* atual) {
+  CustoDoTarifario k = preco;
+  if (oferta) k.ivaPct = (atual != nullptr) ? atual->ivaPct : 0;
+  return k;
+}
+
+bool contasCombinam(bool consumoDepende, bool excedenteDepende, bool mesmoTarifario, bool semExcedente) {
+  if (consumoDepende && (semExcedente || !mesmoTarifario)) return false;
+  if (!semExcedente && excedenteDepende && !mesmoTarifario) return false;
+  return true;
 }
 
 // ---------------------------------------------------------------------------

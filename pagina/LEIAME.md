@@ -39,6 +39,6 @@
    ```
    node gerar_exemplos.js
    ```
-   Gera, a partir do `nucleo\dinheiro.js`, os dois ficheiros no formato que o firmware lê: o `tarifarios_local.json` (só com os tarifários do cliente) e o `tarifarios_remoto.json` (o que o servidor manda, com as regiões de cada tarifário e um indexado, que ainda não se calcula). Voltam a gerar-se depois de mexer no formato.
+   Gera, a partir do `nucleo\dinheiro.js`, os dois ficheiros no formato que o firmware lê: o `tarifarios_local.json` (só com os tarifários do cliente) e o `tarifarios_remoto.json` (o que o servidor manda, com as regiões de cada tarifário e um indexado, que ainda não se calcula). Voltam a gerar-se depois de mexer no formato. **Por agora não se corre**: ainda gera o esquema 4, e os dois ficheiros já estão no esquema 5, escritos à parte (pendência no dinheiro, 21).
 
 7. **O protótipo antigo**, num ficheiro só, que corria sem o Mostrador: https://claude.ai/artifact/9Uswsh3Dch9nZKeMhjDoJk

@@ -194,6 +194,129 @@ uint16_t contasParaCentesimos(double percentagem);  // % → centésimos de %
 //  em kWh inteiros, por defeito. Zero sem IVA diferenciado.
 int64_t contasLimiteDoIvaReduzidoWh(const ConsumoFixo& consumo, uint16_t dias);
 
+// ---------------------------------------------------------------------------
+//  As regras da lei e a tabela dos valores da lei
+// ---------------------------------------------------------------------------
+
+//  Sem valor: o que a tabela não tem.
+static const int64_t CONTAS_SEM_VALOR = -9223372036854775807LL - 1;
+
+//  As fronteiras da lei, em milésimos de kVA: até 3,45 kVA a TAR da potência
+//  paga a taxa reduzida e o comercializador a normal; acima de 6,9 kVA não há
+//  IVA reduzido no consumo.
+static const uint32_t CONTAS_TAR_SEPARADA_ATE_KVA = 3450;
+static const uint32_t CONTAS_IVA_REDUZIDO_ATE_KVA = 6900;
+
+//  Só é melhor uma alternativa que ganhe mais de um cêntimo (1e-11 €).
+static const int64_t CONTAS_GANHO_MINIMO = 1000000000LL;
+
+//  A TAR de uma potência, €/dia: a normal e a social (sem valor se não há).
+struct TarDaPotencia {
+  uint32_t kvaMilesimos;
+  int64_t  normal;
+  int64_t  social;
+};
+
+//  A TAR da energia de uma faixa de potências, €/kWh, por opção e período
+//  (pela ordem das contas); sem valor onde a opção não existe. A social só
+//  até socialAteKvaMilesimos.
+struct TarDaEnergia {
+  uint32_t ateKvaMilesimos;
+  uint32_t socialAteKvaMilesimos;
+  int64_t  normal[3][CONTAS_PERIODOS_MAXIMOS];
+  int64_t  social[3][CONTAS_PERIODOS_MAXIMOS];
+};
+
+//  Uma tabela da lei: a data do primeiro dia (AAAAMMDD), a TAR, e a DGEG de
+//  casa e de empresa e a contribuição audiovisual, ao mês, e o IEC por kWh.
+//  Os preços sem IVA, em 1e-8 €. As tabelas estão no tabela_da_lei.h.
+static const uint8_t CONTAS_POTENCIAS_DA_TABELA = 16;
+static const uint8_t CONTAS_FAIXAS_DA_TABELA    = 2;
+struct TabelaDaLei {
+  int32_t       inicio;
+  uint8_t       potencias;
+  TarDaPotencia potencia[CONTAS_POTENCIAS_DA_TABELA];
+  uint8_t       faixas;
+  TarDaEnergia  energia[CONTAS_FAIXAS_DA_TABELA];
+  int64_t       dgegCasa;
+  int64_t       dgegEmpresa;
+  int64_t       cav;
+  int64_t       iec;
+};
+
+//  A data (AAAAMMDD) de um instante UTC.
+int32_t contasDataDeUtc(int64_t utc);
+
+//  A tabela das contas nesta data: a que já vale, ou, se nenhuma vale ainda,
+//  a mais recente.
+const TabelaDaLei* contasTabelaDaLei(int32_t data);
+
+//  As potências são só as da lei: as da tabela mais recente.
+bool contasPotenciaDaLei(uint32_t kvaMilesimos);
+
+//  A TAR da potência nesta tabela, ou nullptr se a tabela não a tem.
+const TarDaPotencia* contasTarDaPotencia(const TabelaDaLei* tabela, uint32_t kvaMilesimos);
+
+//  A TAR da energia nesta potência, opção e período, normal ou social; sem
+//  valor se a tabela não a tem.
+int64_t contasTarDaEnergia(const TabelaDaLei* tabela, uint32_t kvaMilesimos, OpcaoDoTarifario opcao, uint8_t periodo,
+                           bool social);
+
+// ---------------------------------------------------------------------------
+//  Um tarifário, tal como vem do ficheiro, e o cliente
+// ---------------------------------------------------------------------------
+
+//  Uma energia do tarifário: a TAR e o comercializador à parte, ou o total,
+//  em cada período.
+struct EnergiaDoTarifario {
+  bool           separarTar;
+  PrecoDaEnergia periodo[CONTAS_PERIODOS_MAXIMOS];
+};
+
+//  Uma potência do tarifário, €/dia, e a energia que usa (a posição na lista
+//  das energias). A tar traz sempre a taxa de IVA da TAR desta potência,
+//  também quando a TAR vem incluída no total.
+struct PotenciaDoTarifario {
+  uint32_t         kvaMilesimos;
+  uint8_t          energia;
+  bool             separarTar;
+  CustoDoTarifario tar, fornecedor, total;
+};
+
+//  O cliente e os valores da lei dele. O que ele não paga fica com o "paga" a
+//  falso. Os valores da lei vêm da tabela com a data "tabela" (AAAAMMDD, 0 sem
+//  data).
+struct ClienteDoDinheiro {
+  bool             empresa;
+  uint32_t         ivaReduzidoKwh30Dias;   // 0 = sem IVA diferenciado
+  bool             tarifaSocial;
+  bool             pagaReparticaoKwh, pagaReparticaoDia;
+  CustoDoTarifario reparticaoKwh, reparticaoDia;
+  bool             reparticaoNasOfertas;
+  bool             assumirMaisRecentes;
+  int32_t          tabela;
+  bool             pagaDgeg, pagaCav, pagaIec;
+  CustoDoTarifario dgeg, cav, iec;
+};
+
+//  A parte do consumo de um tarifário numa potência, pronta para as contas.
+//  Uma oferta (do mercado) ganha a TAR separada até 3,45 kVA, a TAR social
+//  com a tarifa social do cliente, e a repartição só com "incluir nas
+//  ofertas"; um tarifário do cliente fica como ele o escreveu, a não ser que
+//  ele assuma os valores mais recentes e a tabela seja mais nova do que os
+//  dele. Os valores da lei vêm do cliente, ou da tabela mais nova.
+void contasMontarConsumo(OpcaoDoTarifario opcao, const PotenciaDoTarifario& potencia, const EnergiaDoTarifario& energia,
+                         bool oferta, const ClienteDoDinheiro& cliente, const TabelaDaLei* tabela, ConsumoFixo& destino);
+
+//  O preço do excedente nas contas: o IVA dele é do cliente, e por isso uma
+//  oferta usa a taxa do atual do excedente (0 % sem atual).
+CustoDoTarifario contasPrecoDoExcedente(const CustoDoTarifario& preco, bool oferta, const CustoDoTarifario* atual);
+
+//  Se um consumo e um excedente combinam: uma parte que depende das duas só
+//  combina com a outra parte do seu tarifário. Sem excedente, o consumo que
+//  depende não entra.
+bool contasCombinam(bool consumoDepende, bool excedenteDepende, bool mesmoTarifario, bool semExcedente);
+
 //  O consumo por hora da energia num período (o índice na opção), com esta
 //  potência, em milésimos de €/h, com IVA: a taxa reduzida ou a normal. Só a
 //  energia: a potência e as taxas não dependem do que se gasta agora.

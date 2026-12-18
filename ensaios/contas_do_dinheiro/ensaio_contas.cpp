@@ -5,8 +5,10 @@
 //  as duas faturas do ensaio.js da página (pasta pagina),
 //  com os mesmos tarifários e os mesmos consumos: a de abril aceita até 2
 //  cêntimos (ela arredonda linha a linha), a de janeiro tem de bater ao
-//  cêntimo. Confere também o excedente, o consumo e o excedente por hora, e a
-//  leitura dos números do ficheiro.
+//  cêntimo. Confere também o excedente, o consumo e o excedente por hora, a
+//  leitura dos números do ficheiro, a tabela da lei, a montagem de um
+//  tarifário (a TAR separada, a social, os valores mais recentes) e as
+//  combinações.
 // ============================================================================
 
 #include "contas_do_dinheiro.h"
@@ -180,6 +182,122 @@ extern "C" int correr() {
     conferir("a repartição de 7 casas, em 1e-8", contasParaOitoCasas(0.0020666), 206660, 0);
     conferir("uma TAR negativa, em 1e-8", contasParaOitoCasas(-0.0042), -420000, 0);
     conferir("23 %, em centésimos", contasParaCentesimos(23), 2300, 0);
+  }
+
+  texto("A tabela da lei");
+  fim();
+  {
+    conferir("a data de 2027-01-01 00:00 UTC", contasDataDeUtc(1798761600LL), 20270101, 0);
+    conferir("a data de 2026-12-17 23:59 UTC", contasDataDeUtc(1797551940LL), 20261217, 0);
+    //  Em dezembro de 2026 só há a de 2027: usa-se a mais recente.
+    conferir("a tabela em 2026-12-17", contasTabelaDaLei(20261217)->inicio, 20270101, 0);
+    conferir("5,75 kVA é da lei", contasPotenciaDaLei(5750) ? 1 : 0, 1, 0);
+    conferir("5,7 kVA não é da lei", contasPotenciaDaLei(5700) ? 1 : 0, 0, 0);
+    const TabelaDaLei* t = contasTabelaDaLei(20270101);
+    conferir("a TAR social da energia tri, cheia, 6,9 kVA",
+             contasTarDaEnergia(t, 6900, TARIFARIO_TRI_HORARIO, 2, true), -1660000, 0);
+    conferir("sem TAR social a 10,35 kVA",
+             contasTarDaEnergia(t, 10350, TARIFARIO_SIMPLES, 0, true) == CONTAS_SEM_VALOR ? 1 : 0, 1, 0);
+    conferir("sem simples acima de 20,7 kVA",
+             contasTarDaEnergia(t, 27600, TARIFARIO_SIMPLES, 0, false) == CONTAS_SEM_VALOR ? 1 : 0, 1, 0);
+  }
+
+  texto("Montar o tarifário");
+  fim();
+  {
+    const TabelaDaLei* t = contasTabelaDaLei(20270101);
+    ClienteDoDinheiro  cli = {};
+    cli.ivaReduzidoKwh30Dias = 200;
+    cli.tabela               = 20270101;
+
+    //  Uma oferta só com o total, sem IVA (EDP Digital simples).
+    PotenciaDoTarifario p = {};
+    p.kvaMilesimos        = 3450;
+    p.tar                 = c(0, 6);           // a taxa da TAR até 3,45 kVA
+    p.total               = c(28910000, 23);   // 0,2891 €/dia
+    EnergiaDoTarifario e  = {};
+    e.periodo[0].total    = ck(14200000, 23, 6);   // 0,1420 €/kWh
+    ConsumoFixo k         = {};
+
+    //  Até 3,45 kVA a TAR sai da tabela e paga a reduzida: 30 dias sem
+    //  consumo, 0,1618 × 30 × 1,06 + 0,1273 × 30 × 1,23 = 9,84 €.
+    contasMontarConsumo(TARIFARIO_SIMPLES, p, e, true, cli, t, k);
+    AcumuladorDaFatura f;
+    contasComecar(f);
+    contasSomarConsumo(f, k, energia(30, 0, 0, 0, 0, 0));
+    conferir("3,45 kVA com a TAR separada, em cêntimos", contasEmCentimos(contasFechar(f).total), 984, 0);
+    //  O mesmo, como tarifário do cliente: fica como ele o escreveu, 10,67 €.
+    contasMontarConsumo(TARIFARIO_SIMPLES, p, e, false, cli, t, k);
+    contasComecar(f);
+    contasSomarConsumo(f, k, energia(30, 0, 0, 0, 0, 0));
+    conferir("3,45 kVA do cliente, em cêntimos", contasEmCentimos(contasFechar(f).total), 1067, 0);
+
+    //  A tarifa social a 6,9 kVA: sai a TAR normal e entra a social, na
+    //  potência (0,5780 − 0,3236 + 0,1035) e na energia (0,1420 − 0,0457 − 0,0042).
+    p.kvaMilesimos   = 6900;
+    p.tar            = c(0, 23);
+    p.total          = c(57800000, 23);
+    cli.tarifaSocial = true;
+    contasMontarConsumo(TARIFARIO_SIMPLES, p, e, true, cli, t, k);
+    conferir("a potência com a TAR social", k.potenciaTotal.valor, 35790000, 0);
+    conferir("a energia com a TAR social", k.energia[0].total.valor, 9210000, 0);
+    //  No tarifário do cliente não se troca: a fatura já traz o desconto.
+    contasMontarConsumo(TARIFARIO_SIMPLES, p, e, false, cli, t, k);
+    conferir("o do cliente sem troca", k.potenciaTotal.valor, 57800000, 0);
+
+    //  Assumir os valores mais recentes, com uma tabela mais nova do que a
+    //  dele: a TAR que escreveu e os valores da lei passam aos da tabela.
+    cli.tarifaSocial        = false;
+    cli.assumirMaisRecentes = true;
+    cli.tabela              = 20260101;
+    cli.empresa             = true;
+    cli.pagaDgeg            = true;
+    cli.dgeg                = c(7000000, 23);
+    cli.pagaCav             = true;
+    cli.cav                 = aoDia(c(1, 6));
+    cli.pagaIec             = false;
+    p.separarTar            = true;
+    p.tar                   = c(12700000, 23);
+    p.fornecedor            = c(8830000, 23);
+    contasMontarConsumo(TARIFARIO_SIMPLES, p, e, false, cli, t, k);
+    conferir("a TAR do cliente passa à da tabela", k.potenciaTar.valor, 32360000, 0);
+    conferir("a DGEG de empresa", k.dgeg.valor, 35000000, 0);
+    conferir("a contribuição audiovisual ao dia", k.cav.valor, CAV_DIA, 0);
+    conferir("o IEC que não paga fica a zero", k.iec.valor, 0, 0);
+    //  Sem assumir, fica tudo como ele escreveu.
+    cli.assumirMaisRecentes = false;
+    contasMontarConsumo(TARIFARIO_SIMPLES, p, e, false, cli, t, k);
+    conferir("sem assumir, a TAR dele", k.potenciaTar.valor, 12700000, 0);
+    conferir("sem assumir, a DGEG dele", k.dgeg.valor, 7000000, 0);
+
+    //  Acima de 6,9 kVA não há IVA reduzido no consumo.
+    p.kvaMilesimos = 10350;
+    contasMontarConsumo(TARIFARIO_SIMPLES, p, e, false, cli, t, k);
+    conferir("o limite a 10,35 kVA", k.ivaReduzidoKwh30Dias, 0, 0);
+
+    //  A repartição numa oferta só com "incluir nas ofertas".
+    cli.pagaReparticaoKwh    = true;
+    cli.reparticaoKwh        = ck(206660, 23, 6);
+    cli.reparticaoNasOfertas = false;
+    contasMontarConsumo(TARIFARIO_SIMPLES, p, e, true, cli, t, k);
+    conferir("a repartição fora da oferta", k.tarifaSocialKwh.valor, 0, 0);
+    contasMontarConsumo(TARIFARIO_SIMPLES, p, e, false, cli, t, k);
+    conferir("a repartição no do cliente", k.tarifaSocialKwh.valor, 206660, 0);
+  }
+
+  texto("O excedente e as combinações");
+  fim();
+  {
+    const CustoDoTarifario atual = c(6000000, 23);
+    conferir("o IVA do excedente de uma oferta é o do atual",
+             contasPrecoDoExcedente(c(5000000, 0), true, &atual).ivaPct, 2300, 0);
+    conferir("sem atual, 0 %", contasPrecoDoExcedente(c(5000000, 0), true, nullptr).ivaPct, 0, 0);
+    conferir("o do cliente fica com a dele", contasPrecoDoExcedente(c(5000000, 6), false, &atual).ivaPct, 600, 0);
+    conferir("duas partes sozinhas combinam", contasCombinam(false, false, false, false) ? 1 : 0, 1, 0);
+    conferir("um consumo que depende, sem o excedente dele", contasCombinam(true, false, false, false) ? 1 : 0, 0, 0);
+    conferir("um consumo que depende, sem excedente", contasCombinam(true, false, true, true) ? 1 : 0, 0, 0);
+    conferir("um excedente que depende, com outro consumo", contasCombinam(false, true, false, false) ? 1 : 0, 0, 0);
+    conferir("o par obrigatório", contasCombinam(true, true, true, false) ? 1 : 0, 1, 0);
   }
 
   texto(falhas == 0 ? "Tudo certo." : "Há falhas.");

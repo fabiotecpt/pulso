@@ -12,14 +12,19 @@
 //  OS TARIFÁRIOS
 //    O local é do cliente: até DIN_MAXIMO_DE_LOCAIS, com os dois atuais, e
 //    grava-se pela rota do dinheiro, que o valida inteiro antes de o gravar.
-//    O remoto é do servidor: substitui-se inteiro, traz as regiões de cada
-//    tarifário, e os de outra região deitam-se fora ao ler. Os dois têm o
-//    mesmo formato (versao_esquema 4). Uma parte indexada lê-se, mas fica fora
-//    das contas.
+//    O remoto é do servidor: substitui-se inteiro, só com ofertas, cada uma
+//    com as regiões e as potências numa lista, cada potência a apontar para a
+//    sua energia; as de outra região deitam-se fora ao ler. O local tem o
+//    cliente (os dois atuais, casa ou empresa, o IVA reduzido, a tarifa
+//    social, a repartição), os valores da lei dele e os tarifários, com uma
+//    potência cada (versao_esquema 5). Uma parte indexada lê-se, mas fica fora
+//    das contas. As potências são só as da lei (a tabela_da_lei.h).
 //
-//  AS CONTAS são as do contas_do_dinheiro.h. O atual do consumo conta-se no
+//  AS CONTAS são as do contas_do_dinheiro.h, que também monta cada tarifário
+//  com a tabela da lei da data das contas. O atual do consumo conta-se no
 //  ciclo do contador (9006); os outros bi e tri-horários, nos dois ciclos,
-//  porque o preço não muda com o ciclo e os baldes existem nos dois.
+//  porque o preço não muda com o ciclo e os baldes existem nos dois. Uma
+//  oferta entra só na potenciaContratada (9004).
 //
 //  A OPÇÃO DO ATUAL DO CONSUMO é a opção tarifária da erse (10007): a erse
 //  lê-a pela dinheiroOpcaoDoAtualDoConsumo, e o dinheiro acorda-a quando muda.
@@ -63,7 +68,8 @@ static const int64_t DIN_CONTAS_DE_MINUTO_MS = 60000LL;
 
 static const uint8_t DIN_MAXIMO_DE_LOCAIS  = 10;
 static const uint8_t DIN_MAXIMO_DE_REMOTOS = 30;
-static const uint8_t DIN_VERSAO_DO_ESQUEMA = 4;
+static const uint8_t DIN_VERSAO_DO_ESQUEMA = 5;
+static const uint8_t DIN_MAXIMO_DE_ENERGIAS = 4;   // por oferta
 
 //  O tamanho máximo de cada ficheiro: 10 tarifários tri-horários escritos com
 //  espaços não chegam aos 24 KB; o remoto tem lugar para 30.
@@ -78,7 +84,6 @@ static const size_t DIN_DATA_MAXIMA = 10;   // AAAA-MM-DD, ou vazia
 //  contas: nenhum preço passa dos 10 000 €, nenhum IVA dos 100 %.
 static const double DIN_PRECO_MAXIMO  = 10000.0;
 static const double DIN_IVA_MAXIMO    = 100.0;
-static const double DIN_KVA_MAXIMO    = 1000.0;
 static const double DIN_LIMITE_MAXIMO = 100000.0;   // kWh em 30 dias
 
 static const uint8_t DIN_FICHEIRO_LOCAL  = 1;   // nos logs
@@ -105,46 +110,40 @@ static const ModeloDaRegiao DIN_MODELOS[] = {
     {REGIAO_ACORES,     4.0, 16.0},
 };
 
-//  Os escalões da BTN e os da BTE até 41,4 kVA; qualquer outra potência
-//  escreve-se à mão.
-static const double DIN_ESCALOES_KVA[] = {1.15, 2.3, 3.45, 4.6, 5.75, 6.9, 10.35, 13.8,
-                                          17.25, 20.7, 27.6, 34.5, 41.4};
-
-//  Até esta potência, a TAR da potência paga a taxa reduzida e o
-//  comercializador a normal: as duas vêm à parte.
-static const double DIN_TAR_DA_POTENCIA_REDUZIDA_ATE_KVA = 3.45;
-//  O limite do IVA reduzido no consumo, e a potência até onde se aplica.
+//  O limite do IVA reduzido no consumo, em kWh por 30 dias, de partida.
 static const double DIN_IVA_REDUZIDO_KWH_30_DIAS = 200.0;
-static const double DIN_IVA_REDUZIDO_ATE_KVA     = 6.9;
-//  A DGEG, ao mês: até 6,9 kVA e acima.
-static const double DIN_DGEG_ATE_KVA       = 6.9;
-static const double DIN_DGEG_ATE           = 0.07;
-static const double DIN_DGEG_ACIMA         = 0.35;
-//  A contribuição audiovisual, ao mês, à taxa reduzida.
-static const double DIN_CAV_AO_MES         = 2.85;
-//  O IEC, por kWh, à taxa normal.
-static const double DIN_IEC_EUR_KWH        = 0.001;
-//  A repartição dos custos da Tarifa Social, por kWh.
-static const double DIN_TARIFA_SOCIAL_KWH  = 0.0020666;
+//  A repartição dos custos da Tarifa Social, por kWh, de partida.
+static const double DIN_TARIFA_SOCIAL_KWH = 0.0020666;
+//  A TAR, a DGEG, a contribuição audiovisual e o IEC estão na tabela da lei
+//  (contasTabelaDaLei), com as potências.
 
 // ---------------------------------------------------------------------------
 //  Os tarifários em memória
 // ---------------------------------------------------------------------------
 
+//  Um tarifário do cliente tem uma potência e uma energia; uma oferta (um
+//  remoto) tem as potências da lei que quiser, cada uma com a sua energia.
 struct TarifarioDoDinheiro {
-  char              nome[DIN_NOME_MAXIMO + 1];
-  bool              atualDoConsumo;
-  bool              atualDoExcedente;
-  bool              temConsumo;
-  bool              consumoDepende;    // só vale em par com o excedente do mesmo tarifário
-  bool              consumoIndexado;   // ainda não se calcula
-  OpcaoDoTarifario  opcao;             // também num consumo indexado
-  ConsumoFixo       consumo;           // só num consumo fixo
-  bool              temExcedente;
-  bool              excedenteDepende;
-  bool              excedenteIndexado;
-  CustoDoTarifario  excedente;         // só num excedente fixo
+  char                nome[DIN_NOME_MAXIMO + 1];
+  bool                oferta;            // um remoto
+  bool                atualDoConsumo;
+  bool                atualDoExcedente;
+  bool                temConsumo;
+  bool                consumoDepende;    // só vale em par com o excedente do mesmo tarifário
+  bool                consumoIndexado;   // ainda não se calcula
+  OpcaoDoTarifario    opcao;             // também num consumo indexado
+  uint8_t             energias;          // só num consumo fixo
+  uint8_t             potencias;
+  EnergiaDoTarifario  energia[DIN_MAXIMO_DE_ENERGIAS];
+  PotenciaDoTarifario potencia[CONTAS_POTENCIAS_DA_TABELA];
+  bool                temExcedente;
+  bool                excedenteDepende;
+  bool                excedenteIndexado;
+  CustoDoTarifario    excedente;         // só num excedente fixo; numa oferta, a taxa vem do cliente
 };
+
+//  O cliente e os valores da lei dele, do ficheiro local.
+static ClienteDoDinheiro dinCliente = {};
 
 //  Na PSRAM: os locais e os remotos, um a seguir ao outro.
 static const uint8_t DIN_MAXIMO_DE_TARIFARIOS = DIN_MAXIMO_DE_LOCAIS + DIN_MAXIMO_DE_REMOTOS;
@@ -177,19 +176,22 @@ enum RecusaDosTarifarios : uint8_t {
   DIN_RECUSA_CUSTO,
   DIN_RECUSA_POTENCIA,
   DIN_RECUSA_ATUAL_SEM_A_PARTE,
-  DIN_RECUSA_DOIS_ATUAIS,
   DIN_RECUSA_REGIOES,
   DIN_RECUSA_GRANDE_DEMAIS,
   DIN_RECUSA_DEPENDE_SEM_A_OUTRA,
   DIN_RECUSA_SEM_MEMORIA,
+  DIN_RECUSA_CLIENTE,
+  DIN_RECUSA_LEI,
+  DIN_RECUSA_UMA_POTENCIA,
+  DIN_RECUSA_ENERGIAS,
   DIN_NUMERO_DE_MOTIVOS
 };
 
 static const char* const DIN_TEXTO_DO_MOTIVO[DIN_NUMERO_DE_MOTIVOS] = {
     "aceite",
     "não é JSON válido",
-    "a versao_esquema não é a 4",
-    "falta a lista tarifarios",
+    "a versao_esquema não é a 5",
+    "falta a lista tarifarios, ou a ofertas no remoto",
     "tarifários a mais",
     "nome vazio ou com mais de 64 bytes",
     "data ou nota compridas demais",
@@ -197,13 +199,16 @@ static const char* const DIN_TEXTO_DO_MOTIVO[DIN_NUMERO_DE_MOTIVOS] = {
     "tipo que não é fixo nem indexado",
     "opção que não é simples, bi_horario nem tri_horario",
     "um custo em falta ou fora dos limites",
-    "potência em falta ou fora dos limites",
-    "marcado como atual numa parte que não tem",
-    "dois atuais do consumo, ou dois do excedente",
+    "potência em falta, repetida ou que não é da lei",
+    "um atual que não existe, ou numa parte que o tarifário não tem",
     "remoto sem a lista regioes",
     "ficheiro grande demais",
     "uma parte depende das duas, e falta a outra",
     "sem memória para o ler",
+    "o cliente em falta ou inválido",
+    "os valores da lei em falta ou inválidos",
+    "um tarifário do cliente com mais de uma potência ou energia",
+    "as energias em falta, a mais, ou uma potência que aponta para fora delas",
 };
 
 // ---------------------------------------------------------------------------
@@ -276,16 +281,24 @@ static bool dinNumero(JsonVariantConst v, double minimo, double maximo, double& 
   return isfinite(destino) && destino >= minimo && destino <= maximo;
 }
 
-//  Um custo: o valor, se o IVA está incluído, a taxa, e a reduzida e a
-//  cobrança onde as há.
-static bool dinLerCusto(JsonVariantConst o, CustoDoTarifario& k, bool comReduzido, bool comCobranca) {
+//  Um preço: a TAR pode ser negativa (a social da energia); o resto não.
+static bool dinPreco(JsonVariantConst v, bool podeSerNegativo, int64_t& destino) {
+  double valor = 0;
+  if (!dinNumero(v, podeSerNegativo ? -DIN_PRECO_MAXIMO : 0, DIN_PRECO_MAXIMO, valor)) return false;
+  destino = contasParaOitoCasas(valor);
+  return true;
+}
+
+//  Um custo do cliente: o valor, se o IVA está incluído, a taxa, e a reduzida
+//  e a cobrança onde as há.
+static bool dinLerCusto(JsonVariantConst o, CustoDoTarifario& k, bool comReduzido, bool comCobranca,
+                        bool podeSerNegativo = false) {
   k = CustoDoTarifario{};
   if (!o.is<JsonObjectConst>()) return false;
-  double valor = 0, iva = 0;
-  if (!dinNumero(o["valor"], 0, DIN_PRECO_MAXIMO, valor)) return false;
+  double iva = 0;
+  if (!dinPreco(o["valor"], podeSerNegativo, k.valor)) return false;
   if (!dinNumero(o["iva_pct"], 0, DIN_IVA_MAXIMO, iva)) return false;
   if (!o["iva_incluido"].is<bool>()) return false;
-  k.valor       = contasParaOitoCasas(valor);
   k.ivaPct      = contasParaCentesimos(iva);
   k.ivaIncluido = o["iva_incluido"].as<bool>();
   if (comReduzido) {
@@ -301,6 +314,30 @@ static bool dinLerCusto(JsonVariantConst o, CustoDoTarifario& k, bool comReduzid
     else return false;
   }
   return true;
+}
+
+//  Um custo que o cliente pode não pagar: null é "não paga".
+static bool dinLerCustoQueSePaga(JsonVariantConst o, bool& paga, CustoDoTarifario& k, bool comReduzido,
+                                 bool comCobranca) {
+  paga = !o.isNull();
+  if (!paga) {
+    k = CustoDoTarifario{};
+    return true;
+  }
+  return dinLerCusto(o, k, comReduzido, comCobranca);
+}
+
+//  Um preço de uma oferta: só o número; o IVA vem da região, e se vem
+//  incluído diz-o a energia ou a potência.
+static void dinCustoDaOferta(CustoDoTarifario& k, int64_t valor, bool incluido, uint16_t iva, int32_t reduzido) {
+  k             = CustoDoTarifario{};
+  k.valor       = valor;
+  k.ivaIncluido = incluido;
+  k.ivaPct      = iva;
+  if (reduzido >= 0) {
+    k.temReduzido    = true;
+    k.ivaReduzidoPct = (uint16_t)reduzido;
+  }
 }
 
 static bool dinLerOpcao(const char* texto, OpcaoDoTarifario& opcao) {
@@ -323,45 +360,115 @@ static const char* dinNomeDoPeriodo(OpcaoDoTarifario opcao, uint8_t p) {
   }
 }
 
-//  O bloco fixo do consumo: a potência, a energia de cada período e as taxas.
-static RecusaDosTarifarios dinLerConsumoFixo(JsonObjectConst f, OpcaoDoTarifario opcao, ConsumoFixo& c) {
-  c       = ConsumoFixo{};
-  c.opcao = opcao;
+//  As taxas de IVA da região, em centésimos.
+struct IvaDaRegiao {
+  uint16_t reduzido;
+  uint16_t normal;
+};
 
-  JsonObjectConst pot = f["potencia"];
-  double          kva = 0;
-  if (pot.isNull() || !dinNumero(pot["kva"], 0.001, DIN_KVA_MAXIMO, kva) || !pot["separar_tar"].is<bool>()) {
-    return DIN_RECUSA_POTENCIA;
-  }
-  c.kvaMilesimos         = (uint32_t)contasArredondar(kva * 1000.0);
-  c.separarTarDaPotencia = pot["separar_tar"].as<bool>();
-  if (!dinLerCusto(pot["tar"], c.potenciaTar, false, false) ||
-      !dinLerCusto(pot["fornecedor"], c.potenciaFornecedor, false, false) ||
-      !dinLerCusto(pot["total"], c.potenciaTotal, false, false)) {
-    return DIN_RECUSA_POTENCIA;
-  }
+static IvaDaRegiao dinIvaDe(Regiao regiao) {
+  const ModeloDaRegiao& m = dinModeloDe(regiao);
+  return {contasParaCentesimos(m.ivaReduzidoPct), contasParaCentesimos(m.ivaNormalPct)};
+}
 
-  JsonObjectConst en = f["energia_eur_kwh"];
-  if (en.isNull() || !en["separar_tar"].is<bool>()) return DIN_RECUSA_CUSTO;
-  c.separarTarDaEnergia = en["separar_tar"].as<bool>();
-  for (uint8_t p = 0; p < contasPeriodosDaOpcao(opcao); p++) {
-    JsonObjectConst periodo = en[dinNomeDoPeriodo(opcao, p)];
-    if (periodo.isNull() || !dinLerCusto(periodo["tar"], c.energia[p].tar, true, false) ||
-        !dinLerCusto(periodo["fornecedor"], c.energia[p].fornecedor, true, false) ||
-        !dinLerCusto(periodo["total"], c.energia[p].total, true, false)) {
-      return DIN_RECUSA_CUSTO;
+//  Uma energia: em cada período, a TAR e o comercializador, ou o total. No
+//  cliente, cada um é um custo com a sua taxa; numa oferta, só o número, com
+//  as taxas da região.
+static bool dinLerEnergia(JsonObjectConst o, OpcaoDoTarifario opcao, bool oferta, const IvaDaRegiao& iva,
+                          EnergiaDoTarifario& e) {
+  e = EnergiaDoTarifario{};
+  if (o.isNull() || !o["separar_tar"].is<bool>()) return false;
+  e.separarTar        = o["separar_tar"].as<bool>();
+  const bool incluido = o["iva_incluido"] | false;
+  if (oferta && !o["iva_incluido"].is<bool>()) return false;
+  for (uint8_t q = 0; q < contasPeriodosDaOpcao(opcao); q++) {
+    JsonObjectConst per = o[dinNomeDoPeriodo(opcao, q)];
+    if (per.isNull()) return false;
+    PrecoDaEnergia& pe = e.periodo[q];
+    if (oferta) {
+      int64_t a = 0, b = 0;
+      if (e.separarTar) {
+        if (!dinPreco(per["tar"], true, a) || !dinPreco(per["fornecedor"], false, b)) return false;
+        dinCustoDaOferta(pe.tar, a, incluido, iva.normal, iva.reduzido);
+        dinCustoDaOferta(pe.fornecedor, b, incluido, iva.normal, iva.reduzido);
+      } else {
+        if (!dinPreco(per["total"], false, a)) return false;
+        dinCustoDaOferta(pe.total, a, incluido, iva.normal, iva.reduzido);
+      }
+    } else if (e.separarTar) {
+      if (!dinLerCusto(per["tar"], pe.tar, true, false, true) ||
+          !dinLerCusto(per["fornecedor"], pe.fornecedor, true, false)) {
+        return false;
+      }
+    } else if (!dinLerCusto(per["total"], pe.total, true, false)) {
+      return false;
     }
   }
+  return true;
+}
 
-  double limite = 0;
-  if (!dinNumero(f["iva_reduzido_kwh_30dias"], 0, DIN_LIMITE_MAXIMO, limite)) return DIN_RECUSA_CUSTO;
-  c.ivaReduzidoKwh30Dias = (uint32_t)contasArredondar(limite);
+//  Uma potência: a da lei, a energia que usa, e a TAR e o comercializador, ou
+//  o total, por dia. A taxa da TAR fica sempre na tar: a reduzida até
+//  3,45 kVA, numa oferta.
+static bool dinLerPotencia(JsonObjectConst o, bool oferta, const IvaDaRegiao& iva, PotenciaDoTarifario& p) {
+  p          = PotenciaDoTarifario{};
+  double kva = 0;
+  if (o.isNull() || !dinNumero(o["kva"], 0.001, 1000.0, kva) || !o["separar_tar"].is<bool>()) return false;
+  p.kvaMilesimos = (uint32_t)contasArredondar(kva * 1000.0);
+  if (!contasPotenciaDaLei(p.kvaMilesimos)) return false;
+  double energia = 0;
+  if (!dinNumero(o["energia"], 0, DIN_MAXIMO_DE_ENERGIAS - 1, energia)) return false;
+  p.energia    = (uint8_t)energia;
+  p.separarTar = o["separar_tar"].as<bool>();
+  if (oferta) {
+    if (!o["iva_incluido"].is<bool>()) return false;
+    const bool     incluido = o["iva_incluido"].as<bool>();
+    const uint16_t daTar = (p.kvaMilesimos <= CONTAS_TAR_SEPARADA_ATE_KVA) ? iva.reduzido : iva.normal;
+    int64_t        a = 0, b = 0;
+    if (p.separarTar) {
+      if (!dinPreco(o["tar"], false, a) || !dinPreco(o["fornecedor"], false, b)) return false;
+    } else if (!dinPreco(o["total"], false, a)) {
+      return false;
+    }
+    dinCustoDaOferta(p.tar, p.separarTar ? a : 0, incluido, daTar, -1);
+    dinCustoDaOferta(p.fornecedor, p.separarTar ? b : 0, incluido, iva.normal, -1);
+    dinCustoDaOferta(p.total, p.separarTar ? 0 : a, incluido, iva.normal, -1);
+    return true;
+  }
+  if (p.separarTar) {
+    return dinLerCusto(o["tar"], p.tar, false, false) && dinLerCusto(o["fornecedor"], p.fornecedor, false, false);
+  }
+  return dinLerCusto(o["total"], p.total, false, false);
+}
 
-  if (!dinLerCusto(f["dgeg"], c.dgeg, false, true) || !dinLerCusto(f["cav"], c.cav, false, true) ||
-      !dinLerCusto(f["iec_eur_kwh"], c.iec, false, false) ||
-      !dinLerCusto(f["tarifa_social_eur_kwh"], c.tarifaSocialKwh, true, false) ||
-      !dinLerCusto(f["tarifa_social_eur_dia"], c.tarifaSocialDia, false, false)) {
-    return DIN_RECUSA_CUSTO;
+//  O bloco fixo do consumo: as energias e as potências. Um tarifário do
+//  cliente tem uma de cada.
+static RecusaDosTarifarios dinLerConsumoFixo(JsonObjectConst f, bool oferta, const IvaDaRegiao& iva,
+                                             TarifarioDoDinheiro& t) {
+  JsonArrayConst energias  = f["energias"];
+  JsonArrayConst potencias = f["potencias"];
+  if (energias.isNull() || energias.size() == 0 || energias.size() > DIN_MAXIMO_DE_ENERGIAS) {
+    return DIN_RECUSA_ENERGIAS;
+  }
+  if (potencias.isNull() || potencias.size() == 0 || potencias.size() > CONTAS_POTENCIAS_DA_TABELA) {
+    return DIN_RECUSA_POTENCIA;
+  }
+  if (!oferta && (energias.size() != 1 || potencias.size() != 1)) return DIN_RECUSA_UMA_POTENCIA;
+
+  t.energias = 0;
+  for (JsonVariantConst v : energias) {
+    if (!dinLerEnergia(v, t.opcao, oferta, iva, t.energia[t.energias])) return DIN_RECUSA_CUSTO;
+    t.energias++;
+  }
+  t.potencias = 0;
+  for (JsonVariantConst v : potencias) {
+    PotenciaDoTarifario& p = t.potencia[t.potencias];
+    if (!dinLerPotencia(v, oferta, iva, p)) return DIN_RECUSA_POTENCIA;
+    if (p.energia >= t.energias) return DIN_RECUSA_ENERGIAS;
+    for (uint8_t i = 0; i < t.potencias; i++) {
+      if (t.potencia[i].kvaMilesimos == p.kvaMilesimos) return DIN_RECUSA_POTENCIA;
+    }
+    t.potencias++;
   }
   return DIN_RECUSA_NENHUMA;
 }
@@ -379,12 +486,14 @@ static bool dinCopiarTexto(JsonVariantConst v, char* destino, size_t maximo, boo
   return true;
 }
 
-//  Um tarifário. Num remoto, a região diz se fica: o "fica" sai a falso, sem
-//  recusa, quando é de outra região.
-static RecusaDosTarifarios dinLerTarifario(JsonObjectConst o, bool remoto, const char* regiao, TarifarioDoDinheiro& t,
-                                      bool& fica, uint8_t& indexadas) {
-  t    = TarifarioDoDinheiro{};
-  fica = true;
+//  Um tarifário, ou uma oferta. Numa oferta, a região diz se fica: o "fica"
+//  sai a falso, sem recusa, quando é de outra região.
+static RecusaDosTarifarios dinLerTarifario(JsonObjectConst o, bool oferta, const char* regiao,
+                                           const IvaDaRegiao& iva, TarifarioDoDinheiro& t, bool& fica,
+                                           uint8_t& indexadas) {
+  t        = TarifarioDoDinheiro{};
+  t.oferta = oferta;
+  fica     = true;
   if (!dinCopiarTexto(o["nome"], t.nome, DIN_NOME_MAXIMO, false)) return DIN_RECUSA_NOME;
   if (!dinCopiarTexto(o["data"], nullptr, DIN_DATA_MAXIMA, true) ||
       !dinCopiarTexto(o["nota"], nullptr, DIN_NOTA_MAXIMA, true)) {
@@ -408,7 +517,7 @@ static RecusaDosTarifarios dinLerTarifario(JsonObjectConst o, bool remoto, const
     } else if (strcmp(tipo, "fixo") == 0) {
       JsonObjectConst fixo = consumo["fixo"];
       if (fixo.isNull()) return DIN_RECUSA_CUSTO;
-      const RecusaDosTarifarios m = dinLerConsumoFixo(fixo, t.opcao, t.consumo);
+      const RecusaDosTarifarios m = dinLerConsumoFixo(fixo, oferta, iva, t);
       if (m != DIN_RECUSA_NENHUMA) return m;
     } else {
       return DIN_RECUSA_TIPO;
@@ -422,7 +531,17 @@ static RecusaDosTarifarios dinLerTarifario(JsonObjectConst o, bool remoto, const
       t.excedenteIndexado = true;
       indexadas++;
     } else if (strcmp(tipo, "fixo") == 0) {
-      if (!dinLerCusto(excedente["fixo"], t.excedente, false, false)) return DIN_RECUSA_CUSTO;
+      JsonObjectConst fixo = excedente["fixo"];
+      if (oferta) {
+        //  A taxa do excedente de uma oferta é a do cliente: entra nas contas.
+        int64_t valor = 0;
+        if (fixo.isNull() || !dinPreco(fixo["valor"], false, valor) || !fixo["iva_incluido"].is<bool>()) {
+          return DIN_RECUSA_CUSTO;
+        }
+        dinCustoDaOferta(t.excedente, valor, fixo["iva_incluido"].as<bool>(), 0, -1);
+      } else if (!dinLerCusto(fixo, t.excedente, false, false)) {
+        return DIN_RECUSA_CUSTO;
+      }
     } else {
       return DIN_RECUSA_TIPO;
     }
@@ -433,29 +552,81 @@ static RecusaDosTarifarios dinLerTarifario(JsonObjectConst o, bool remoto, const
     return DIN_RECUSA_DEPENDE_SEM_A_OUTRA;
   }
 
-  if (remoto) {
-    //  Os remotos não são atuais: o cliente marca-o, e a página copia-o para
-    //  os locais.
+  if (oferta) {
     JsonArrayConst regioes = o["regioes"];
     if (regioes.isNull() || regioes.size() == 0) return DIN_RECUSA_REGIOES;
     fica = false;
     for (JsonVariantConst r : regioes) {
       if (r.is<const char*>() && regiao != nullptr && strcmp(r.as<const char*>(), regiao) == 0) fica = true;
     }
-  } else {
-    t.atualDoConsumo   = o["atual_consumo"] | false;
-    t.atualDoExcedente = o["atual_excedente"] | false;
-    if ((t.atualDoConsumo && !t.temConsumo) || (t.atualDoExcedente && !t.temExcedente)) {
-      return DIN_RECUSA_ATUAL_SEM_A_PARTE;
-    }
   }
   return DIN_RECUSA_NENHUMA;
 }
 
+//  Uma data AAAA-MM-DD para AAAAMMDD; vazia é 0.
+static bool dinLerData(JsonVariantConst v, int32_t& destino) {
+  destino = 0;
+  if (v.isNull()) return true;
+  if (!v.is<const char*>()) return false;
+  const char* t = v.as<const char*>();
+  if (t[0] == '\0') return true;
+  int a = 0, m = 0, d = 0;
+  if (strlen(t) != 10 || sscanf(t, "%4d-%2d-%2d", &a, &m, &d) != 3 || m < 1 || m > 12 || d < 1 || d > 31) {
+    return false;
+  }
+  destino = a * 10000 + m * 100 + d;
+  return true;
+}
+
+//  O cliente e os valores da lei dele, do ficheiro local.
+static RecusaDosTarifarios dinLerCliente(JsonObjectConst cli, JsonObjectConst lei, ClienteDoDinheiro& c) {
+  c = ClienteDoDinheiro{};
+  if (cli.isNull() || !cli["empresa"].is<bool>() || !cli["assumir_valores_mais_recentes"].is<bool>()) {
+    return DIN_RECUSA_CLIENTE;
+  }
+  c.empresa             = cli["empresa"].as<bool>();
+  c.assumirMaisRecentes = cli["assumir_valores_mais_recentes"].as<bool>();
+  double limite         = 0;
+  if (!dinNumero(cli["iva_reduzido_kwh_30dias"], 0, DIN_LIMITE_MAXIMO, limite)) return DIN_RECUSA_CLIENTE;
+  c.ivaReduzidoKwh30Dias = (uint32_t)contasArredondar(limite);
+  //  Enquanto não respondeu (null), conta como sem tarifa social.
+  JsonVariantConst ts = cli["tarifa_social"];
+  if (!ts.isNull() && !ts.is<bool>()) return DIN_RECUSA_CLIENTE;
+  c.tarifaSocial = ts | false;
+
+  JsonObjectConst rep = cli["reparticao_tarifa_social"];
+  if (rep.isNull() || !rep["incluir_nas_ofertas"].is<bool>() ||
+      !dinLerCustoQueSePaga(rep["eur_kwh"], c.pagaReparticaoKwh, c.reparticaoKwh, true, false) ||
+      !dinLerCustoQueSePaga(rep["eur_dia"], c.pagaReparticaoDia, c.reparticaoDia, false, false)) {
+    return DIN_RECUSA_CLIENTE;
+  }
+  c.reparticaoNasOfertas = rep["incluir_nas_ofertas"].as<bool>();
+
+  if (lei.isNull() || !dinLerData(lei["tabela"], c.tabela) ||
+      !dinLerCustoQueSePaga(lei["dgeg"], c.pagaDgeg, c.dgeg, false, true) ||
+      !dinLerCustoQueSePaga(lei["cav"], c.pagaCav, c.cav, false, true) ||
+      !dinLerCustoQueSePaga(lei["iec_eur_kwh"], c.pagaIec, c.iec, false, false)) {
+    return DIN_RECUSA_LEI;
+  }
+  return DIN_RECUSA_NENHUMA;
+}
+
+//  Um atual: a posição na lista, ou null.
+static bool dinLerAtual(JsonVariantConst v, int16_t& destino) {
+  destino = -1;
+  if (v.isNull()) return true;
+  double i = 0;
+  if (!dinNumero(v, 0, DIN_MAXIMO_DE_LOCAIS - 1, i) || i != (double)(int)i) return false;
+  destino = (int16_t)i;
+  return true;
+}
+
 //  O ficheiro inteiro, para o destino; tudo ou nada. Corre na tarefa do
-//  dinheiro e na da rota, por isso não toca em nada partilhado.
+//  dinheiro e na da rota, por isso não toca em nada partilhado. O cliente só
+//  existe no local.
 static LeituraDosTarifarios dinLerTarifarios(const char* texto, size_t tamanho, bool remoto, const char* regiao,
-                                             TarifarioDoDinheiro* destino, uint8_t capacidade) {
+                                             const IvaDaRegiao& iva, TarifarioDoDinheiro* destino,
+                                             uint8_t capacidade, ClienteDoDinheiro* cliente) {
   LeituraDosTarifarios r = {DIN_RECUSA_NENHUMA, false, 0, 0, 0, 0};
   JsonDocument         doc;
   if (deserializeJson(doc, texto, tamanho) != DeserializationError::Ok) {
@@ -466,7 +637,7 @@ static LeituraDosTarifarios dinLerTarifarios(const char* texto, size_t tamanho, 
     r.motivo = DIN_RECUSA_VERSAO;
     return r;
   }
-  JsonArrayConst lista = doc["tarifarios"];
+  JsonArrayConst lista = doc[remoto ? "ofertas" : "tarifarios"];
   if (lista.isNull()) {
     r.motivo = DIN_RECUSA_SEM_LISTA;
     return r;
@@ -476,7 +647,19 @@ static LeituraDosTarifarios dinLerTarifarios(const char* texto, size_t tamanho, 
     return r;
   }
 
-  uint8_t atuaisDoConsumo = 0, atuaisDoExcedente = 0;
+  int16_t atualDoConsumo = -1, atualDoExcedente = -1;
+  if (!remoto) {
+    ClienteDoDinheiro c = {};
+    r.motivo = dinLerCliente(doc["cliente"], doc["lei"], c);
+    if (r.motivo == DIN_RECUSA_NENHUMA &&
+        (!dinLerAtual(doc["cliente"]["atual_consumo"], atualDoConsumo) ||
+         !dinLerAtual(doc["cliente"]["atual_excedente"], atualDoExcedente))) {
+      r.motivo = DIN_RECUSA_CLIENTE;
+    }
+    if (r.motivo != DIN_RECUSA_NENHUMA) return r;
+    if (cliente != nullptr) *cliente = c;
+  }
+
   uint8_t indice = 0;
   for (JsonVariantConst v : lista) {
     r.indice = indice++;
@@ -484,10 +667,11 @@ static LeituraDosTarifarios dinLerTarifarios(const char* texto, size_t tamanho, 
       r.motivo = DIN_RECUSA_DEMASIADOS;
       return r;
     }
-    bool                 fica = true;
-    TarifarioDoDinheiro& t    = destino[r.aceites];
-    const RecusaDosTarifarios m    = v.is<JsonObjectConst>() ? dinLerTarifario(v, remoto, regiao, t, fica, r.indexadas)
-                                                         : DIN_RECUSA_NOME;
+    bool                      fica = true;
+    TarifarioDoDinheiro&      t    = destino[r.aceites];
+    const RecusaDosTarifarios m    = v.is<JsonObjectConst>()
+                                         ? dinLerTarifario(v, remoto, regiao, iva, t, fica, r.indexadas)
+                                         : DIN_RECUSA_NOME;
     if (m != DIN_RECUSA_NENHUMA) {
       r.motivo      = m;
       r.doTarifario = true;
@@ -497,18 +681,27 @@ static LeituraDosTarifarios dinLerTarifarios(const char* texto, size_t tamanho, 
       r.deOutraRegiao++;
       continue;
     }
-    if (t.atualDoConsumo) atuaisDoConsumo++;
-    if (t.atualDoExcedente) atuaisDoExcedente++;
     r.aceites++;
   }
-  if (atuaisDoConsumo > 1 || atuaisDoExcedente > 1) r.motivo = DIN_RECUSA_DOIS_ATUAIS;
+
+  //  Os atuais apontam para um tarifário que tenha essa parte.
+  if (!remoto) {
+    if (atualDoConsumo >= r.aceites || atualDoExcedente >= r.aceites ||
+        (atualDoConsumo >= 0 && !destino[atualDoConsumo].temConsumo) ||
+        (atualDoExcedente >= 0 && !destino[atualDoExcedente].temExcedente)) {
+      r.motivo = DIN_RECUSA_ATUAL_SEM_A_PARTE;
+      return r;
+    }
+    if (atualDoConsumo >= 0) destino[atualDoConsumo].atualDoConsumo = true;
+    if (atualDoExcedente >= 0) destino[atualDoExcedente].atualDoExcedente = true;
+  }
   return r;
 }
 
 //  Lê um ficheiro da flash para a memória dos tarifários. Sem ficheiro, ou
 //  recusado, fica sem nenhum, e diz-se porquê.
-static ValidacaoDosTarifarios dinCarregarFicheiro(bool remoto, const char* regiao, uint8_t& quantos,
-                                                  uint8_t& deOutraRegiao, uint8_t& indexadas) {
+static ValidacaoDosTarifarios dinCarregarFicheiro(bool remoto, Regiao regiaoDoMostrador, const char* regiao,
+                                                  uint8_t& quantos, uint8_t& deOutraRegiao, uint8_t& indexadas) {
   quantos = deOutraRegiao = indexadas = 0;
   const char*   nome     = remoto ? FICHEIRO_DOS_TARIFARIOS_REMOTOS : FICHEIRO_DOS_TARIFARIOS_LOCAIS;
   const uint8_t ficheiro = remoto ? DIN_FICHEIRO_REMOTO : DIN_FICHEIRO_LOCAL;
@@ -534,7 +727,9 @@ static ValidacaoDosTarifarios dinCarregarFicheiro(bool remoto, const char* regia
 
   TarifarioDoDinheiro* destino    = dinTarifarios + (remoto ? DIN_MAXIMO_DE_LOCAIS : 0);
   const uint8_t        capacidade = remoto ? DIN_MAXIMO_DE_REMOTOS : DIN_MAXIMO_DE_LOCAIS;
-  const LeituraDosTarifarios r    = dinLerTarifarios(texto, lidos, remoto, regiao, destino, capacidade);
+  ClienteDoDinheiro          cliente = {};
+  const LeituraDosTarifarios r       = dinLerTarifarios(texto, lidos, remoto, regiao, dinIvaDe(regiaoDoMostrador),
+                                                        destino, capacidade, &cliente);
   free(texto);
 
   if (r.motivo != DIN_RECUSA_NENHUMA) {
@@ -542,6 +737,7 @@ static ValidacaoDosTarifarios dinCarregarFicheiro(bool remoto, const char* regia
                 (int32_t)(ficheiro * 10000 + (r.doTarifario ? (r.indice + 1) * 100 : 0) + r.motivo));
     return TARIFARIOS_INVALIDOS;
   }
+  if (!remoto) dinCliente = cliente;
   quantos       = r.aceites;
   deOutraRegiao = r.deOutraRegiao;
   indexadas     = r.indexadas;
@@ -719,6 +915,32 @@ static EnergiaDaConta dinEnergiaNoCiclo(const BaldesDoAmbito& b, CicloHorario ci
   return e;
 }
 
+//  A tabela da lei das contas: a da data delas.
+static const TabelaDaLei* dinTabela = nullptr;
+
+//  O tarifário montado de cada conta: na memória da tarefa, e não na pilha.
+static ConsumoFixo dinConsumoMontado;
+
+//  A potência com que um tarifário entra nas contas: a única de um tarifário
+//  do cliente, e numa oferta a potenciaContratada (9004); −1 se não entra.
+static int8_t dinPotenciaNasContas(const TarifarioDoDinheiro& t, const MundoDoDinheiro& mundo) {
+  if (!t.oferta) return (t.potencias > 0) ? 0 : -1;
+  if (!mundo.temPotencia) return -1;
+  for (uint8_t i = 0; i < t.potencias; i++) {
+    if (t.potencia[i].kvaMilesimos == mundo.potenciaVa) return (int8_t)i;
+  }
+  return -1;
+}
+
+static void dinMontar(const TarifarioDoDinheiro& t, uint8_t potencia, ConsumoFixo& c) {
+  const PotenciaDoTarifario& p = t.potencia[potencia];
+  contasMontarConsumo(t.opcao, p, t.energia[p.energia], t.oferta, dinCliente, dinTabela, c);
+}
+
+//  O preço do excedente de um tarifário nas contas: numa oferta, com a taxa
+//  do atual do excedente.
+static CustoDoTarifario dinPrecoDoExcedente(const TarifarioDoDinheiro& t);
+
 static int64_t dinTotalDoConsumo(const ConsumoFixo& c, const BaldesDoAmbito& b, CicloHorario ciclo, uint16_t dias) {
   AcumuladorDaFatura f;
   contasComecar(f);
@@ -747,13 +969,10 @@ static OpcaoDoExcedente dinOpcoesDoExcedente[DIN_MAXIMO_DE_TARIFARIOS + 1];
 //  Uma parte que depende das duas só combina com a outra parte do seu
 //  tarifário.
 static bool dinCombinam(const OpcaoDoConsumo& oc, const OpcaoDoExcedente& ox) {
-  const TarifarioDoDinheiro& tc = dinTarifarios[oc.tarifario];
-  if (tc.consumoDepende && ox.tarifario != oc.tarifario) return false;
-  if (ox.tarifario != DIN_SEM_EXCEDENTE && dinTarifarios[ox.tarifario].excedenteDepende &&
-      ox.tarifario != oc.tarifario) {
-    return false;
-  }
-  return true;
+  const bool semExcedente = (ox.tarifario == DIN_SEM_EXCEDENTE);
+  return contasCombinam(dinTarifarios[oc.tarifario].consumoDepende,
+                        !semExcedente && dinTarifarios[ox.tarifario].excedenteDepende, ox.tarifario == oc.tarifario,
+                        semExcedente);
 }
 
 //  O resultado de um âmbito, antes de ir para o estado, em 1e-11 €. As
@@ -786,9 +1005,10 @@ static void dinCopiarSubscricao(const EstadoLigacaoRemota& estado, void* context
   *static_cast<bool*>(contexto) = estado.subscricaoAtiva.valorJaExisteFuncao() && estado.subscricaoAtiva.valor;
 }
 
-//  Só é melhor uma alternativa que ganhe mais de um cêntimo (1e9 em 1e-11 €),
-//  como na página.
-static const int64_t DIN_GANHO_MINIMO = 1000000000LL;
+CustoDoTarifario dinPrecoDoExcedente(const TarifarioDoDinheiro& t) {
+  const TarifarioDoDinheiro* ax = dinAtualDoExcedente();
+  return contasPrecoDoExcedente(t.excedente, t.oferta, (ax != nullptr) ? &ax->excedente : nullptr);
+}
 
 static void dinContasDoAmbito(const BaldesDoAmbito& b, uint16_t dias, const MundoDoDinheiro& mundo,
                               bool comAlternativas, ResultadoDoAmbito& r) {
@@ -802,13 +1022,14 @@ static void dinContasDoAmbito(const BaldesDoAmbito& b, uint16_t dias, const Mund
   //  excedente.
   const TarifarioDoDinheiro* ac = dinAtualDoConsumo();
   const TarifarioDoDinheiro* ax = dinAtualDoExcedente();
-  if (ac != nullptr && !ac->consumoIndexado) {
+  if (ac != nullptr && !ac->consumoIndexado && ac->potencias > 0) {
+    dinMontar(*ac, 0, dinConsumoMontado);
     r.temAtualConsumo = true;
-    r.atualConsumo    = dinTotalDoConsumo(ac->consumo, b, cicloDoContador, dias);
+    r.atualConsumo    = dinTotalDoConsumo(dinConsumoMontado, b, cicloDoContador, dias);
   }
   if (comExcedente && ax != nullptr && !ax->excedenteIndexado) {
     r.temAtualExcedente = true;
-    r.atualExcedente    = contasDoExcedente(ax->excedente, b.excedente).valor;
+    r.atualExcedente    = contasDoExcedente(dinPrecoDoExcedente(*ax), b.excedente).valor;
   }
   if (r.temAtualConsumo) {
     r.temAtualTotal = true;
@@ -821,19 +1042,25 @@ static void dinContasDoAmbito(const BaldesDoAmbito& b, uint16_t dias, const Mund
   for (uint8_t i = 0; i < DIN_MAXIMO_DE_TARIFARIOS; i++) {
     if (!dinEntraNasContas(i)) continue;
     const TarifarioDoDinheiro& t = dinTarifarios[i];
-    if (t.temConsumo && !t.consumoIndexado) {
+    //  Uma oferta só entra na potenciaContratada; sem ela, o consumo dela
+    //  fica de fora, como o de outra região.
+    const int8_t potencia = dinPotenciaNasContas(t, mundo);
+    if (t.temConsumo && !t.consumoIndexado && potencia >= 0) {
+      dinMontar(t, (uint8_t)potencia, dinConsumoMontado);
       //  O atual do consumo conta-se só no ciclo do contador, como no par
       //  atual: o ciclo não é do contrato.
       if (t.opcao == TARIFARIO_SIMPLES || t.atualDoConsumo) {
         dinOpcoesDoConsumo[nc++] = {i, t.opcao != TARIFARIO_SIMPLES, cicloDoContador,
-                                    dinTotalDoConsumo(t.consumo, b, cicloDoContador, dias)};
+                                    dinTotalDoConsumo(dinConsumoMontado, b, cicloDoContador, dias)};
       } else {
-        dinOpcoesDoConsumo[nc++] = {i, true, CICLO_DIARIO, dinTotalDoConsumo(t.consumo, b, CICLO_DIARIO, dias)};
-        dinOpcoesDoConsumo[nc++] = {i, true, CICLO_SEMANAL, dinTotalDoConsumo(t.consumo, b, CICLO_SEMANAL, dias)};
+        dinOpcoesDoConsumo[nc++] = {i, true, CICLO_DIARIO,
+                                    dinTotalDoConsumo(dinConsumoMontado, b, CICLO_DIARIO, dias)};
+        dinOpcoesDoConsumo[nc++] = {i, true, CICLO_SEMANAL,
+                                    dinTotalDoConsumo(dinConsumoMontado, b, CICLO_SEMANAL, dias)};
       }
     }
     if (comExcedente && t.temExcedente && !t.excedenteIndexado) {
-      dinOpcoesDoExcedente[nx++] = {i, contasDoExcedente(t.excedente, b.excedente).valor};
+      dinOpcoesDoExcedente[nx++] = {i, contasDoExcedente(dinPrecoDoExcedente(t), b.excedente).valor};
     }
   }
 
@@ -848,7 +1075,7 @@ static void dinContasDoAmbito(const BaldesDoAmbito& b, uint16_t dias, const Mund
         menor = dinOpcoesDoConsumo[c].total;
       }
     }
-    if (achou && r.atualConsumo - menor > DIN_GANHO_MINIMO) {
+    if (achou && r.atualConsumo - menor > CONTAS_GANHO_MINIMO) {
       r.temDiferencaSoConsumo = true;
       r.diferencaSoConsumo    = r.atualConsumo - menor;
     }
@@ -865,7 +1092,7 @@ static void dinContasDoAmbito(const BaldesDoAmbito& b, uint16_t dias, const Mund
         maior = dinOpcoesDoExcedente[x].valor;
       }
     }
-    if (achou && maior - r.atualExcedente > DIN_GANHO_MINIMO) {
+    if (achou && maior - r.atualExcedente > CONTAS_GANHO_MINIMO) {
       r.temDiferencaSoExcedente = true;
       r.diferencaSoExcedente    = maior - r.atualExcedente;
     }
@@ -890,7 +1117,7 @@ static void dinContasDoAmbito(const BaldesDoAmbito& b, uint16_t dias, const Mund
         }
       }
     }
-    if (achou && r.atualTotal - menor > DIN_GANHO_MINIMO) {
+    if (achou && r.atualTotal - menor > CONTAS_GANHO_MINIMO) {
       r.temDiferencaCombinado = true;
       r.diferencaCombinado    = r.atualTotal - menor;
     }
@@ -910,9 +1137,18 @@ static uint32_t dinTempoDeProcessador() {
 }
 
 //  As contas dos dois âmbitos e o aviso da potência.
+//  O atual do consumo montado, para o por hora: refaz-se a cada conta.
+static ConsumoFixo dinConsumoDoAtual;
+static bool        dinTemConsumoDoAtual = false;
+
 static void dinFazerContas(const MundoDoDinheiro& mundo, const EnergiaDoDinheiro& energia, int64_t agoraUtc) {
   vTaskDelay(1);
   const uint32_t inicio = dinTempoDeProcessador();
+
+  dinTabela                     = contasTabelaDaLei(contasDataDeUtc(agoraUtc));
+  const TarifarioDoDinheiro* ac = dinAtualDoConsumo();
+  dinTemConsumoDoAtual          = (ac != nullptr && !ac->consumoIndexado && ac->potencias > 0);
+  if (dinTemConsumoDoAtual) dinMontar(*ac, 0, dinConsumoDoAtual);
 
   ResultadoDoAmbito fatura, estimativa;
   const bool        temDias = energia.temPeriodo;
@@ -974,14 +1210,13 @@ static void dinPorHora(const MundoDoDinheiro& mundo, const EnergiaDoDinheiro& en
 
   Dado<int32_t, false>* consumos[4] = {&d.consumoPorHora, &d.consumoPorHoraL1, &d.consumoPorHoraL2,
                                        &d.consumoPorHoraL3};
-  const TarifarioDoDinheiro* ac = dinAtualDoConsumo();
-  const bool podeConsumo = ac != nullptr && !ac->consumoIndexado && periodo.tem;
-  const uint8_t indice = podeConsumo ? dinIndiceDoPeriodo(ac->opcao, periodo.periodo) : 0;
-  const bool    reduzido = podeConsumo && dinIvaReduzidoAgora(ac->consumo, energia);
+  const bool    podeConsumo = dinTemConsumoDoAtual && periodo.tem;
+  const uint8_t indice      = podeConsumo ? dinIndiceDoPeriodo(dinConsumoDoAtual.opcao, periodo.periodo) : 0;
+  const bool    reduzido    = podeConsumo && dinIvaReduzidoAgora(dinConsumoDoAtual, energia);
   for (uint8_t s = 0; s < 4; s++) {
     const bool fase = (s > 0);
     if (podeConsumo && p.tem[s] && p.watts[s] >= 0 && (!fase || mundo.trifasico)) {
-      consumos[s]->definir((int32_t)contasConsumoPorHora(ac->consumo, indice, reduzido, p.watts[s]));
+      consumos[s]->definir((int32_t)contasConsumoPorHora(dinConsumoDoAtual, indice, reduzido, p.watts[s]));
     } else {
       consumos[s]->semValor();
     }
@@ -989,7 +1224,7 @@ static void dinPorHora(const MundoDoDinheiro& mundo, const EnergiaDoDinheiro& en
 
   const TarifarioDoDinheiro* ax = dinAtualDoExcedente();
   if (mundo.temExportacao && ax != nullptr && !ax->excedenteIndexado && p.tem[0] && p.watts[0] < 0) {
-    d.excedentePorHora.definir((int32_t)contasExcedentePorHora(ax->excedente, -(int64_t)p.watts[0]));
+    d.excedentePorHora.definir((int32_t)contasExcedentePorHora(dinPrecoDoExcedente(*ax), -(int64_t)p.watts[0]));
   } else {
     d.excedentePorHora.semValor();
   }
@@ -1007,12 +1242,12 @@ static void dinCarregar(bool local, bool remoto) {
 
   if (local) {
     uint8_t q = 0, fora = 0, ix = 0;
-    d.validacaoDoFicheiroLocal.definir(dinCarregarFicheiro(false, texto, q, fora, ix));
+    d.validacaoDoFicheiroLocal.definir(dinCarregarFicheiro(false, regiao, texto, q, fora, ix));
     dinLocais = q;
   }
   if (remoto) {
     uint8_t q = 0, fora = 0, ix = 0;
-    d.validacaoDoFicheiroRemoto.definir(dinCarregarFicheiro(true, texto, q, fora, ix));
+    d.validacaoDoFicheiroRemoto.definir(dinCarregarFicheiro(true, regiao, texto, q, fora, ix));
     dinRemotos = q;
     d.tarifariosRemotosDeOutraRegiao.definir(fora);
   }
@@ -1034,18 +1269,20 @@ static void dinCarregar(bool local, bool remoto) {
   if (ax != nullptr) d.nomeDoAtualDoExcedente.definir(ax->nome);
   else d.nomeDoAtualDoExcedente.semValor();
 
+  //  O por hora espera pelas contas, que montam o atual de novo.
+  dinTemConsumoDoAtual = false;
   dinPublicarOpcao();
 }
 
 static void dinAvisoDaPotencia(const MundoDoDinheiro& mundo) {
   const TarifarioDoDinheiro* ac = dinAtualDoConsumo();
-  if (ac == nullptr || ac->consumoIndexado || !mundo.temPotencia) {
+  if (ac == nullptr || ac->consumoIndexado || ac->potencias == 0 || !mundo.temPotencia) {
     dinTrabalho.potenciaDoAtualDifereDaContratada.semValor();
     return;
   }
   //  O tarifário guarda a potência em milésimos de kVA, e o contador em VA:
   //  são a mesma escala.
-  dinTrabalho.potenciaDoAtualDifereDaContratada.definir(ac->consumo.kvaMilesimos != mundo.potenciaVa);
+  dinTrabalho.potenciaDoAtualDifereDaContratada.definir(ac->potencia[0].kvaMilesimos != mundo.potenciaVa);
 }
 
 static SituacaoDoDinheiro dinSituacao(const MundoDoDinheiro& mundo, const EnergiaDoDinheiro& energia) {
@@ -1132,15 +1369,22 @@ static void dinheiroTarefa(void* /*parametro*/) {
 //  As rotas
 // ---------------------------------------------------------------------------
 
-//  Um custo do modelo, no formato do ficheiro.
-static void dinCustoDoModelo(JsonObject o, double valor, double iva, double reduzido = -1, const char* cobranca = nullptr) {
-  o["valor"]        = valor;
-  o["iva_incluido"] = false;
-  o["iva_pct"]      = iva;
-  if (reduzido >= 0) o["iva_reduzido_pct"] = reduzido;
-  if (cobranca != nullptr) o["cobranca"] = cobranca;
+//  Um preço em 1e-8 € para euros, ou null sem valor.
+static void dinEuros(JsonObject o, const char* chave, int64_t preco) {
+  if (preco == CONTAS_SEM_VALOR) o[chave] = nullptr;
+  else o[chave] = (double)preco / 100000000.0;
 }
 
+//  A data AAAAMMDD em AAAA-MM-DD.
+static void dinDataIso(int32_t data, char (&destino)[11]) {
+  snprintf(destino, sizeof(destino), "%04ld-%02ld-%02ld", (long)(data / 10000), (long)(data / 100 % 100),
+           (long)(data % 100));
+}
+
+//  O modelo da região, para a página começar um cliente ou um tarifário: as
+//  taxas de IVA, as fronteiras da lei, os valores de partida e a tabela da lei
+//  de hoje, inteira (a TAR normal e a social de cada potência e de cada
+//  energia, a DGEG de casa e de empresa, a contribuição audiovisual e o IEC).
 static void dinRotaModelo(const PedidoDaRota& /*pedido*/, RespostaDaRota& resposta) {
   Regiao      regiao = REGIAO_CONTINENTE;
   const char* texto  = nullptr;
@@ -1148,39 +1392,59 @@ static void dinRotaModelo(const PedidoDaRota& /*pedido*/, RespostaDaRota& respos
     resposta.erro(503, "a região ainda não está carregada");
     return;
   }
-  const ModeloDaRegiao& m = dinModeloDe(regiao);
-  const double          r = m.ivaReduzidoPct, n = m.ivaNormalPct;
+  const ModeloDaRegiao& m       = dinModeloDe(regiao);
+  int64_t               agora   = 0;
+  const TabelaDaLei*    tabela  = contasTabelaDaLei(relogioAgora(agora) ? contasDataDeUtc(agora) : 99991231);
+  char                  data[11];
+  dinDataIso(tabela->inicio, data);
 
   JsonDocument doc;
-  doc["versao_esquema"] = DIN_VERSAO_DO_ESQUEMA;
-  doc["regiao"]         = texto;
+  doc["versao_esquema"]       = DIN_VERSAO_DO_ESQUEMA;
+  doc["regiao"]               = texto;
   doc["maximo_de_tarifarios"] = DIN_MAXIMO_DE_LOCAIS;
-
-  //  A potência: os escalões, e as regras para qualquer outra.
-  JsonObject pot = doc["potencia"].to<JsonObject>();
-  JsonArray  esc = pot["escaloes_kva"].to<JsonArray>();
-  for (double k : DIN_ESCALOES_KVA) esc.add(k);
-  pot["tar_separada_ate_kva"] = DIN_TAR_DA_POTENCIA_REDUZIDA_ATE_KVA;
-  pot["iva_da_tar_ate_esse_kva_pct"] = r;
-  pot["iva_pct"] = n;
-  JsonObject dgeg = pot["dgeg_ao_mes"].to<JsonObject>();
-  dgeg["ate_kva"] = DIN_DGEG_ATE_KVA;
-  dgeg["ate"]     = DIN_DGEG_ATE;
-  dgeg["acima"]   = DIN_DGEG_ACIMA;
-  dgeg["iva_pct"] = n;
-
-  //  O resto, já no formato de um tarifário.
-  JsonObject per = doc["energia_periodo"].to<JsonObject>();
-  dinCustoDoModelo(per["tar"].to<JsonObject>(), 0, n, r);
-  dinCustoDoModelo(per["fornecedor"].to<JsonObject>(), 0, n, r);
-  dinCustoDoModelo(per["total"].to<JsonObject>(), 0, n, r);
+  JsonObject iva              = doc["iva"].to<JsonObject>();
+  iva["reduzido_pct"]         = m.ivaReduzidoPct;
+  iva["normal_pct"]           = m.ivaNormalPct;
+  doc["tar_separada_ate_kva"]    = CONTAS_TAR_SEPARADA_ATE_KVA / 1000.0;
+  doc["iva_reduzido_ate_kva"]    = CONTAS_IVA_REDUZIDO_ATE_KVA / 1000.0;
   doc["iva_reduzido_kwh_30dias"] = DIN_IVA_REDUZIDO_KWH_30_DIAS;
-  doc["iva_reduzido_ate_kva"]    = DIN_IVA_REDUZIDO_ATE_KVA;
-  dinCustoDoModelo(doc["excedente"].to<JsonObject>(), 0, 0);
-  dinCustoDoModelo(doc["cav"].to<JsonObject>(), DIN_CAV_AO_MES, r, -1, "mes");
-  dinCustoDoModelo(doc["iec_eur_kwh"].to<JsonObject>(), DIN_IEC_EUR_KWH, n);
-  dinCustoDoModelo(doc["tarifa_social_eur_kwh"].to<JsonObject>(), DIN_TARIFA_SOCIAL_KWH, n, r);
-  dinCustoDoModelo(doc["tarifa_social_eur_dia"].to<JsonObject>(), 0, n);
+  doc["reparticao_tarifa_social_eur_kwh"] = DIN_TARIFA_SOCIAL_KWH;
+
+  JsonObject lei = doc["tabela"].to<JsonObject>();
+  lei["inicio"]  = data;
+  JsonArray pot  = lei["potencias"].to<JsonArray>();
+  for (uint8_t i = 0; i < tabela->potencias; i++) {
+    const TarDaPotencia& tp = tabela->potencia[i];
+    JsonObject           o  = pot.add<JsonObject>();
+    o["kva"]                = tp.kvaMilesimos / 1000.0;
+    dinEuros(o, "tar", tp.normal);
+    dinEuros(o, "tar_social", tp.social);
+  }
+  static const char* const OPCOES[] = {"simples", "bi_horario", "tri_horario"};
+  JsonArray                en       = lei["energia"].to<JsonArray>();
+  for (uint8_t f = 0; f < tabela->faixas; f++) {
+    const TarDaEnergia& e = tabela->energia[f];
+    JsonObject          o = en.add<JsonObject>();
+    o["ate_kva"]          = e.ateKvaMilesimos / 1000.0;
+    o["social_ate_kva"]   = e.socialAteKvaMilesimos / 1000.0;
+    for (uint8_t social = 0; social < 2; social++) {
+      JsonObject lado = o[social ? "tar_social" : "tar"].to<JsonObject>();
+      for (uint8_t op = 0; op < 3; op++) {
+        const int64_t* v = social ? e.social[op] : e.normal[op];
+        if (v[0] == CONTAS_SEM_VALOR) continue;
+        JsonObject per = lado[OPCOES[op]].to<JsonObject>();
+        for (uint8_t q = 0; q < contasPeriodosDaOpcao((OpcaoDoTarifario)op); q++) {
+          dinEuros(per, dinNomeDoPeriodo((OpcaoDoTarifario)op, q), v[q]);
+        }
+      }
+    }
+  }
+  //  Ao mês: a DGEG à taxa normal, a contribuição audiovisual à reduzida; o
+  //  IEC por kWh, à normal.
+  dinEuros(lei, "dgeg_casa_ao_mes", tabela->dgegCasa);
+  dinEuros(lei, "dgeg_empresa_ao_mes", tabela->dgegEmpresa);
+  dinEuros(lei, "cav_ao_mes", tabela->cav);
+  dinEuros(lei, "iec_eur_kwh", tabela->iec);
 
   resposta.comecar(200, "application/json; charset=utf-8", -1, nullptr);
   TextoDaRota saida(resposta);
@@ -1230,7 +1494,9 @@ static void dinRotaGravar(const PedidoDaRota& pedido, RespostaDaRota& resposta, 
     resposta.erro(503, DIN_TEXTO_DO_MOTIVO[DIN_RECUSA_SEM_MEMORIA]);
     return;
   }
-  const LeituraDosTarifarios r = dinLerTarifarios(texto, lidos, remoto, textoDaReg, rascunho, capacidade);
+  ClienteDoDinheiro          cliente = {};
+  const LeituraDosTarifarios r       = dinLerTarifarios(texto, lidos, remoto, textoDaReg, dinIvaDe(regiao), rascunho,
+                                                        capacidade, &cliente);
   free(rascunho);
   const uint8_t ficheiro = remoto ? DIN_FICHEIRO_REMOTO : DIN_FICHEIRO_LOCAL;
   if (r.motivo != DIN_RECUSA_NENHUMA) {
