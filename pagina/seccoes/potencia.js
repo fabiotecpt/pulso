@@ -69,7 +69,7 @@ Pulso.seccao({
     const visivel = SERIES.map((_, k) => k === 0);
     let juntar = false;
     const sel = P.intervalo({ chave: 'potencia', modos: ['hora', 'meiodia', 'dia', 'semana', 'mes', 'escolha'], aoMudar: () => desenhar() });
-    const elG = h('div', { class: 'grafico alto' }), legenda = h('div', { class: 'legenda' }), nota = h('p', { class: 'note' });
+    const elG = h('div', { class: 'grafico alto' }), legenda = h('div'), nota = h('p', { class: 'note' });
     const amostra = (cor, op = 1) => h('i', { style: `background:${P.cor(cor)};opacity:${op}` });
     const caixas = M.tri ? h('div', { class: 'legenda' }, SERIES.map(([rot, cor], k) => h('label', {},
       h('input', { type: 'checkbox', checked: visivel[k], onchange: e => { visivel[k] = e.target.checked; if (dados) pintar(); } }), amostra(cor), rot))) : null;
@@ -79,7 +79,7 @@ Pulso.seccao({
     const elRecomendada = recomendada();
     if (!P.subAtiva()) P.add(v, elRecomendada);
     P.add(v, h('div', { class: 'panel' }, h('div', { class: 'row between' }, sel.el, caixaDeJuntar), elG, caixas, legenda, nota));
-    const duracao = s => s === 60 ? 'ao minuto' : s < 3600 ? `de ${s / 60} min` : `de ${s / 3600} h`;
+    const duracao = P.duracaoDoBloco;
     const corDaInjetada = k => k ? SERIES[k][1] : 'injeta';
 
     const g = P.grafico(elG, d => {
@@ -153,8 +153,16 @@ Pulso.seccao({
           abaixo: lado(baldes.filter(b => (b.e || b.m.e) && houve(b, 'injecao')).map(b => [b.utc, b.e, b.m.e]), passo) };
       });
     }
+    // A legenda, como na Tensão e no Ambiente: a forma (a linha da média e o sombreado da máxima, cada um com o seu
+    // bloco, que muda com o zoom), as cores do total (num trifásico, as das fases estão nas caixas) e a contratada.
     function escreverLegenda(passo, injeta) {
-      P.troca(legenda, `A linha representa a média ${duracao(passo)}. O sombreado representa os máximos momentâneos.` + (injeta ? ' Abaixo do zero, a injeção.' : ''));
+      const neutra = M.tri ? 'muted' : 'accent', comTotal = visivel[0];
+      P.troca(legenda, P.legenda([
+        [`Média ${duracao(passo)}`, neutra, 'linha'],
+        [`Máxima ${duracao(Math.max(300, passo))}`, neutra, 'area'],
+        !M.tri ? [juntar ? 'Consumo e injeção' : 'Consumo', 'accent'] : null,
+        comTotal && injeta && !juntar ? [M.tri ? 'Injeção do total' : 'Injeção', 'injeta'] : null,
+        ['Contratada', 'bad', true]]));
     }
     let injetaAVista = false;
     function pintar() {

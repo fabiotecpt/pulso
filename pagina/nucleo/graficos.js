@@ -112,6 +112,8 @@
     tracejado: c => `background:none;border-top:2px dashed ${c};height:0;border-radius:0;width:14px;vertical-align:middle`,
     area: c => `background:${c};opacity:.3`
   };
+  // O tamanho de um bloco, para as legendas: "ao minuto", "em 5 min", "em 1 h".
+  P.duracaoDoBloco = s => s === 60 ? 'ao minuto' : s < 3600 ? `em ${s / 60} min` : `em ${s / 3600} h`;
   P.legenda = itens => h('div', { class: 'legenda' }, itens.filter(Boolean).map(([rot, cor, forma]) =>
     h('span', {}, h('i', { style: (AMOSTRAS[forma === true ? 'tracejado' : forma] || (c => `background:${c}`))(P.cor(cor)) }), rot)));
   // Nos gráficos em degraus, o ponteiro fica onde está o cursor (o eixo leva SEM_SALTAR), e o balão diz o bloco

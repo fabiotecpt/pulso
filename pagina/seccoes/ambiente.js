@@ -47,10 +47,18 @@ Pulso.seccao({
     let dados = null;
     const sel = P.intervalo({ chave: 'ambiente', aoMudar: () => desenhar() });
     const elT = h('div', { class: 'grafico alto' }), elH = h('div', { class: 'grafico alto' }), notaT = h('p', { class: 'note' }), notaH = h('p', { class: 'note' });
-    // Cada gráfico com a sua legenda, como na Tensão; o ponto de orvalho está sempre à vista.
+    // Cada gráfico com a sua legenda, como na Tensão, com o bloco da média e dos extremos, que muda com o zoom;
+    // o ponto de orvalho está sempre à vista.
+    const legT = h('div'), legH = h('div');
+    function legendasPara(passo) {
+      const b = P.duracaoDoBloco(passo);
+      P.troca(legT, P.legenda([[`Média ${b}`, 'temp', 'linha'], [`Extremos ${b}`, 'temp', 'area'], ['Ponto de orvalho médio', 'hum', true]]));
+      P.troca(legH, P.legenda([[`Média ${b}`, 'hum', 'linha'], [`Extremos ${b}`, 'hum', 'area']]));
+    }
+    legendasPara(900);
     P.add(v, h('div', { class: 'panel' }, sel.el, h('h3', {}, 'Temperatura'), elT,
-      P.legenda([['Média', 'temp', 'linha'], ['Extremos', 'temp', 'area'], ['Ponto de orvalho médio', 'hum', true]]), notaT),
-      h('div', { class: 'panel' }, h('h3', {}, 'Humidade'), elH, P.legenda([['Média', 'hum', 'linha'], ['Extremos', 'hum', 'area']]), notaH));
+      legT, notaT),
+      h('div', { class: 'panel' }, h('h3', {}, 'Humidade'), elH, legH, notaH));
 
     const graus = (x, casas = 1) => (x < 0 ? '−' : '') + P.num(Math.abs(x), casas, casas);
     const eixo = (min, max, intervalo, uni) => ({ type: 'value', min, max, interval: intervalo, axisLine: { show: false }, axisTick: { show: false },
@@ -109,7 +117,7 @@ Pulso.seccao({
     for (const g of [gT, gH]) if (g.aoAproximar) g.aoAproximar((de, ate) => {
       if (!lidos) return;
       const passo = passoPara(ate - de); if (passo === passoAVista) return;
-      passoAVista = passo; dados = construirDados(passo); gT.refinar(dados); gH.refinar(dados);
+      passoAVista = passo; legendasPara(passo); dados = construirDados(passo); gT.refinar(dados); gH.refinar(dados);
     });
 
     let pedido = 0;
@@ -121,7 +129,7 @@ Pulso.seccao({
         // O ponto de orvalho de cada quarto de hora, pela conta da placa (WebAssembly). Sem ela, não há linha.
         const placa = await P.placa().catch(() => null);
         if (meu !== pedido) return;
-        lidos = { de, ate, regs, placa }; passoAVista = passoPara(dur); dados = construirDados(passoAVista);
+        lidos = { de, ate, regs, placa }; passoAVista = passoPara(dur); legendasPara(passoAVista); dados = construirDados(passoAVista);
         gT.definir(dados); gH.definir({ ...dados });
         // As frases: os extremos e a média das médias de 15 min do intervalo.
         const media = xs => xs.reduce((s, x) => s + x, 0) / xs.length;

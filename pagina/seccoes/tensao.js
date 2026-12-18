@@ -34,10 +34,15 @@ Pulso.seccao({
     // ── os gráficos
     const sel = P.intervalo({ chave: 'tensao', aoMudar: () => desenhar() });
     const els = FASES.map(() => h('div', { class: 'grafico' + (M.tri ? ' baixo' : ' alto') }));
-    const nota = h('p', { class: 'note' });
+    const nota = h('p', { class: 'note' }), elLegenda = h('div');
     P.add(v, h('div', { class: 'panel' }, sel.el,
       FASES.map((f, i) => [M.tri ? h('h3', {}, 'Fase ' + (f + 1)) : null, els[i]]),
-      P.legenda([['Média', 'accent', 'linha'], ['Extremos', 'accent', 'area'], ['Limites: 207 a 253 V', 'faint', true]]), nota));
+      elLegenda, nota));
+    // A legenda diz o bloco da média e o dos extremos, que mudam com o zoom (como na Potência).
+    function legendaPara(passo) {
+      P.troca(elLegenda, P.legenda([[`Média ${P.duracaoDoBloco(passo)}`, 'accent', 'linha'],
+        [`Extremos ${P.duracaoDoBloco(Math.max(300, passo))}`, 'accent', 'area'], ['Limites: 207 a 253 V', 'faint', true]]));
+    }
 
     const graficos = FASES.map((f, i) => P.grafico(els[i], d => {
       const base = P.base(), cor = M.tri ? 'l' + (f + 1) : 'accent';
@@ -75,7 +80,7 @@ Pulso.seccao({
       if (!lidos) return;
       const passo = P.resolucao(ate - de, 60), margem = ate - de;
       if (passo === aVista[i] && passo === P.resolucao(lidos.ate - lidos.de, 60)) return;
-      aVista[i] = passo; g.refinar(construir(i, Math.max(lidos.de, de - margem), Math.min(lidos.ate, ate + margem), passo));
+      aVista[i] = passo; legendaPara(passo); g.refinar(construir(i, Math.max(lidos.de, de - margem), Math.min(lidos.ate, ate + margem), passo));
     }); });
 
     let pedido = 0;
@@ -90,7 +95,7 @@ Pulso.seccao({
         if (meu !== pedido) return;
         lidos = { de, ate, min, ext };
         const passo = P.resolucao(dur, 60), dados = FASES.map((_, i) => construir(i, de, ate, passo));
-        aVista.fill(passo);
+        aVista.fill(passo); legendaPara(passo);
         let lo = Infinity, hi = -Infinity;
         for (const { bm, be } of dados) {
           for (const b of be) { if (b.a != null) lo = Math.min(lo, b.a / 10); if (b.b != null) hi = Math.max(hi, b.b / 10); }
