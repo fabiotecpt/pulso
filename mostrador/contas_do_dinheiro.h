@@ -283,6 +283,12 @@ struct PotenciaDoTarifario {
   CustoDoTarifario tar, fornecedor, total;
 };
 
+//  A repartição dos custos da Tarifa Social que o comercializador cobra, por
+//  kWh e por dia: é de cada tarifário. O que ele não cobra fica a zero.
+struct ReparticaoDoTarifario {
+  CustoDoTarifario kwh, dia;
+};
+
 //  O cliente e os valores da lei dele. O que ele não paga fica com o "paga" a
 //  falso. Os valores da lei vêm da tabela com a data "tabela" (AAAAMMDD, 0 sem
 //  data).
@@ -290,32 +296,41 @@ struct ClienteDoDinheiro {
   bool             empresa;
   uint32_t         ivaReduzidoKwh30Dias;   // 0 = sem IVA diferenciado
   bool             tarifaSocial;
-  bool             pagaReparticaoKwh, pagaReparticaoDia;
-  CustoDoTarifario reparticaoKwh, reparticaoDia;
-  bool             reparticaoNasOfertas;
   bool             assumirMaisRecentes;
   int32_t          tabela;
   bool             pagaDgeg, pagaCav, pagaIec;
   CustoDoTarifario dgeg, cav, iec;
 };
 
+//  A taxa de IVA da TAR da potência: a reduzida até 3,45 kVA, a normal acima
+//  (em centésimos de %).
+uint16_t contasIvaDaTarDaPotencia(uint32_t kvaMilesimos, uint16_t reduzido, uint16_t normal);
+
+//  Um preço de uma oferta: o valor, se o IVA vem incluído, e as taxas da
+//  região, que a oferta não traz (a reduzida negativa onde não a há).
+CustoDoTarifario contasCustoDaOferta(int64_t valor, bool ivaIncluido, uint16_t ivaPct, int32_t ivaReduzidoPct);
+
 //  A parte do consumo de um tarifário numa potência, pronta para as contas.
-//  Uma oferta (do mercado) ganha a TAR separada até 3,45 kVA, a TAR social
-//  com a tarifa social do cliente, e a repartição só com "incluir nas
-//  ofertas"; um tarifário do cliente fica como ele o escreveu, a não ser que
+//  Até 3,45 kVA, só com o total, a TAR sai da tabela, para cada parte ter o
+//  seu IVA (a social, num tarifário do cliente com tarifa social, que já a
+//  traz no total). Uma oferta ganha a TAR social com a tarifa social do
+//  cliente; um tarifário do cliente fica como ele o escreveu, a não ser que
 //  ele assuma os valores mais recentes e a tabela seja mais nova do que os
-//  dele. Os valores da lei vêm do cliente, ou da tabela mais nova.
+//  dele. Os valores da lei vêm do cliente, ou da tabela mais nova; a
+//  repartição, do próprio tarifário.
 void contasMontarConsumo(OpcaoDoTarifario opcao, const PotenciaDoTarifario& potencia, const EnergiaDoTarifario& energia,
-                         bool oferta, const ClienteDoDinheiro& cliente, const TabelaDaLei* tabela, ConsumoFixo& destino);
+                         const ReparticaoDoTarifario& reparticao, bool oferta, const ClienteDoDinheiro& cliente,
+                         const TabelaDaLei* tabela, ConsumoFixo& destino);
+
+//  Uma oferta que passa a tarifário do cliente, na sua potência: com a tarifa
+//  social, a TAR normal dá lugar à social, como nas contas da oferta, porque
+//  as do cliente não a trocam (a fatura dele já traz o desconto).
+void contasOfertaParaCliente(OpcaoDoTarifario opcao, PotenciaDoTarifario& potencia, EnergiaDoTarifario& energia,
+                             const ClienteDoDinheiro& cliente, const TabelaDaLei* tabela);
 
 //  O preço do excedente nas contas: o IVA dele é do cliente, e por isso uma
 //  oferta usa a taxa do atual do excedente (0 % sem atual).
 CustoDoTarifario contasPrecoDoExcedente(const CustoDoTarifario& preco, bool oferta, const CustoDoTarifario* atual);
-
-//  Se um consumo e um excedente combinam: uma parte que depende das duas só
-//  combina com a outra parte do seu tarifário. Sem excedente, o consumo que
-//  depende não entra.
-bool contasCombinam(bool consumoDepende, bool excedenteDepende, bool mesmoTarifario, bool semExcedente);
 
 //  O consumo por hora da energia num período (o índice na opção), com esta
 //  potência, em milésimos de €/h, com IVA: a taxa reduzida ou a normal. Só a

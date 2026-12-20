@@ -162,9 +162,9 @@ DADO(uint32_t, duracaoMaximaDasContas, BLOCO_DO_DINHEIRO + 31, 1, SEM_VALOR,
 //    só o consumo    o consumo do atual menos o do consumo mais barato
 //    só o excedente  o excedente que mais rende menos o do atual
 //    combinado       o total do atual menos o da combinação de menor total,
-//                    de um contrato ou de dois (só com exportação)
-//  Uma parte que depende das duas só entra no combinado, e com a outra parte
-//  do seu tarifário. Qual é a alternativa vê-se na página.
+//                    qualquer consumo com qualquer excedente (só com exportação)
+//  Um tarifário condicionado entra como os outros: a página diz a condição.
+//  Qual é a alternativa vê-se na página.
 
 #ifndef DIN_PAR_ATUAL
 #define DIN_EXCEDENTE_EXISTE (MONO | TRI | CEXP | HAN0 | HAN1)

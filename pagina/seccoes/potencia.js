@@ -247,7 +247,9 @@ Pulso.seccao({
       const agora = Math.floor(P.agoraUtc() / 300) * 300, primeiro = await primeiroRegisto();
       if (!primeiro) throw new Error('Ainda não há registos da potência.');
       const hoje = P.hora.partes(agora), de = meses ? P.hora.meiaNoite(hoje.ano, hoje.mes - meses, hoje.dia) : primeiro;
-      const escaloes = [...new Set([...P.dinheiro.ESCALOES.map(e => Math.round(e * 1000)), contratada])].filter(Boolean).sort((a, b) => a - b);
+      const { modelo } = await P.tarifarios.carregar();
+      // As potências da lei vêm da tabela do Mostrador, a mesma dos tarifários.
+      const escaloes = [...new Set([...P.dinheiro.potenciasDaLei(modelo).map(e => Math.round(e * 1000)), contratada])].filter(Boolean).sort((a, b) => a - b);
       const horas = new Map(), dia = utc => { const hk = Math.floor(utc / 3600); if (!horas.has(hk)) { const p = P.hora.partes(utc); horas.set(hk, `${p.ano}-${p.mes}-${p.dia}`); } return horas.get(hk); };
       const sim = P.disjuntor.criar({ icp: await P.placa(), tri: M.tri, contratada, escaloes, q: constanteQ, k10, spmf,
         soASoma: M.icp.soASoma, somaAte: M.icp.somaAte, exportacao: M.icp.exportacao, dia });
@@ -294,6 +296,9 @@ Pulso.seccao({
           h('td', {}, kva(l.va), l.va === rec ? h('small', {}, l.va === contratada ? 'recomendada, a sua' : 'recomendada') : l.va === contratada ? h('small', {}, 'a sua') : null),
           l.cortes.map((n, s) => s && !l.fases ? h('td', { class: 'r' }, '—') : celula(n, l.dias[s]))))))),
         h('b', {}, conclusao), limita,
+        // A recomendada passa à comparação por um botão: os Custos abrem com a contratada e a recomendada marcadas.
+        rec != null && rec !== contratada ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => {
+          P.guardar('custos', { ...P.ler('custos', {}), potencias: [contratada / 1000, rec / 1000].sort((x, y) => x - y) }); location.hash = 'custos'; } }, `Comparar ofertas com ${kva(rec)}`)) : null,
         h('p', { class: 'note' }, `Valor simulado com os dados de ${data(r.de, P.hora.partes(r.de).ano !== P.hora.partes(r.ate).ano)} a ${data(r.ate)} (${P.num(Math.min(100, Math.round(r.conhecido * 100)))} % conhecidos), que pode diferir da realidade.`,
           // Com exportação e o controlo dela desligado, a injeção ficou de fora: diz-se.
           M.exporta && !M.icp.exportacao ? [h('br'), `A potência injetada não foi considerada porque a configuração «${(P.descricao(15008) || {}).rotulo || 'controlo da exportação'}» está desligada: o contador não monitoriza a injeção.`] : null,

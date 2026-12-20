@@ -15,10 +15,12 @@
 //    O remoto é do servidor: substitui-se inteiro, só com ofertas, cada uma
 //    com as regiões e as potências numa lista, cada potência a apontar para a
 //    sua energia; as de outra região deitam-se fora ao ler. O local tem o
-//    cliente (os dois atuais, casa ou empresa, o IVA reduzido, a tarifa
-//    social, a repartição), os valores da lei dele e os tarifários, com uma
-//    potência cada (versao_esquema 5). Uma parte indexada lê-se, mas fica fora
-//    das contas. As potências são só as da lei (a tabela_da_lei.h).
+//    cliente (os dois atuais, casa ou empresa, o IVA reduzido e a tarifa
+//    social), os valores da lei dele e os tarifários, com uma potência cada
+//    (versao_esquema 5). Um tarifário é de consumo ou de excedente, e nunca dos
+//    dois. Um indexado lê-se, mas fica fora das contas. Um condicionado entra
+//    nelas como os outros: o texto da condição, só das ofertas, e a ligação
+//    são para a página. As potências são só as da lei (a tabela_da_lei.h).
 //
 //  AS CONTAS são as do contas_do_dinheiro.h, que também monta cada tarifário
 //  com a tabela da lei da data das contas. O atual do consumo conta-se no
@@ -77,7 +79,9 @@ static const size_t DIN_TAMANHO_MAXIMO_DO_LOCAL  = 32 * 1024;
 static const size_t DIN_TAMANHO_MAXIMO_DO_REMOTO = 64 * 1024;
 
 static const size_t DIN_NOME_MAXIMO = 64;   // bytes, como o dado do nome
-static const size_t DIN_NOTA_MAXIMA = 40;
+static const size_t DIN_NOTA_MAXIMA = 80;   // 40 letras, com acentos
+static const size_t DIN_CONDICAO_MAXIMA = 200;   // 100 letras, com acentos
+static const size_t DIN_LIGACAO_MAXIMA = 200;    // o endereço do tarifário na internet
 static const size_t DIN_DATA_MAXIMA = 10;   // AAAA-MM-DD, ou vazia
 
 //  Os limites de um valor lido, para um ficheiro estragado não entrar nas
@@ -129,15 +133,14 @@ struct TarifarioDoDinheiro {
   bool                atualDoConsumo;
   bool                atualDoExcedente;
   bool                temConsumo;
-  bool                consumoDepende;    // só vale em par com o excedente do mesmo tarifário
   bool                consumoIndexado;   // ainda não se calcula
   OpcaoDoTarifario    opcao;             // também num consumo indexado
   uint8_t             energias;          // só num consumo fixo
   uint8_t             potencias;
   EnergiaDoTarifario  energia[DIN_MAXIMO_DE_ENERGIAS];
   PotenciaDoTarifario potencia[CONTAS_POTENCIAS_DA_TABELA];
+  ReparticaoDoTarifario reparticao;     // dos custos da Tarifa Social
   bool                temExcedente;
-  bool                excedenteDepende;
   bool                excedenteIndexado;
   CustoDoTarifario    excedente;         // só num excedente fixo; numa oferta, a taxa vem do cliente
 };
@@ -170,15 +173,14 @@ enum RecusaDosTarifarios : uint8_t {
   DIN_RECUSA_DEMASIADOS,
   DIN_RECUSA_NOME,
   DIN_RECUSA_TEXTO,
-  DIN_RECUSA_SEM_PARTES,
+  DIN_RECUSA_ENERGIA,
   DIN_RECUSA_TIPO,
   DIN_RECUSA_OPCAO,
   DIN_RECUSA_CUSTO,
   DIN_RECUSA_POTENCIA,
-  DIN_RECUSA_ATUAL_SEM_A_PARTE,
+  DIN_RECUSA_ATUAL,
   DIN_RECUSA_REGIOES,
   DIN_RECUSA_GRANDE_DEMAIS,
-  DIN_RECUSA_DEPENDE_SEM_A_OUTRA,
   DIN_RECUSA_SEM_MEMORIA,
   DIN_RECUSA_CLIENTE,
   DIN_RECUSA_LEI,
@@ -194,16 +196,15 @@ static const char* const DIN_TEXTO_DO_MOTIVO[DIN_NUMERO_DE_MOTIVOS] = {
     "falta a lista tarifarios, ou a ofertas no remoto",
     "tarifários a mais",
     "nome vazio ou com mais de 64 bytes",
-    "data ou nota compridas demais",
-    "sem consumo nem excedente",
+    "data, nota, condicionado ou ligacao compridos demais",
+    "um tarifário tem o consumo ou o excedente, e só um deles",
     "tipo que não é fixo nem indexado",
     "opção que não é simples, bi_horario nem tri_horario",
     "um custo em falta ou fora dos limites",
     "potência em falta, repetida ou que não é da lei",
-    "um atual que não existe, ou numa parte que o tarifário não tem",
+    "um atual que não existe, ou que não é dessa energia",
     "remoto sem a lista regioes",
     "ficheiro grande demais",
-    "uma parte depende das duas, e falta a outra",
     "sem memória para o ler",
     "o cliente em falta ou inválido",
     "os valores da lei em falta ou inválidos",
@@ -281,7 +282,7 @@ static bool dinNumero(JsonVariantConst v, double minimo, double maximo, double& 
   return isfinite(destino) && destino >= minimo && destino <= maximo;
 }
 
-//  Um preço: a TAR pode ser negativa (a social da energia); o resto não.
+//  Um preço: só a TAR pode ser negativa (hoje, a social da energia).
 static bool dinPreco(JsonVariantConst v, bool podeSerNegativo, int64_t& destino) {
   double valor = 0;
   if (!dinNumero(v, podeSerNegativo ? -DIN_PRECO_MAXIMO : 0, DIN_PRECO_MAXIMO, valor)) return false;
@@ -316,7 +317,7 @@ static bool dinLerCusto(JsonVariantConst o, CustoDoTarifario& k, bool comReduzid
   return true;
 }
 
-//  Um custo que o cliente pode não pagar: null é "não paga".
+//  Um custo que pode não se pagar: null é "não paga".
 static bool dinLerCustoQueSePaga(JsonVariantConst o, bool& paga, CustoDoTarifario& k, bool comReduzido,
                                  bool comCobranca) {
   paga = !o.isNull();
@@ -328,16 +329,9 @@ static bool dinLerCustoQueSePaga(JsonVariantConst o, bool& paga, CustoDoTarifari
 }
 
 //  Um preço de uma oferta: só o número; o IVA vem da região, e se vem
-//  incluído diz-o a energia ou a potência.
+//  incluído diz-o a energia ou a potência (contasCustoDaOferta).
 static void dinCustoDaOferta(CustoDoTarifario& k, int64_t valor, bool incluido, uint16_t iva, int32_t reduzido) {
-  k             = CustoDoTarifario{};
-  k.valor       = valor;
-  k.ivaIncluido = incluido;
-  k.ivaPct      = iva;
-  if (reduzido >= 0) {
-    k.temReduzido    = true;
-    k.ivaReduzidoPct = (uint16_t)reduzido;
-  }
+  k = contasCustoDaOferta(valor, incluido, iva, reduzido);
 }
 
 static bool dinLerOpcao(const char* texto, OpcaoDoTarifario& opcao) {
@@ -409,7 +403,7 @@ static bool dinLerEnergia(JsonObjectConst o, OpcaoDoTarifario opcao, bool oferta
 
 //  Uma potência: a da lei, a energia que usa, e a TAR e o comercializador, ou
 //  o total, por dia. A taxa da TAR fica sempre na tar: a reduzida até
-//  3,45 kVA, numa oferta.
+//  3,45 kVA, quando ela vem dentro do total ou numa oferta.
 static bool dinLerPotencia(JsonObjectConst o, bool oferta, const IvaDaRegiao& iva, PotenciaDoTarifario& p) {
   p          = PotenciaDoTarifario{};
   double kva = 0;
@@ -423,10 +417,10 @@ static bool dinLerPotencia(JsonObjectConst o, bool oferta, const IvaDaRegiao& iv
   if (oferta) {
     if (!o["iva_incluido"].is<bool>()) return false;
     const bool     incluido = o["iva_incluido"].as<bool>();
-    const uint16_t daTar = (p.kvaMilesimos <= CONTAS_TAR_SEPARADA_ATE_KVA) ? iva.reduzido : iva.normal;
+    const uint16_t daTar    = contasIvaDaTarDaPotencia(p.kvaMilesimos, iva.reduzido, iva.normal);
     int64_t        a = 0, b = 0;
     if (p.separarTar) {
-      if (!dinPreco(o["tar"], false, a) || !dinPreco(o["fornecedor"], false, b)) return false;
+      if (!dinPreco(o["tar"], true, a) || !dinPreco(o["fornecedor"], false, b)) return false;
     } else if (!dinPreco(o["total"], false, a)) {
       return false;
     }
@@ -436,8 +430,10 @@ static bool dinLerPotencia(JsonObjectConst o, bool oferta, const IvaDaRegiao& iv
     return true;
   }
   if (p.separarTar) {
-    return dinLerCusto(o["tar"], p.tar, false, false) && dinLerCusto(o["fornecedor"], p.fornecedor, false, false);
+    return dinLerCusto(o["tar"], p.tar, false, false, true) && dinLerCusto(o["fornecedor"], p.fornecedor, false, false);
   }
+  //  Só com o total, a TAR que as contas separarem leva a taxa da região.
+  p.tar.ivaPct = contasIvaDaTarDaPotencia(p.kvaMilesimos, iva.reduzido, iva.normal);
   return dinLerCusto(o["total"], p.total, false, false);
 }
 
@@ -473,6 +469,33 @@ static RecusaDosTarifarios dinLerConsumoFixo(JsonObjectConst f, bool oferta, con
   return DIN_RECUSA_NENHUMA;
 }
 
+//  A repartição dos custos da Tarifa Social de um tarifário, por kWh e por
+//  dia. Sem ela, ou a null, o comercializador não a cobra. Numa oferta, só os
+//  números, com as taxas da região.
+static bool dinLerReparticao(JsonVariantConst v, bool oferta, const IvaDaRegiao& iva, ReparticaoDoTarifario& r) {
+  r = ReparticaoDoTarifario{};
+  if (v.isNull()) return true;
+  JsonObjectConst o = v;
+  if (o.isNull()) return false;
+  if (!oferta) {
+    bool paga = false;
+    return dinLerCustoQueSePaga(o["eur_kwh"], paga, r.kwh, true, false) &&
+           dinLerCustoQueSePaga(o["eur_dia"], paga, r.dia, false, false);
+  }
+  if (!o["iva_incluido"].is<bool>()) return false;
+  const bool incluido = o["iva_incluido"].as<bool>();
+  int64_t    valor    = 0;
+  if (!o["eur_kwh"].isNull()) {
+    if (!dinPreco(o["eur_kwh"], false, valor)) return false;
+    dinCustoDaOferta(r.kwh, valor, incluido, iva.normal, iva.reduzido);
+  }
+  if (!o["eur_dia"].isNull()) {
+    if (!dinPreco(o["eur_dia"], false, valor)) return false;
+    dinCustoDaOferta(r.dia, valor, incluido, iva.normal, -1);
+  }
+  return true;
+}
+
 //  Um texto curto: cabe, e copia-se.
 static bool dinCopiarTexto(JsonVariantConst v, char* destino, size_t maximo, bool vazioServe) {
   if (!v.isNull() && !v.is<const char*>()) return false;
@@ -496,7 +519,9 @@ static RecusaDosTarifarios dinLerTarifario(JsonObjectConst o, bool oferta, const
   fica     = true;
   if (!dinCopiarTexto(o["nome"], t.nome, DIN_NOME_MAXIMO, false)) return DIN_RECUSA_NOME;
   if (!dinCopiarTexto(o["data"], nullptr, DIN_DATA_MAXIMA, true) ||
-      !dinCopiarTexto(o["nota"], nullptr, DIN_NOTA_MAXIMA, true)) {
+      !dinCopiarTexto(o["nota"], nullptr, DIN_NOTA_MAXIMA, true) ||
+      !dinCopiarTexto(o["condicionado"], nullptr, DIN_CONDICAO_MAXIMA, true) ||
+      !dinCopiarTexto(o["ligacao"], nullptr, DIN_LIGACAO_MAXIMA, true)) {
     return DIN_RECUSA_TEXTO;
   }
 
@@ -504,13 +529,12 @@ static RecusaDosTarifarios dinLerTarifario(JsonObjectConst o, bool oferta, const
   JsonObjectConst excedente = o["excedente"];
   t.temConsumo   = !consumo.isNull();
   t.temExcedente = !excedente.isNull();
-  if (!t.temConsumo && !t.temExcedente) return DIN_RECUSA_SEM_PARTES;
+  if (t.temConsumo == t.temExcedente) return DIN_RECUSA_ENERGIA;
 
   if (t.temConsumo) {
     const char* tipo  = consumo["tipo"] | "";
     const char* opcao = consumo["opcao"] | "";
     if (!dinLerOpcao(opcao, t.opcao)) return DIN_RECUSA_OPCAO;
-    t.consumoDepende = consumo["depende_dos_dois"] | false;
     if (strcmp(tipo, "indexado") == 0) {
       t.consumoIndexado = true;
       indexadas++;
@@ -519,14 +543,14 @@ static RecusaDosTarifarios dinLerTarifario(JsonObjectConst o, bool oferta, const
       if (fixo.isNull()) return DIN_RECUSA_CUSTO;
       const RecusaDosTarifarios m = dinLerConsumoFixo(fixo, oferta, iva, t);
       if (m != DIN_RECUSA_NENHUMA) return m;
+      if (!dinLerReparticao(consumo["reparticao_tarifa_social"], oferta, iva, t.reparticao)) return DIN_RECUSA_CUSTO;
     } else {
       return DIN_RECUSA_TIPO;
     }
   }
 
   if (t.temExcedente) {
-    const char* tipo   = excedente["tipo"] | "";
-    t.excedenteDepende = excedente["depende_dos_dois"] | false;
+    const char* tipo = excedente["tipo"] | "";
     if (strcmp(tipo, "indexado") == 0) {
       t.excedenteIndexado = true;
       indexadas++;
@@ -545,11 +569,6 @@ static RecusaDosTarifarios dinLerTarifario(JsonObjectConst o, bool oferta, const
     } else {
       return DIN_RECUSA_TIPO;
     }
-  }
-
-  //  Uma parte que só vale em par precisa da outra no mesmo tarifário.
-  if ((t.consumoDepende && !t.temExcedente) || (t.excedenteDepende && !t.temConsumo)) {
-    return DIN_RECUSA_DEPENDE_SEM_A_OUTRA;
   }
 
   if (oferta) {
@@ -594,16 +613,9 @@ static RecusaDosTarifarios dinLerCliente(JsonObjectConst cli, JsonObjectConst le
   if (!ts.isNull() && !ts.is<bool>()) return DIN_RECUSA_CLIENTE;
   c.tarifaSocial = ts | false;
 
-  JsonObjectConst rep = cli["reparticao_tarifa_social"];
-  if (rep.isNull() || !rep["incluir_nas_ofertas"].is<bool>() ||
-      !dinLerCustoQueSePaga(rep["eur_kwh"], c.pagaReparticaoKwh, c.reparticaoKwh, true, false) ||
-      !dinLerCustoQueSePaga(rep["eur_dia"], c.pagaReparticaoDia, c.reparticaoDia, false, false)) {
-    return DIN_RECUSA_CLIENTE;
-  }
-  c.reparticaoNasOfertas = rep["incluir_nas_ofertas"].as<bool>();
-
+  //  A DGEG cobra-se sempre ao mês; a contribuição audiovisual diz como.
   if (lei.isNull() || !dinLerData(lei["tabela"], c.tabela) ||
-      !dinLerCustoQueSePaga(lei["dgeg"], c.pagaDgeg, c.dgeg, false, true) ||
+      !dinLerCustoQueSePaga(lei["dgeg"], c.pagaDgeg, c.dgeg, false, false) ||
       !dinLerCustoQueSePaga(lei["cav"], c.pagaCav, c.cav, false, true) ||
       !dinLerCustoQueSePaga(lei["iec_eur_kwh"], c.pagaIec, c.iec, false, false)) {
     return DIN_RECUSA_LEI;
@@ -684,12 +696,12 @@ static LeituraDosTarifarios dinLerTarifarios(const char* texto, size_t tamanho, 
     r.aceites++;
   }
 
-  //  Os atuais apontam para um tarifário que tenha essa parte.
+  //  Cada atual aponta para um tarifário da sua energia.
   if (!remoto) {
     if (atualDoConsumo >= r.aceites || atualDoExcedente >= r.aceites ||
         (atualDoConsumo >= 0 && !destino[atualDoConsumo].temConsumo) ||
         (atualDoExcedente >= 0 && !destino[atualDoExcedente].temExcedente)) {
-      r.motivo = DIN_RECUSA_ATUAL_SEM_A_PARTE;
+      r.motivo = DIN_RECUSA_ATUAL;
       return r;
     }
     if (atualDoConsumo >= 0) destino[atualDoConsumo].atualDoConsumo = true;
@@ -934,7 +946,7 @@ static int8_t dinPotenciaNasContas(const TarifarioDoDinheiro& t, const MundoDoDi
 
 static void dinMontar(const TarifarioDoDinheiro& t, uint8_t potencia, ConsumoFixo& c) {
   const PotenciaDoTarifario& p = t.potencia[potencia];
-  contasMontarConsumo(t.opcao, p, t.energia[p.energia], t.oferta, dinCliente, dinTabela, c);
+  contasMontarConsumo(t.opcao, p, t.energia[p.energia], t.reparticao, t.oferta, dinCliente, dinTabela, c);
 }
 
 //  O preço do excedente de um tarifário nas contas: numa oferta, com a taxa
@@ -946,33 +958,6 @@ static int64_t dinTotalDoConsumo(const ConsumoFixo& c, const BaldesDoAmbito& b, 
   contasComecar(f);
   contasSomarConsumo(f, c, dinEnergiaNoCiclo(b, ciclo, dias));
   return contasFechar(f).total;
-}
-
-//  Uma opção do consumo: um tarifário num ciclo (o simples num só).
-struct OpcaoDoConsumo {
-  uint8_t      tarifario;
-  bool         comCiclo;
-  CicloHorario ciclo;
-  int64_t      total;   // 1e-11 €
-};
-
-//  Uma opção do excedente: um tarifário, ou nenhum (o excedente a zero).
-static const uint8_t DIN_SEM_EXCEDENTE = 0xFF;
-struct OpcaoDoExcedente {
-  uint8_t tarifario;
-  int64_t valor;   // 1e-11 €
-};
-
-static OpcaoDoConsumo   dinOpcoesDoConsumo[DIN_MAXIMO_DE_TARIFARIOS * 2];
-static OpcaoDoExcedente dinOpcoesDoExcedente[DIN_MAXIMO_DE_TARIFARIOS + 1];
-
-//  Uma parte que depende das duas só combina com a outra parte do seu
-//  tarifário.
-static bool dinCombinam(const OpcaoDoConsumo& oc, const OpcaoDoExcedente& ox) {
-  const bool semExcedente = (ox.tarifario == DIN_SEM_EXCEDENTE);
-  return contasCombinam(dinTarifarios[oc.tarifario].consumoDepende,
-                        !semExcedente && dinTarifarios[ox.tarifario].excedenteDepende, ox.tarifario == oc.tarifario,
-                        semExcedente);
 }
 
 //  O resultado de um âmbito, antes de ir para o estado, em 1e-11 €. As
@@ -1037,8 +1022,9 @@ static void dinContasDoAmbito(const BaldesDoAmbito& b, uint16_t dias, const Mund
   }
   if (!comAlternativas) return;
 
-  //  As opções do consumo e do excedente de todos os tarifários.
-  uint16_t nc = 0, nx = 0;
+  //  O consumo mais barato e o excedente que mais rende, de todos os tarifários.
+  bool    temConsumo = false, temExcedente = false;
+  int64_t menorConsumo = 0, maiorExcedente = 0;
   for (uint8_t i = 0; i < DIN_MAXIMO_DE_TARIFARIOS; i++) {
     if (!dinEntraNasContas(i)) continue;
     const TarifarioDoDinheiro& t = dinTarifarios[i];
@@ -1047,77 +1033,40 @@ static void dinContasDoAmbito(const BaldesDoAmbito& b, uint16_t dias, const Mund
     const int8_t potencia = dinPotenciaNasContas(t, mundo);
     if (t.temConsumo && !t.consumoIndexado && potencia >= 0) {
       dinMontar(t, (uint8_t)potencia, dinConsumoMontado);
-      //  O atual do consumo conta-se só no ciclo do contador, como no par
-      //  atual: o ciclo não é do contrato.
-      if (t.opcao == TARIFARIO_SIMPLES || t.atualDoConsumo) {
-        dinOpcoesDoConsumo[nc++] = {i, t.opcao != TARIFARIO_SIMPLES, cicloDoContador,
-                                    dinTotalDoConsumo(dinConsumoMontado, b, cicloDoContador, dias)};
-      } else {
-        dinOpcoesDoConsumo[nc++] = {i, true, CICLO_DIARIO,
-                                    dinTotalDoConsumo(dinConsumoMontado, b, CICLO_DIARIO, dias)};
-        dinOpcoesDoConsumo[nc++] = {i, true, CICLO_SEMANAL,
-                                    dinTotalDoConsumo(dinConsumoMontado, b, CICLO_SEMANAL, dias)};
+      //  O atual conta-se só no ciclo do contador: o ciclo não é do contrato.
+      int64_t total = dinTotalDoConsumo(dinConsumoMontado, b, cicloDoContador, dias);
+      if (t.opcao != TARIFARIO_SIMPLES && !t.atualDoConsumo) {
+        const CicloHorario outro   = (cicloDoContador == CICLO_SEMANAL) ? CICLO_DIARIO : CICLO_SEMANAL;
+        const int64_t      noOutro = dinTotalDoConsumo(dinConsumoMontado, b, outro, dias);
+        if (noOutro < total) total = noOutro;
       }
+      if (!temConsumo || total < menorConsumo) menorConsumo = total;
+      temConsumo = true;
     }
     if (comExcedente && t.temExcedente && !t.excedenteIndexado) {
-      dinOpcoesDoExcedente[nx++] = {i, contasDoExcedente(dinPrecoDoExcedente(t), b.excedente).valor};
+      const int64_t valor = contasDoExcedente(dinPrecoDoExcedente(t), b.excedente).valor;
+      if (!temExcedente || valor > maiorExcedente) maiorExcedente = valor;
+      temExcedente = true;
     }
   }
 
-  //  Só o consumo: o mais barato que entra sozinho, contra o atual do consumo.
-  if (r.temAtualConsumo) {
-    bool    achou = false;
-    int64_t menor = 0;
-    for (uint16_t c = 0; c < nc; c++) {
-      if (dinTarifarios[dinOpcoesDoConsumo[c].tarifario].consumoDepende) continue;
-      if (!achou || dinOpcoesDoConsumo[c].total < menor) {
-        achou = true;
-        menor = dinOpcoesDoConsumo[c].total;
-      }
-    }
-    if (achou && r.atualConsumo - menor > CONTAS_GANHO_MINIMO) {
-      r.temDiferencaSoConsumo = true;
-      r.diferencaSoConsumo    = r.atualConsumo - menor;
-    }
+  //  Só o consumo, e só o excedente: o melhor contra o atual.
+  if (r.temAtualConsumo && temConsumo && r.atualConsumo - menorConsumo > CONTAS_GANHO_MINIMO) {
+    r.temDiferencaSoConsumo = true;
+    r.diferencaSoConsumo    = r.atualConsumo - menorConsumo;
+  }
+  if (r.temAtualExcedente && temExcedente && maiorExcedente - r.atualExcedente > CONTAS_GANHO_MINIMO) {
+    r.temDiferencaSoExcedente = true;
+    r.diferencaSoExcedente    = maiorExcedente - r.atualExcedente;
   }
 
-  //  Só o excedente: o que mais rende sozinho, contra o atual do excedente.
-  if (r.temAtualExcedente) {
-    bool    achou = false;
-    int64_t maior = 0;
-    for (uint16_t x = 0; x < nx; x++) {
-      if (dinTarifarios[dinOpcoesDoExcedente[x].tarifario].excedenteDepende) continue;
-      if (!achou || dinOpcoesDoExcedente[x].valor > maior) {
-        achou = true;
-        maior = dinOpcoesDoExcedente[x].valor;
-      }
-    }
-    if (achou && maior - r.atualExcedente > CONTAS_GANHO_MINIMO) {
-      r.temDiferencaSoExcedente = true;
-      r.diferencaSoExcedente    = maior - r.atualExcedente;
-    }
-  }
-
-  //  Combinado: o menor total de cada consumo com cada excedente, e sem
-  //  nenhum, contra o total do atual. Só com exportação: sem ela, é o mesmo
-  //  que só o consumo.
-  if (r.temAtualTotal && comExcedente) {
-    bool                   achou  = false;
-    int64_t                menor  = 0;
-    const OpcaoDoExcedente nenhum = {DIN_SEM_EXCEDENTE, 0};
-    for (uint16_t c = 0; c < nc; c++) {
-      const OpcaoDoConsumo& oc = dinOpcoesDoConsumo[c];
-      for (int32_t x = -1; x < (int32_t)nx; x++) {
-        const OpcaoDoExcedente& ox = (x < 0) ? nenhum : dinOpcoesDoExcedente[x];
-        if (!dinCombinam(oc, ox)) continue;
-        const int64_t total = oc.total - ox.valor;
-        if (!achou || total < menor) {
-          achou = true;
-          menor = total;
-        }
-      }
-    }
-    if (achou && r.atualTotal - menor > CONTAS_GANHO_MINIMO) {
+  //  Combinado: qualquer consumo combina com qualquer excedente, ou com
+  //  nenhum, e por isso o menor total é o do consumo mais barato com o
+  //  excedente que mais rende. Só com exportação: sem ela, é o mesmo que só o
+  //  consumo.
+  if (r.temAtualTotal && comExcedente && temConsumo) {
+    const int64_t menor = menorConsumo - ((maiorExcedente > 0) ? maiorExcedente : 0);
+    if (r.atualTotal - menor > CONTAS_GANHO_MINIMO) {
       r.temDiferencaCombinado = true;
       r.diferencaCombinado    = r.atualTotal - menor;
     }

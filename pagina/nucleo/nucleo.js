@@ -72,7 +72,7 @@ const Pulso = (() => {
   async function pedir(caminho, opcoes = {}) {
     let r;
     try { r = await fetch(caminho, { cache: 'no-store', ...opcoes }); }
-    catch (e) { throw new Error('Sem resposta do Monitor'); }
+    catch (e) { throw new Error('Sem resposta do aparelho'); }
     if (!r.ok) { const t = await r.text().catch(() => ''); throw new Error(`${r.status}: ${t.slice(0, 200) || r.statusText}`); }
     return r;
   }
@@ -233,10 +233,15 @@ const Pulso = (() => {
   // Um ⓘ com um balão de explicação, com o mesmo comportamento da marca: abre ao passar ou com um toque.
   // abaixo: o balão abre para baixo do título (num cartão do topo da página, para cima sairia do ecrã);
   // fundo: abre por baixo do cartão (para uma linha no fundo dele).
-  P.botaoInfo = (texto, { abaixo = false, fundo = false } = {}) => {
-    const balao = h('div', { class: 'balao' + (abaixo ? ' abaixo' : '') + (fundo ? ' fundo' : ''), role: 'tooltip' }, texto);
+  // solto: abre por baixo do ⓘ, preso ao ecrã e não à página (dentro de uma tabela, que o cortava).
+  P.botaoInfo = (texto, { abaixo = false, fundo = false, solto = false } = {}) => {
+    const balao = h('div', { class: 'balao' + (abaixo ? ' abaixo' : '') + (fundo ? ' fundo' : '') + (solto ? ' solto' : ''), role: 'tooltip' }, texto);
     // O balão abre para o lado onde cabe: o que sairia pela esquerda da secção (para trás da barra) vira-se.
-    const virar = () => requestAnimationFrame(() => {
+    const prender = () => {
+      const s = b.getBoundingClientRect();
+      balao.style.top = s.bottom + 4 + 'px'; balao.style.left = Math.max(8, Math.min(s.left, innerWidth - balao.offsetWidth - 8)) + 'px';
+    };
+    const virar = () => solto ? prender() : requestAnimationFrame(() => {
       balao.classList.remove('vira');
       const limite = (document.getElementById('main') || document.body).getBoundingClientRect().left;
       if (balao.getBoundingClientRect().left < limite + 4) balao.classList.add('vira');
@@ -244,8 +249,11 @@ const Pulso = (() => {
     const b = h('button', { type: 'button', class: 'info com-balao', 'aria-label': 'Informação', 'aria-expanded': 'false', onmouseenter: virar, onfocus: virar,
       onclick: e => { e.stopPropagation(); b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); virar(); } },
       P.svg('info', 16), balao);
+    if (solto) b.prenderBalao = prender;
     return b;
   };
+  // Um balão solto à vista acompanha o ⓘ quando a página ou a tabela deslizam.
+  document.addEventListener('scroll', () => document.querySelectorAll('.balao.solto').forEach(x => { if (x.offsetWidth) x.parentNode.prenderBalao(); }), { capture: true, passive: true });
   // O que é o ponto de orvalho: no Resumo e no Ambiente.
   P.TEXTO_DO_ORVALHO = 'Quando uma parede ou um vidro está abaixo desta temperatura, a humidade do ar condensa nele.';
   // O que é o consumo fantasma, com as horas da janela (as duas incluídas: 3 e 4 é das 03:00 às 04:59).
@@ -274,7 +282,7 @@ const Pulso = (() => {
     await fetch('/simular?sentido=' + encodeURIComponent(s), { method: 'POST' });
     await lerSimulador(); abrir(atual, true);
   };
-  P.SENTIDOS = { mostrador: 'O do Monitor', importar: 'A importar', exportar: 'A exportar' };
+  P.SENTIDOS = { mostrador: 'O do aparelho', importar: 'A importar', exportar: 'A exportar' };
   P.MAX_DIAS_SEM_SUBSCRICAO = 31;
   // Ver como num telemóvel: a página abre-se dentro de si própria, numa moldura do tamanho de um
   // telemóvel, para as regras de largura do CSS valerem como lá. Só no PC, e guarda-se neste browser.
@@ -371,7 +379,7 @@ const Pulso = (() => {
     h('div', { class: 'row' }, direita, P.avisosDoSimulador()));
   P.nomeDoMundo = m => ({ mono: 'monofásico sem exportação', mono_exp: 'monofásico com exportação', tri: 'trifásico sem exportação', tri_exp: 'trifásico com exportação' })[m] || m;
   // A roda que cresce com a leitura: andar(fração de 0 a 1). Sem fração, gira.
-  P.roda = (texto = 'A ler do Monitor') => {
+  P.roda = (texto = 'A ler') => {
     const el = h('div', { class: 'leitura', role: 'status' });
     el.innerHTML = '<svg viewBox="0 0 60 60" width="60" height="60" aria-hidden="true"><circle cx="30" cy="30" r="25"/><circle class="cheio" cx="30" cy="30" r="25" pathLength="100" transform="rotate(-90 30 30)"/></svg>';
     const rot = h('span', {}, texto + '…'); el.append(rot);
@@ -379,8 +387,8 @@ const Pulso = (() => {
     el.andar(0);
     return el;
   };
-  P.carregar = (texto = 'A ler do Monitor…') => h('div', { class: 'carregar' }, texto);
-  P.falha = e => h('div', { class: 'falha', role: 'alert' }, 'Não foi possível ler do Monitor. ', h('span', { style: 'font-weight:400' }, e && e.message || String(e)));
+  P.carregar = (texto = 'A ler…') => h('div', { class: 'carregar' }, texto);
+  P.falha = e => h('div', { class: 'falha', role: 'alert' }, 'Não foi possível ler os dados. ', h('span', { style: 'font-weight:400' }, e && e.message || String(e)));
 
   async function abrir(id, forcar) {
     const s = SECCOES.find(x => x.id === id) || SECCOES[0];

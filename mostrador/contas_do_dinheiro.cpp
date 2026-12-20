@@ -284,6 +284,23 @@ int64_t contasTarDaEnergia(const TabelaDaLei* tabela, uint32_t kvaMilesimos, Opc
 //  Montar o tarifário
 // ---------------------------------------------------------------------------
 
+uint16_t contasIvaDaTarDaPotencia(uint32_t kvaMilesimos, uint16_t reduzido, uint16_t normal) {
+  return (kvaMilesimos <= CONTAS_TAR_SEPARADA_ATE_KVA) ? reduzido : normal;
+}
+
+CustoDoTarifario contasCustoDaOferta(int64_t valor, bool ivaIncluido, uint16_t ivaPct, int32_t ivaReduzidoPct) {
+  CustoDoTarifario k = {};
+  k.valor            = valor;
+  k.ivaIncluido      = ivaIncluido;
+  k.ivaPct           = ivaPct;
+  if (ivaReduzidoPct >= 0) {
+    k.temReduzido    = true;
+    k.ivaReduzidoPct = (uint16_t)ivaReduzidoPct;
+  }
+  return k;
+}
+
+
 //  Um custo com outro valor, já sem IVA, e a mesma taxa.
 static CustoDoTarifario semIvaComValor(const CustoDoTarifario& modelo, int64_t valor) {
   CustoDoTarifario k = modelo;
@@ -312,7 +329,8 @@ static CustoDoTarifario valorDaLei(bool paga, const CustoDoTarifario& doCliente,
 }
 
 void contasMontarConsumo(OpcaoDoTarifario opcao, const PotenciaDoTarifario& p, const EnergiaDoTarifario& e,
-                         bool oferta, const ClienteDoDinheiro& cliente, const TabelaDaLei* tabela, ConsumoFixo& c) {
+                         const ReparticaoDoTarifario& reparticao, bool oferta, const ClienteDoDinheiro& cliente,
+                         const TabelaDaLei* tabela, ConsumoFixo& c) {
   c              = ConsumoFixo{};
   c.opcao        = opcao;
   c.kvaMilesimos = p.kvaMilesimos;
@@ -324,16 +342,19 @@ void contasMontarConsumo(OpcaoDoTarifario opcao, const PotenciaDoTarifario& p, c
   const bool           social      = oferta && cliente.tarifaSocial;
   const TarDaPotencia* tp          = contasTarDaPotencia(tabela, p.kvaMilesimos);
 
-  //  A potência. Até 3,45 kVA, uma oferta só com o total separa a TAR da
-  //  tabela, para cada parte ter o seu IVA.
+  //  A potência. Até 3,45 kVA, só com o total, a TAR sai da tabela, para cada
+  //  parte ter o seu IVA: a normal numa oferta, e no tarifário do cliente a
+  //  que a fatura dele traz (a social, com a tarifa social).
   c.separarTarDaPotencia = p.separarTar;
   c.potenciaTar          = p.tar;
   c.potenciaFornecedor   = p.fornecedor;
   c.potenciaTotal        = p.total;
-  if (oferta && !p.separarTar && tp != nullptr && p.kvaMilesimos <= CONTAS_TAR_SEPARADA_ATE_KVA) {
-    c.separarTarDaPotencia = true;
-    c.potenciaTar          = semIvaComValor(p.tar, tp->normal);
-    c.potenciaFornecedor   = semIvaComValor(p.total, contasSemIva(p.total) - tp->normal);
+  if (!p.separarTar && tp != nullptr && p.kvaMilesimos <= CONTAS_TAR_SEPARADA_ATE_KVA) {
+    const bool    comSocial = !oferta && cliente.tarifaSocial && tp->social != CONTAS_SEM_VALOR;
+    const int64_t incluida  = comSocial ? tp->social : tp->normal;
+    c.separarTarDaPotencia  = true;
+    c.potenciaTar           = semIvaComValor(p.tar, incluida);
+    c.potenciaFornecedor    = semIvaComValor(p.total, contasSemIva(p.total) - incluida);
   }
   if (tp != nullptr) {
     const bool temSocial = (tp->social != CONTAS_SEM_VALOR);
@@ -363,27 +384,34 @@ void contasMontarConsumo(OpcaoDoTarifario opcao, const PotenciaDoTarifario& p, c
   c.ivaReduzidoKwh30Dias = (p.kvaMilesimos <= CONTAS_IVA_REDUZIDO_ATE_KVA) ? cliente.ivaReduzidoKwh30Dias : 0;
 
   //  As taxas: os valores da lei do cliente, e a repartição dos custos da
-  //  Tarifa Social, que numa oferta só entra se ele a quiser lá.
+  //  Tarifa Social, a do tarifário.
   const bool lei = leiDaTabela;
   c.dgeg = valorDaLei(cliente.pagaDgeg, cliente.dgeg, lei,
                       (tabela != nullptr) ? (cliente.empresa ? tabela->dgegEmpresa : tabela->dgegCasa) : 0, true);
   c.cav  = valorDaLei(cliente.pagaCav, cliente.cav, lei, (tabela != nullptr) ? tabela->cav : 0, true);
   c.iec  = valorDaLei(cliente.pagaIec, cliente.iec, lei, (tabela != nullptr) ? tabela->iec : 0, false);
-  const bool reparticao = !oferta || cliente.reparticaoNasOfertas;
-  if (reparticao && cliente.pagaReparticaoKwh) c.tarifaSocialKwh = cliente.reparticaoKwh;
-  if (reparticao && cliente.pagaReparticaoDia) c.tarifaSocialDia = cliente.reparticaoDia;
+  c.tarifaSocialKwh = reparticao.kwh;
+  c.tarifaSocialDia = reparticao.dia;
+}
+
+void contasOfertaParaCliente(OpcaoDoTarifario opcao, PotenciaDoTarifario& p, EnergiaDoTarifario& e,
+                             const ClienteDoDinheiro& cliente, const TabelaDaLei* tabela) {
+  if (!cliente.tarifaSocial) return;
+  const TarDaPotencia* tp = contasTarDaPotencia(tabela, p.kvaMilesimos);
+  if (tp != nullptr && tp->social != CONTAS_SEM_VALOR) trocarTar(p.separarTar, p.tar, p.total, tp->normal, tp->social);
+  for (uint8_t q = 0; q < contasPeriodosDaOpcao(opcao); q++) {
+    const int64_t normal   = contasTarDaEnergia(tabela, p.kvaMilesimos, opcao, q, false);
+    const int64_t daSocial = contasTarDaEnergia(tabela, p.kvaMilesimos, opcao, q, true);
+    if (normal != CONTAS_SEM_VALOR && daSocial != CONTAS_SEM_VALOR) {
+      trocarTar(e.separarTar, e.periodo[q].tar, e.periodo[q].total, normal, daSocial);
+    }
+  }
 }
 
 CustoDoTarifario contasPrecoDoExcedente(const CustoDoTarifario& preco, bool oferta, const CustoDoTarifario* atual) {
   CustoDoTarifario k = preco;
   if (oferta) k.ivaPct = (atual != nullptr) ? atual->ivaPct : 0;
   return k;
-}
-
-bool contasCombinam(bool consumoDepende, bool excedenteDepende, bool mesmoTarifario, bool semExcedente) {
-  if (consumoDepende && (semExcedente || !mesmoTarifario)) return false;
-  if (!semExcedente && excedenteDepende && !mesmoTarifario) return false;
-  return true;
 }
 
 // ---------------------------------------------------------------------------

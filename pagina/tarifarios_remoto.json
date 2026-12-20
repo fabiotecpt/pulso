@@ -8,8 +8,9 @@
         "continente"
       ],
       "nota": "",
+      "ligacao": "https://www.erse.pt/",
+      "condicionado": "",
       "consumo": {
-        "depende_dos_dois": false,
         "tipo": "fixo",
         "opcao": "simples",
         "fixo": {
@@ -96,8 +97,9 @@
         "continente"
       ],
       "nota": "",
+      "ligacao": "https://www.erse.pt/",
+      "condicionado": "",
       "consumo": {
-        "depende_dos_dois": false,
         "tipo": "fixo",
         "opcao": "bi_horario",
         "fixo": {
@@ -192,8 +194,9 @@
         "acores"
       ],
       "nota": "",
+      "ligacao": "https://www.erse.pt/",
+      "condicionado": "",
       "consumo": {
-        "depende_dos_dois": false,
         "tipo": "fixo",
         "opcao": "simples",
         "fixo": {
@@ -215,6 +218,11 @@
               "total": 0.214
             }
           ]
+        },
+        "reparticao_tarifa_social": {
+          "eur_kwh": 0.0020666,
+          "eur_dia": null,
+          "iva_incluido": false
         }
       }
     },
@@ -224,8 +232,9 @@
         "continente"
       ],
       "nota": "",
+      "ligacao": "https://www.erse.pt/",
+      "condicionado": "Só para quem também vende a energia injetada à Endesa",
       "consumo": {
-        "depende_dos_dois": false,
         "tipo": "fixo",
         "opcao": "bi_horario",
         "fixo": {
@@ -251,9 +260,17 @@
             }
           ]
         }
-      },
+      }
+    },
+    {
+      "nome": "Endesa, energia injetada",
+      "regioes": [
+        "continente"
+      ],
+      "nota": "",
+      "ligacao": "",
+      "condicionado": "Só para quem também compra a energia à Endesa",
       "excedente": {
-        "depende_dos_dois": false,
         "tipo": "fixo",
         "fixo": {
           "valor": 0.05,
@@ -267,8 +284,9 @@
         "madeira"
       ],
       "nota": "",
+      "ligacao": "https://www.erse.pt/",
+      "condicionado": "",
       "consumo": {
-        "depende_dos_dois": false,
         "tipo": "fixo",
         "opcao": "bi_horario",
         "fixo": {
@@ -294,14 +312,6 @@
             }
           ]
         }
-      },
-      "excedente": {
-        "depende_dos_dois": false,
-        "tipo": "fixo",
-        "fixo": {
-          "valor": 0.05,
-          "iva_incluido": false
-        }
       }
     },
     {
@@ -310,8 +320,9 @@
         "continente"
       ],
       "nota": "",
+      "ligacao": "",
+      "condicionado": "",
       "excedente": {
-        "depende_dos_dois": false,
         "tipo": "fixo",
         "fixo": {
           "valor": 0.045,
@@ -325,8 +336,9 @@
         "continente"
       ],
       "nota": "",
+      "ligacao": "",
+      "condicionado": "",
       "consumo": {
-        "depende_dos_dois": false,
         "tipo": "indexado",
         "opcao": "simples",
         "indexado": {}

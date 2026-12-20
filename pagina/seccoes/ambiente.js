@@ -8,7 +8,7 @@ Pulso.seccao({
     const P = Pulso, h = P.h, R = P.registos;
     // O "Ao vivo", ao lado do título: a última leitura aceite do sensor.
     const vivo = P.aoVivo();
-    P.add(v, P.cabeca(['Ambiente', vivo], 'A temperatura e a humidade da divisão onde está o Monitor'));
+    P.add(v, P.cabeca(['Ambiente', vivo], 'A temperatura e a humidade da divisão onde está o aparelho'));
 
     // ── três cartões, com as linhas alinhadas de um para o outro como numa tabela: o Agora (a temperatura,
     // a humidade e o ponto de orvalho, com o nome de cada linha), e os extremos de hoje e dos últimos 30 dias

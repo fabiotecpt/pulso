@@ -2,20 +2,10 @@
   "versao_esquema": 5,
   "cliente": {
     "atual_consumo": 0,
-    "atual_excedente": 4,
+    "atual_excedente": 5,
     "empresa": false,
     "iva_reduzido_kwh_30dias": 200,
     "tarifa_social": null,
-    "reparticao_tarifa_social": {
-      "eur_kwh": {
-        "valor": 0.0020666,
-        "iva_incluido": false,
-        "iva_pct": 23,
-        "iva_reduzido_pct": 6
-      },
-      "eur_dia": null,
-      "incluir_nas_ofertas": true
-    },
     "assumir_valores_mais_recentes": false
   },
   "lei": {
@@ -23,8 +13,7 @@
     "dgeg": {
       "valor": 0.07,
       "iva_incluido": false,
-      "iva_pct": 23,
-      "cobranca": "mes"
+      "iva_pct": 23
     },
     "cav": {
       "valor": 0.0936345,
@@ -36,11 +25,11 @@
   },
   "tarifarios": [
     {
+      "ligacao": "",
       "nome": "Fatura de janeiro simples, 6,90 kVA",
       "data": "2026-01-01",
       "nota": "",
       "consumo": {
-        "depende_dos_dois": false,
         "tipo": "fixo",
         "opcao": "simples",
         "fixo": {
@@ -80,15 +69,24 @@
               }
             }
           ]
+        },
+        "reparticao_tarifa_social": {
+          "eur_kwh": {
+            "valor": 0.0020666,
+            "iva_incluido": false,
+            "iva_pct": 23,
+            "iva_reduzido_pct": 6
+          },
+          "eur_dia": null
         }
       }
     },
     {
+      "ligacao": "",
       "nome": "Fatura de abril simples, 20,70 kVA",
       "data": "2026-04-01",
       "nota": "",
       "consumo": {
-        "depende_dos_dois": false,
         "tipo": "fixo",
         "opcao": "simples",
         "fixo": {
@@ -122,15 +120,24 @@
               }
             }
           ]
+        },
+        "reparticao_tarifa_social": {
+          "eur_kwh": {
+            "valor": 0.0020666,
+            "iva_incluido": false,
+            "iva_pct": 23,
+            "iva_reduzido_pct": 23
+          },
+          "eur_dia": null
         }
       }
     },
     {
+      "ligacao": "",
       "nome": "EDP bi-horário, 6,90 kVA",
       "data": "exemplo",
       "nota": "",
       "consumo": {
-        "depende_dos_dois": false,
         "tipo": "fixo",
         "opcao": "bi_horario",
         "fixo": {
@@ -167,24 +174,24 @@
               }
             }
           ]
-        }
-      },
-      "excedente": {
-        "depende_dos_dois": true,
-        "tipo": "fixo",
-        "fixo": {
-          "valor": 0.06,
-          "iva_incluido": false,
-          "iva_pct": 0
+        },
+        "reparticao_tarifa_social": {
+          "eur_kwh": {
+            "valor": 0.0020666,
+            "iva_incluido": false,
+            "iva_pct": 23,
+            "iva_reduzido_pct": 6
+          },
+          "eur_dia": null
         }
       }
     },
     {
+      "ligacao": "",
       "nome": "EDP tri-horário, 6,90 kVA",
       "data": "exemplo",
       "nota": "",
       "consumo": {
-        "depende_dos_dois": false,
         "tipo": "fixo",
         "opcao": "tri_horario",
         "fixo": {
@@ -229,15 +236,38 @@
               }
             }
           ]
+        },
+        "reparticao_tarifa_social": {
+          "eur_kwh": {
+            "valor": 0.0020666,
+            "iva_incluido": false,
+            "iva_pct": 23,
+            "iva_reduzido_pct": 6
+          },
+          "eur_dia": null
         }
       }
     },
     {
+      "ligacao": "",
+      "nome": "EDP, energia injetada",
+      "data": "exemplo",
+      "nota": "",
+      "excedente": {
+        "tipo": "fixo",
+        "fixo": {
+          "valor": 0.06,
+          "iva_incluido": false,
+          "iva_pct": 0
+        }
+      }
+    },
+    {
+      "ligacao": "",
       "nome": "Coopérnico, energia injetada",
       "data": "exemplo",
       "nota": "",
       "excedente": {
-        "depende_dos_dois": false,
         "tipo": "fixo",
         "fixo": {
           "valor": 0.04,

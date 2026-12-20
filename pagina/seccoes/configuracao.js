@@ -19,8 +19,8 @@ Pulso.seccao({
           'A bancada é monofásica com exportação, e passa tal como está. Os outros três inventam as fases e tiram a exportação a partir dela: servem para ver a página, e não provam nada sobre esses contadores.'),
         escolha('O sentido', Object.entries(P.SENTIDOS), P.pc.sentido || 'mostrador', s => P.mudarSentido(s),
           'Força a ativa a importar ou a exportar, para ver os dois efeitos na página. A exportar, num trifásico, uma fase injeta e as outras consomem, e o "rende agora" calcula-se a 0,10 €/kWh. Sem exportação no mundo, a exportar não se aplica.'),
-        escolha('A subscrição', [['mostrador', 'A do Monitor'], ['ativa', 'Ativa'], ['inativa', 'Inativa']], P.subscricaoForcada(), s => { P.guardar('sim.subscricao', s); P.reabrir(); },
-          `Por omissão, a do Monitor (agora ${P.mundo.subscricao ? 'ativa' : 'inativa'}). Ativa ou inativa forçam-na só nesta página e neste browser, para ensaiar: o Monitor não muda.`),
+        escolha('A subscrição', [['mostrador', 'A do aparelho'], ['ativa', 'Ativa'], ['inativa', 'Inativa']], P.subscricaoForcada(), s => { P.guardar('sim.subscricao', s); P.reabrir(); },
+          `Por omissão, a do aparelho (agora ${P.mundo.subscricao ? 'ativa' : 'inativa'}). Ativa ou inativa forçam-na só nesta página e neste browser, para ensaiar: no aparelho nada muda.`),
         escolha('Ver como num telemóvel', [['', 'Não'], ...P.TAMANHOS_DE_TELEMOVEL.map(t => [String(t[0]), `${t[2]}, ${t[0]} × ${t[1]}`])], String((P.telemovel() || [''])[0]),
           k => P.mudarTelemovel(P.TAMANHOS_DE_TELEMOVEL.find(t => String(t[0]) === k) || null),
           'A página abre dentro de uma moldura com a largura e a altura de um telemóvel, e porta-se como lá. Também se liga e desliga pelo ícone do telemóvel, na barra.'),
@@ -102,12 +102,12 @@ Pulso.seccao({
     function atualizarBarra() {
       const invalidos = [...mudancas.values()].filter(x => x === undefined).length, n = mudancas.size;
       barra.hidden = n === 0;
-      P.troca(barra, h('span', {}, invalidos ? `${invalidos} valor${invalidos > 1 ? 'es' : ''} por corrigir` : `${n} alteraç${n > 1 ? 'ões' : 'ão'} por gravar. Gravar reinicia o Monitor.`),
+      P.troca(barra, h('span', {}, invalidos ? `${invalidos} valor${invalidos > 1 ? 'es' : ''} por corrigir` : `${n} alteraç${n > 1 ? 'ões' : 'ão'} por gravar. Gravar reinicia o aparelho.`),
         h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => P.reabrir() }, 'Desfazer'),
           h('button', { class: 'btn sm pri', disabled: !!invalidos, onclick: confirmar }, 'Gravar e reiniciar')));
     }
     function confirmar() {
-      P.troca(barra, h('span', {}, 'O Monitor grava e reinicia: fica uns segundos sem responder. Continuar?'),
+      P.troca(barra, h('span', {}, 'Gravar obriga a reiniciar: são uns segundos sem resposta. Continuar?'),
         h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: atualizarBarra }, 'Cancelar'), h('button', { class: 'btn sm pri', onclick: gravar }, 'Sim, gravar')));
     }
     async function gravar() {
@@ -120,7 +120,7 @@ Pulso.seccao({
       let antes = null;
       try { antes = (await P.api.estados([TEMPO])).v[TEMPO] ?? null; } catch (e) { /* sem o tempo, basta a resposta */ }
       try { await P.api.post('/api/configuracao', JSON.stringify(corpo)); }
-      catch (e) { P.troca(barra, h('span', {}, 'O Monitor recusou: ' + e.message), h('button', { class: 'btn sm', onclick: atualizarBarra }, 'Voltar')); return; }
+      catch (e) { P.troca(barra, h('span', {}, 'A gravação foi recusada: ' + e.message), h('button', { class: 'btn sm', onclick: atualizarBarra }, 'Voltar')); return; }
       esperar();
       // A contagem decrescente; no fim, a pergunta para tentar outra vez.
       function esperar() {
@@ -128,7 +128,7 @@ Pulso.seccao({
         P.troca(barra, h('div', { class: 'carregar' }, texto));
         const contar = () => {
           const falta = Math.max(0, ESPERA_S - Math.floor((Date.now() - t0) / 1000));
-          texto.textContent = `Gravado. À espera de que o Monitor volte… ${Math.floor(falta / 60)}:${String(falta % 60).padStart(2, '0')}`;
+          texto.textContent = `Gravado. A reiniciar… ${Math.floor(falta / 60)}:${String(falta % 60).padStart(2, '0')}`;
         };
         contar();
         const relogio = setInterval(contar, 1000);

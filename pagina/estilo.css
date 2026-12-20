@@ -37,7 +37,7 @@ body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15
 h2{font-family:var(--f-display);font-weight:600;font-size:1.55rem;letter-spacing:-.01em;margin:0;text-wrap:balance}
 h3{font-family:var(--f-display);font-weight:600;font-size:1.05rem;margin:0}
 p{margin:0}
-p.sub,p.note,.empty p,.boasvindas p,.texto{text-align:justify;hyphens:auto;-webkit-hyphens:auto}
+p.sub,p.note,.empty p,.boasvindas p,.texto{text-align:justify}
 .sub{color:var(--muted)}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
 button{font:inherit}
@@ -297,7 +297,7 @@ tr.det>td{padding:12px;background:var(--bg)}
 .info{position:relative;display:inline-flex;align-items:center;border:0;background:none;color:var(--faint);cursor:pointer;padding:2px;border-radius:999px;font:inherit}
 .info:hover,.info[aria-expanded="true"]{color:var(--muted)}
 /* O balão quebra as linhas mesmo dentro de um rótulo que não as quebra (o do ponto de orvalho, no Ambiente). */
-.info .balao{font-family:var(--f-body);font-size:.82rem;font-weight:500;text-align:justify;hyphens:auto;white-space:normal}
+.info .balao{font-family:var(--f-body);font-size:.82rem;font-weight:500;text-align:justify;white-space:normal}
 /* num cartão, o ⓘ abre o balão por baixo do título e com a largura do cartão: cabe sempre no ecrã */
 .cartao{position:relative}
 .cartao .info{position:static}
@@ -330,6 +330,16 @@ tr.det>td{padding:12px;background:var(--bg)}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:15px;display:flex;flex-direction:column;gap:8px}
 .card.isatual{border-color:var(--accent)}
 .card .nm{font-family:var(--f-display);font-weight:600;font-size:1.05rem;overflow-wrap:anywhere}
+.card{position:relative}
+.card .info{position:static}
+.card .parte .t{position:relative}
+.card .info .balao.abaixo{left:0;right:0;top:calc(100% + 4px);width:auto;max-width:none}
+.card .ligacao{position:absolute;top:8px;right:10px;width:28px;height:28px;display:grid;place-items:center;border-radius:8px;color:var(--muted);text-decoration:none;font-size:1.05rem}
+.card .ligacao:hover{background:var(--sunk);color:var(--accent)}
+.card:has(.ligacao) .nm{padding-right:28px}
+/* solto: numa tabela, o balão sai da caixa dela, que o cortava (o sítio põe-no o botaoInfo) */
+.info .balao.abaixo.solto{position:fixed;max-width:230px}
+.alert .info{vertical-align:-3px}
 .parte{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border-radius:10px;background:var(--bg)}
 .parte .t{font-size:.76rem;font-weight:700;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .parte.c .t{color:var(--accent)} .parte.x .t{color:var(--sun)}
@@ -354,7 +364,7 @@ pre{font-family:var(--f-mono);font-size:.76rem;background:var(--sunk);border:1px
 .param{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,260px);gap:6px 16px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .param:last-child{border-bottom:0}
 .param .lbl{font-weight:600;font-size:.92rem}
-.param .lbl small{display:block;color:var(--muted);font-weight:400;font-size:.8rem;text-align:justify;hyphens:auto}
+.param .lbl small{display:block;color:var(--muted);font-weight:400;font-size:.8rem;text-align:justify}
 .param.mudou .lbl{color:var(--accent)}
 .param input,.param select{width:100%}
 @media (max-width:640px){.param{grid-template-columns:1fr}}

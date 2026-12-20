@@ -2,14 +2,15 @@
 //  tabela_da_lei.h — Os valores da lei que as contas do dinheiro usam
 //
 //  A TAR da ERSE (a normal e a social, da potência e da energia, em BTN), a
-//  DGEG de casa e de empresa, a contribuição audiovisual e o IEC, uma tabela
-//  por ano, com a data em que começa a valer. As contas usam uma só: a da data
+//  DGEG de casa e de empresa, a contribuição audiovisual e o IEC, cada tabela
+//  com a data em que começa a valer (pode ser a meio do ano). As contas usam uma só: a da data
 //  das contas, ou a mais recente que houver (contasTabelaDaLei).
 //
 //  PARA ATUALIZAR
 //    Acrescentar uma tabela ao fim de TABELAS_DA_LEI, com a data do primeiro
 //    dia, tirada do ficheiro da ERSE (s_tarifas_net.xlsx: a "Tarifas Acesso",
-//    BTN ≤ 20,7 kVA e > 20,7 kVA, e a "Tarifa Social Acesso"). Os preços vão
+//    BTN ≤ 20,7 kVA e > 20,7 kVA, e a "Tarifa Social Acesso"; ou do PDF das
+//    tarifas de acesso às redes, como a de 2026). Os preços vão
 //    sem IVA, em 1e-8 € (0,3236 €/dia = 32360000). As potências são as da
 //    tabela da ERSE; onde a ERSE escreveu 5,7 kVA, fica 5,75. A TAR social só
 //    existe nas potências que a ERSE lhe dá, e uma tabela com mais ou menos
@@ -34,6 +35,61 @@
 #define SEM_OPCAO {CONTAS_SEM_VALOR, CONTAS_SEM_VALOR, CONTAS_SEM_VALOR}
 
 static const TabelaDaLei TABELAS_DA_LEI[] = {
+    {
+        20260101,
+        //  A potência, €/dia: a normal e a social.
+        13,
+        {
+            {1150, 5730000, 2120000},
+            {2300, 11450000, 4230000},
+            {3450, 17180000, 6350000},
+            {4600, 22910000, 8470000},
+            {5750, 28640000, 10580000},
+            {6900, 34360000, 12700000},
+            {10350, 51540000, SEM_SOCIAL},
+            {13800, 68720000, SEM_SOCIAL},
+            {17250, 85910000, SEM_SOCIAL},
+            {20700, 103090000, SEM_SOCIAL},
+            {27600, 132480000, SEM_SOCIAL},
+            {34500, 165600000, SEM_SOCIAL},
+            {41400, 198720000, SEM_SOCIAL},
+        },
+        //  A energia, €/kWh, por faixa de potências.
+        2,
+        {
+            //  Até 20,7 kVA; a social só até 6,9 kVA.
+            {20700,
+             6900,
+             {
+                 {6070000, CONTAS_SEM_VALOR, CONTAS_SEM_VALOR},   // simples
+                 {1580000, 8350000, CONTAS_SEM_VALOR},            // bi: vazio, fora de vazio
+                 {1580000, 24520000, 4120000},                    // tri: vazio, ponta, cheia
+             },
+             {
+                 {1390000, CONTAS_SEM_VALOR, CONTAS_SEM_VALOR},
+                 {-3100000, 3670000, CONTAS_SEM_VALOR},
+                 {-3100000, 19840000, -560000},
+             }},
+            //  Acima de 20,7 kVA, até 41,4 kVA: só o tri-horário, e sem social.
+            {41400,
+             0,
+             {
+                 SEM_OPCAO,
+                 SEM_OPCAO,
+                 {1500000, 24570000, 5240000},
+             },
+             {
+                 SEM_OPCAO,
+                 SEM_OPCAO,
+                 SEM_OPCAO,
+             }},
+        },
+        //  A DGEG, a contribuição audiovisual e o IEC: os das faturas de 2026.
+        7000000,
+        35000000,
+        285000000,
+        100000,
+    },
     {
         20270101,
         //  A potência, €/dia: a normal e a social.

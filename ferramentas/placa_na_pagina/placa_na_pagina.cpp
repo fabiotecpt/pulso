@@ -10,9 +10,10 @@
 //                                 tabela, e a página diz qual usa
 //    o orvalho.h                  o ponto de orvalho de cada quarto de hora
 //                                 do gráfico do ambiente
-//    o contas_do_dinheiro.cpp     as contas dos tarifários dos Custos; o
-//                                 tarifário e a fatura vivem aqui, um de cada
-//                                 vez, e a página enche-os campo a campo
+//    o contas_do_dinheiro.cpp     as contas dos tarifários dos Custos, com a
+//                                 montagem de cada um pela tabela da lei;
+//                                 o tarifário, o cliente e a fatura vivem aqui, um de cada vez, e a
+//                                 página enche-os campo a campo
 // ============================================================================
 
 #include "contas_do_dinheiro.h"
@@ -97,14 +98,24 @@ static AcumuladorDaFatura dinFatura;
 static TotalDaFatura      dinTotal;
 static ContaDoExcedente   dinExcedente;
 
+//  O tarifário tal como vem do ficheiro, numa potência, e o cliente: a página
+//  enche-os, e o módulo monta-os (dinMontar) no dinConsumo, como a placa.
+static PotenciaDoTarifario dinPotencia;
+static EnergiaDoTarifario  dinEnergia;
+static ClienteDoDinheiro   dinCliente;
+static ReparticaoDoTarifario dinReparticao;
+
 static const uint16_t   DIN_LINHAS = 256;
 static LinhaDaFatura    dinLinhas[DIN_LINHAS];
 static RegistoDasLinhas dinRegisto;
 
-//  Os custos de um tarifário, pelo lugar: 0 a 2 a potência (a TAR, o
-//  comercializador, o total); 3 + 3 × período + 0 a 2 a energia; 12 a DGEG;
-//  13 a contribuição audiovisual; 14 o IEC; 15 e 16 a repartição dos custos
-//  da Tarifa Social, por kWh e por dia; 17 o preço do excedente.
+//  Os custos, pelo lugar: 0 a 2 a potência montada (a TAR, o comercializador,
+//  o total); 3 + 3 × período + 0 a 2 a energia montada; 12 a DGEG; 13 a
+//  contribuição audiovisual; 14 o IEC; 15 e 16 a repartição dos custos da
+//  Tarifa Social, por kWh e por dia; 17 o preço do excedente. Do ficheiro:
+//  20 a 22 a potência; 23 + 3 × período + 0 a 2 a energia; 40 e 41 a
+//  repartição do tarifário, por kWh e por dia; 42 a DGEG; 43 a contribuição
+//  audiovisual; 44 o IEC.
 static CustoDoTarifario* dinCustoNoLugar(int lugar) {
   if (lugar >= 0 && lugar <= 2) {
     CustoDoTarifario* p[] = {&dinConsumo.potenciaTar, &dinConsumo.potenciaFornecedor, &dinConsumo.potenciaTotal};
@@ -115,6 +126,15 @@ static CustoDoTarifario* dinCustoNoLugar(int lugar) {
     CustoDoTarifario* p[] = {&e.tar, &e.fornecedor, &e.total};
     return p[(lugar - 3) % 3];
   }
+  if (lugar >= 20 && lugar <= 22) {
+    CustoDoTarifario* p[] = {&dinPotencia.tar, &dinPotencia.fornecedor, &dinPotencia.total};
+    return p[lugar - 20];
+  }
+  if (lugar >= 23 && lugar < 23 + 3 * CONTAS_PERIODOS_MAXIMOS) {
+    PrecoDaEnergia& e = dinEnergia.periodo[(lugar - 23) / 3];
+    CustoDoTarifario* p[] = {&e.tar, &e.fornecedor, &e.total};
+    return p[(lugar - 23) % 3];
+  }
   switch (lugar) {
     case 12: return &dinConsumo.dgeg;
     case 13: return &dinConsumo.cav;
@@ -122,19 +142,38 @@ static CustoDoTarifario* dinCustoNoLugar(int lugar) {
     case 15: return &dinConsumo.tarifaSocialKwh;
     case 16: return &dinConsumo.tarifaSocialDia;
     case 17: return &dinPrecoDoExcedente;
+    case 40: return &dinReparticao.kwh;
+    case 41: return &dinReparticao.dia;
+    case 42: dinCliente.pagaDgeg = true; return &dinCliente.dgeg;
+    case 43: dinCliente.pagaCav = true; return &dinCliente.cav;
+    case 44: dinCliente.pagaIec = true; return &dinCliente.iec;
     default: return nullptr;
   }
 }
 
-//  Um tarifário novo: a parte do consumo sem custos.
-EXPORTA(dinTarifario) void dinTarifario(int opcao, double kva, int separarTarDaPotencia, int separarTarDaEnergia,
-                                        double ivaReduzidoKwh30Dias) {
-  memset(&dinConsumo, 0, sizeof(dinConsumo));
-  dinConsumo.opcao                = (OpcaoDoTarifario)opcao;
-  dinConsumo.kvaMilesimos         = (uint32_t)contasArredondar(kva * 1000.0);
-  dinConsumo.separarTarDaPotencia = separarTarDaPotencia != 0;
-  dinConsumo.separarTarDaEnergia  = separarTarDaEnergia != 0;
-  dinConsumo.ivaReduzidoKwh30Dias = (uint32_t)contasArredondar(ivaReduzidoKwh30Dias);
+//  O cliente, sem nada pago: os valores da lei dele (42 a 44) entram pelo dinCusto,
+//  e só os que entram se pagam. A tabela em AAAAMMDD, 0 sem data.
+EXPORTA(dinCliente) void dinClienteNovo(int empresa, double ivaReduzidoKwh30Dias, int tarifaSocial,
+                                        int assumirMaisRecentes, int tabela) {
+  memset(&dinCliente, 0, sizeof(dinCliente));
+  dinCliente.empresa              = empresa != 0;
+  dinCliente.ivaReduzidoKwh30Dias = (uint32_t)contasArredondar(ivaReduzidoKwh30Dias);
+  dinCliente.tarifaSocial         = tarifaSocial != 0;
+  dinCliente.assumirMaisRecentes  = assumirMaisRecentes != 0;
+  dinCliente.tabela               = tabela;
+}
+
+//  Uma potência e uma energia novas, do ficheiro, sem custos; a potência
+//  começa o tarifário, e por isso também sem repartição.
+EXPORTA(dinPotencia) void dinPotenciaNova(double kva, int separarTar) {
+  memset(&dinPotencia, 0, sizeof(dinPotencia));
+  memset(&dinReparticao, 0, sizeof(dinReparticao));
+  dinPotencia.kvaMilesimos = (uint32_t)contasArredondar(kva * 1000.0);
+  dinPotencia.separarTar   = separarTar != 0;
+}
+EXPORTA(dinEnergia) void dinEnergiaNova(int separarTar) {
+  memset(&dinEnergia, 0, sizeof(dinEnergia));
+  dinEnergia.separarTar = separarTar != 0;
 }
 
 //  Um custo: o valor em €, o IVA em %, a taxa reduzida (negativa quando não a
@@ -151,6 +190,73 @@ EXPORTA(dinCusto) void dinCusto(int lugar, double euros, double ivaPct, double i
   if (k->temReduzido) k->ivaReduzidoPct = contasParaCentesimos(ivaReduzidoPct);
   k->cobranca = cobranca ? COBRANCA_AO_DIA : COBRANCA_AO_MES;
 }
+
+//  Um preço de uma oferta: só o valor e se traz o IVA; as taxas são as da
+//  região, em % (a reduzida negativa onde não a há).
+EXPORTA(dinCustoDaOferta) void dinCustoDaOferta(int lugar, double euros, int ivaIncluido, double ivaPct,
+                                                double ivaReduzidoPct) {
+  CustoDoTarifario* k = dinCustoNoLugar(lugar);
+  if (k == nullptr) return;
+  *k = contasCustoDaOferta(contasParaOitoCasas(euros), ivaIncluido != 0, contasParaCentesimos(ivaPct),
+                           ivaReduzidoPct >= 0 ? (int32_t)contasParaCentesimos(ivaReduzidoPct) : -1);
+}
+
+//  A taxa da TAR da potência, em %: a reduzida até 3,45 kVA, a normal acima.
+EXPORTA(dinIvaDaTarDaPotencia) double dinIvaDaTarDaPotencia(double kva, double reduzidoPct, double normalPct) {
+  return contasIvaDaTarDaPotencia((uint32_t)contasArredondar(kva * 1000.0), contasParaCentesimos(reduzidoPct),
+                                  contasParaCentesimos(normalPct)) / 100.0;
+}
+
+static const TabelaDaLei* dinTabelaDe(int data) { return contasTabelaDaLei(data > 0 ? data : 99991231); }
+
+//  Monta no tarifário das contas a potência e a energia do ficheiro, com o
+//  cliente e a tabela da lei da data das contas (AAAAMMDD), como a placa.
+EXPORTA(dinMontar) void dinMontar(int opcao, int oferta, int data) {
+  contasMontarConsumo((OpcaoDoTarifario)opcao, dinPotencia, dinEnergia, dinReparticao, oferta != 0, dinCliente,
+                      dinTabelaDe(data), dinConsumo);
+}
+
+//  Uma oferta que passa a tarifário do cliente: com a tarifa social, a TAR
+//  social na potência e na energia do ficheiro (lê-se depois pelo dinLido).
+EXPORTA(dinOfertaParaCliente) void dinOfertaParaCliente(int opcao, int data) {
+  contasOfertaParaCliente((OpcaoDoTarifario)opcao, dinPotencia, dinEnergia, dinCliente, dinTabelaDe(data));
+}
+
+//  Um campo de um custo, pelo lugar: 0 o valor (1e-8 €), 1 o IVA (%), 2 o
+//  IVA reduzido (%; −1 sem ele), 3 se o IVA vem incluído, 4 a cobrança.
+EXPORTA(dinLido) double dinLido(int lugar, int campo) {
+  const CustoDoTarifario* k = dinCustoNoLugar(lugar >= 42 ? -1 : lugar);
+  if (k == nullptr) return 0;
+  switch (campo) {
+    case 0:  return (double)k->valor;
+    case 1:  return k->ivaPct / 100.0;
+    case 2:  return k->temReduzido ? k->ivaReduzidoPct / 100.0 : -1;
+    case 3:  return k->ivaIncluido ? 1 : 0;
+    default: return k->cobranca == COBRANCA_AO_DIA ? 1 : 0;
+  }
+}
+
+//  Se a potência e a energia montadas trazem a TAR à parte.
+EXPORTA(dinMontadoSepara) int dinMontadoSepara(int energia) {
+  return (energia ? dinConsumo.separarTarDaEnergia : dinConsumo.separarTarDaPotencia) ? 1 : 0;
+}
+
+//  O preço do excedente (lugar 17) nas contas: numa oferta, com a taxa do
+//  atual do excedente, em % (negativa sem atual).
+EXPORTA(dinPrecoDoExcedenteNasContas) void dinPrecoDoExcedenteNasContas(int oferta, double ivaDoAtualPct) {
+  CustoDoTarifario atual = {};
+  atual.ivaPct           = ivaDoAtualPct >= 0 ? contasParaCentesimos(ivaDoAtualPct) : 0;
+  dinPrecoDoExcedente    = contasPrecoDoExcedente(dinPrecoDoExcedente, oferta != 0, ivaDoAtualPct >= 0 ? &atual : nullptr);
+}
+
+//  O ganho mínimo de uma alternativa, em 1e-11 €.
+EXPORTA(dinGanhoMinimo) double dinGanhoMinimo() { return (double)CONTAS_GANHO_MINIMO; }
+
+//  A data (AAAAMMDD) de um instante UTC, como a placa a dá às contas.
+EXPORTA(dinDataDeUtc) int dinDataDeUtc(double utc) { return contasDataDeUtc((int64_t)utc); }
+
+//  A data (AAAAMMDD) da tabela da lei das contas nesta data.
+EXPORTA(dinTabelaDaLei) int dinTabelaDaLei(int data) { return dinTabelaDe(data)->inicio; }
 
 //  Uma fatura nova, com as linhas.
 EXPORTA(dinComecar) void dinComecar() {

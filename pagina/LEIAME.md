@@ -21,11 +21,11 @@
    - 3.6. **Ver como num telemóvel**: o ícone do telemóvel, na barra, ou a escolha na Configuração, abre a página dentro de uma moldura com o tamanho de um telemóvel (360 × 780, 390 × 844 ou 430 × 932), de pé ou deitado. Lá dentro, as regras de largura do CSS valem como num telemóvel. Num ecrã mais baixo, a moldura encolhe para caber, sem mudar as medidas lá dentro. Fica guardado nesse browser até se voltar ao ecrã inteiro.
 
 4. **Os ficheiros**: scripts simples, sem módulos nem compilação, para a junção num ficheiro só ser pô-los uns a seguir aos outros, pela ordem do `index.html`.
-   - 4.1. `index.html`, `estilo.css`: a moldura e o aspeto (o tema claro e o escuro, as cores dos períodos e das fases).
+   - 4.1. `index.html`, `estilo.css`: a moldura e o aspeto (o tema claro e o escuro, as cores dos períodos e das fases). O texto justificado não parte as palavras no fim da linha (decidido a 2026-12-20): lê-se melhor, mesmo com mais espaço entre elas.
    - 4.2. `nucleo\nucleo.js`: a barra de ícones, o tema, o acesso à API, o mundo em vigor e as peças comuns. Cada secção regista-se nele.
    - 4.3. `nucleo\registos.js`: a leitura dos registos pelo `/api/ler`, a hora legal e a energia por período. Esta parte é provisória, até os motores correrem no browser.
    - 4.4. `nucleo\graficos.js`: o ECharts com as cores do tema, e o seletor do intervalo (até 31 dias sem a subscrição).
-   - 4.5. `nucleo\dinheiro.js`: o formato dos tarifários, as contas, que são as da placa em WebAssembly (`ferramentas\placa_na_pagina`), e os tarifários e os consumos do Mostrador.
+   - 4.5. `nucleo\dinheiro.js`: o formato dos tarifários (o esquema 5), as contas, que são as da placa em WebAssembly (`ferramentas\placa_na_pagina`), com a montagem de cada tarifário pela tabela da lei, e os tarifários, o modelo (`/api/dinheiro/modelo`) e os consumos do Mostrador.
    - 4.6. `nucleo\disjuntor.js`: o disjuntor simulado sobre os registos, para a potência contratada recomendada. As regras do ICP vêm do `nucleo\placa_na_pagina.js`, que é o código da placa em WebAssembly (as regras do ICP do motor elétrico e o ponto de orvalho do ambiente), gerado pelo `ferramentas\placa_na_pagina` e que não se edita à mão.
    - 4.7. `seccoes\*.js`: uma secção por ficheiro (Resumo, Contador, Potência, Energia, Tarifários, Custos, Tensão, Ambiente, Armazenamento e Configuração). Nenhuma chama outra. A ordem dos `<script>` no `index.html` é a ordem da barra.
 
@@ -39,6 +39,6 @@
    ```
    node gerar_exemplos.js
    ```
-   Gera, a partir do `nucleo\dinheiro.js`, os dois ficheiros no formato que o firmware lê: o `tarifarios_local.json` (só com os tarifários do cliente) e o `tarifarios_remoto.json` (o que o servidor manda, com as regiões de cada tarifário e um indexado, que ainda não se calcula). Voltam a gerar-se depois de mexer no formato. **Por agora não se corre**: ainda gera o esquema 4, e os dois ficheiros já estão no esquema 5, escritos à parte (pendência no dinheiro, 21).
+   Gera, a partir do `nucleo\dinheiro.js`, os dois ficheiros no formato que o firmware lê, o esquema 5: o `tarifarios_local.json` (o cliente, os valores da lei e os tarifários do cliente, com uma potência cada) e o `tarifarios_remoto.json` (as ofertas que o servidor manda, com as regiões, várias potências e um indexado, que ainda não se calcula). Voltam a gerar-se depois de mexer no formato.
 
 7. **O protótipo antigo**, num ficheiro só, que corria sem o Mostrador: https://claude.ai/artifact/9Uswsh3Dch9nZKeMhjDoJk
