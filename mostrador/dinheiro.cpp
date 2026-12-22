@@ -20,7 +20,10 @@
 //    (versao_esquema 5). Um tarifário é de consumo ou de excedente, e nunca dos
 //    dois. Um indexado lê-se, mas fica fora das contas. Um condicionado entra
 //    nelas como os outros: o texto da condição, só das ofertas, e a ligação
-//    são para a página. As potências são só as da lei (a tabela_da_lei.h).
+//    são para a página. Uma oferta com o so_com_o_mesmo só combina com ofertas
+//    da outra energia do mesmo comercializador; os tarifários do cliente
+//    combinam com qualquer uma. As potências são só as da lei (a
+//    tabela_da_lei.h).
 //
 //  AS CONTAS são as do contas_do_dinheiro.h, que também monta cada tarifário
 //  com a tabela da lei da data das contas. O atual do consumo conta-se no
@@ -82,6 +85,7 @@ static const size_t DIN_NOME_MAXIMO = 64;   // bytes, como o dado do nome
 static const size_t DIN_NOTA_MAXIMA = 80;   // 40 letras, com acentos
 static const size_t DIN_CONDICAO_MAXIMA = 200;   // 100 letras, com acentos
 static const size_t DIN_LIGACAO_MAXIMA = 200;    // o endereço do tarifário na internet
+static const size_t DIN_COMERCIALIZADOR_MAXIMO = 16;   // um identificador curto: edp, endesa
 static const size_t DIN_DATA_MAXIMA = 10;   // AAAA-MM-DD, ou vazia
 
 //  Os limites de um valor lido, para um ficheiro estragado não entrar nas
@@ -130,6 +134,8 @@ static const double DIN_TARIFA_SOCIAL_KWH = 0.0020666;
 struct TarifarioDoDinheiro {
   char                nome[DIN_NOME_MAXIMO + 1];
   bool                oferta;            // um remoto
+  char                comercializador[DIN_COMERCIALIZADOR_MAXIMO + 1];   // só nas ofertas; vazio sem ele
+  bool                soComOMesmo;       // só combina com a outra energia do mesmo comercializador
   bool                atualDoConsumo;
   bool                atualDoExcedente;
   bool                temConsumo;
@@ -162,6 +168,7 @@ struct LeituraDosTarifarios {
   uint8_t aceites;
   uint8_t deOutraRegiao;
   uint8_t indexadas;
+  int32_t validoAte;       // AAAAMMDD, o último dia das ofertas; só no remoto
 };
 
 //  Os motivos de uma recusa: nos logs e na resposta da rota.
@@ -186,6 +193,8 @@ enum RecusaDosTarifarios : uint8_t {
   DIN_RECUSA_LEI,
   DIN_RECUSA_UMA_POTENCIA,
   DIN_RECUSA_ENERGIAS,
+  DIN_RECUSA_VALIDADE,
+  DIN_RECUSA_COMERCIALIZADOR,
   DIN_NUMERO_DE_MOTIVOS
 };
 
@@ -210,6 +219,8 @@ static const char* const DIN_TEXTO_DO_MOTIVO[DIN_NUMERO_DE_MOTIVOS] = {
     "os valores da lei em falta ou inválidos",
     "um tarifário do cliente com mais de uma potência ou energia",
     "as energias em falta, a mais, ou uma potência que aponta para fora delas",
+    "remoto sem o valido_ate, ou com ele mal escrito",
+    "comercializador com mais de 16 bytes, ou so_com_o_mesmo sem ele",
 };
 
 // ---------------------------------------------------------------------------
@@ -524,6 +535,16 @@ static RecusaDosTarifarios dinLerTarifario(JsonObjectConst o, bool oferta, const
       !dinCopiarTexto(o["ligacao"], nullptr, DIN_LIGACAO_MAXIMA, true)) {
     return DIN_RECUSA_TEXTO;
   }
+  //  Só as ofertas dizem o comercializador; num tarifário do cliente, não se lê.
+  if (oferta) {
+    JsonVariantConst so = o["so_com_o_mesmo"];
+    if (!dinCopiarTexto(o["comercializador"], t.comercializador, DIN_COMERCIALIZADOR_MAXIMO, true) ||
+        (!so.isNull() && !so.is<bool>())) {
+      return DIN_RECUSA_COMERCIALIZADOR;
+    }
+    t.soComOMesmo = so | false;
+    if (t.soComOMesmo && t.comercializador[0] == '\0') return DIN_RECUSA_COMERCIALIZADOR;
+  }
 
   JsonObjectConst consumo   = o["consumo"];
   JsonObjectConst excedente = o["excedente"];
@@ -639,7 +660,7 @@ static bool dinLerAtual(JsonVariantConst v, int16_t& destino) {
 static LeituraDosTarifarios dinLerTarifarios(const char* texto, size_t tamanho, bool remoto, const char* regiao,
                                              const IvaDaRegiao& iva, TarifarioDoDinheiro* destino,
                                              uint8_t capacidade, ClienteDoDinheiro* cliente) {
-  LeituraDosTarifarios r = {DIN_RECUSA_NENHUMA, false, 0, 0, 0, 0};
+  LeituraDosTarifarios r = {DIN_RECUSA_NENHUMA, false, 0, 0, 0, 0, 0};
   JsonDocument         doc;
   if (deserializeJson(doc, texto, tamanho) != DeserializationError::Ok) {
     r.motivo = DIN_RECUSA_JSON;
@@ -656,6 +677,11 @@ static LeituraDosTarifarios dinLerTarifarios(const char* texto, size_t tamanho, 
   }
   if (!remoto && lista.size() > DIN_MAXIMO_DE_LOCAIS) {
     r.motivo = DIN_RECUSA_DEMASIADOS;
+    return r;
+  }
+  //  O remoto diz até que dia as ofertas valem; sem esse dia, recusa-se.
+  if (remoto && (!dinLerData(doc["valido_ate"], r.validoAte) || r.validoAte == 0)) {
+    r.motivo = DIN_RECUSA_VALIDADE;
     return r;
   }
 
@@ -713,8 +739,10 @@ static LeituraDosTarifarios dinLerTarifarios(const char* texto, size_t tamanho, 
 //  Lê um ficheiro da flash para a memória dos tarifários. Sem ficheiro, ou
 //  recusado, fica sem nenhum, e diz-se porquê.
 static ValidacaoDosTarifarios dinCarregarFicheiro(bool remoto, Regiao regiaoDoMostrador, const char* regiao,
-                                                  uint8_t& quantos, uint8_t& deOutraRegiao, uint8_t& indexadas) {
+                                                  uint8_t& quantos, uint8_t& deOutraRegiao, uint8_t& indexadas,
+                                                  int32_t& validoAte) {
   quantos = deOutraRegiao = indexadas = 0;
+  validoAte = 0;
   const char*   nome     = remoto ? FICHEIRO_DOS_TARIFARIOS_REMOTOS : FICHEIRO_DOS_TARIFARIOS_LOCAIS;
   const uint8_t ficheiro = remoto ? DIN_FICHEIRO_REMOTO : DIN_FICHEIRO_LOCAL;
   const size_t  maximo   = remoto ? DIN_TAMANHO_MAXIMO_DO_REMOTO : DIN_TAMANHO_MAXIMO_DO_LOCAL;
@@ -753,6 +781,7 @@ static ValidacaoDosTarifarios dinCarregarFicheiro(bool remoto, Regiao regiaoDoMo
   quantos       = r.aceites;
   deOutraRegiao = r.deOutraRegiao;
   indexadas     = r.indexadas;
+  validoAte     = r.validoAte;
   registarLog(LOG_NOTA, LOG_TARIFARIOS_LIDOS, (int32_t)(ficheiro * 100 + r.aceites));
   return TARIFARIOS_VALIDOS;
 }
@@ -982,8 +1011,20 @@ static bool dinExiste(uint8_t i) {
 //  passagem; os locais entram sempre.
 static bool dinComSubscricao = false;
 
+//  Os remotos valem até ao fim do dia valido_ate, na hora legal; depois,
+//  contam como se não tivessem chegado, até o servidor mandar outra lista.
+//  Sem hora, não valem (e sem hora também não há contas).
+static int32_t dinRemotosValidosAte = 0;   // AAAAMMDD; 0 sem remoto válido
+static bool    dinRemotosEmVigor    = false;
+
 static bool dinEntraNasContas(uint8_t i) {
-  return dinExiste(i) && (i < DIN_MAXIMO_DE_LOCAIS || dinComSubscricao);
+  return dinExiste(i) && (i < DIN_MAXIMO_DE_LOCAIS || (dinComSubscricao && dinRemotosEmVigor));
+}
+
+static bool dinRemotosEmVigorAgora(bool temHora, int64_t agoraUtc) {
+  HoraLegal h = {};
+  if (dinRemotosValidosAte == 0 || !temHora || !relogioParaHoraLegal(agoraUtc, h)) return false;
+  return (int32_t)h.ano * 10000 + h.mes * 100 + h.dia <= dinRemotosValidosAte;
 }
 
 static void dinCopiarSubscricao(const EstadoLigacaoRemota& estado, void* contexto) {
@@ -994,6 +1035,22 @@ CustoDoTarifario dinPrecoDoExcedente(const TarifarioDoDinheiro& t) {
   const TarifarioDoDinheiro* ax = dinAtualDoExcedente();
   return contasPrecoDoExcedente(t.excedente, t.oferta, (ax != nullptr) ? &ax->excedente : nullptr);
 }
+
+//  Um consumo e um excedente combinam, a não ser que uma oferta só se contrate
+//  com a outra energia do mesmo comercializador e a outra seja uma oferta de
+//  outro. Os tarifários do cliente combinam com qualquer um.
+static bool dinCombinam(const TarifarioDoDinheiro& c, const TarifarioDoDinheiro& x) {
+  if (!c.oferta || !x.oferta || (!c.soComOMesmo && !x.soComOMesmo)) return true;
+  return strcmp(c.comercializador, x.comercializador) == 0;
+}
+
+//  O total de cada tarifário, para as combinações: fora da pilha da tarefa.
+struct TotalParaCombinar {
+  uint8_t indice;
+  int64_t valor;
+};
+static TotalParaCombinar dinCombConsumo[DIN_MAXIMO_DE_TARIFARIOS];
+static TotalParaCombinar dinCombExcedente[DIN_MAXIMO_DE_TARIFARIOS];
 
 static void dinContasDoAmbito(const BaldesDoAmbito& b, uint16_t dias, const MundoDoDinheiro& mundo,
                               bool comAlternativas, ResultadoDoAmbito& r) {
@@ -1022,9 +1079,11 @@ static void dinContasDoAmbito(const BaldesDoAmbito& b, uint16_t dias, const Mund
   }
   if (!comAlternativas) return;
 
-  //  O consumo mais barato e o excedente que mais rende, de todos os tarifários.
+  //  O consumo mais barato e o excedente que mais rende, de todos os tarifários;
+  //  e o total de cada um, para as combinações.
   bool    temConsumo = false, temExcedente = false;
   int64_t menorConsumo = 0, maiorExcedente = 0;
+  uint8_t consumos = 0, excedentes = 0;
   for (uint8_t i = 0; i < DIN_MAXIMO_DE_TARIFARIOS; i++) {
     if (!dinEntraNasContas(i)) continue;
     const TarifarioDoDinheiro& t = dinTarifarios[i];
@@ -1042,11 +1101,13 @@ static void dinContasDoAmbito(const BaldesDoAmbito& b, uint16_t dias, const Mund
       }
       if (!temConsumo || total < menorConsumo) menorConsumo = total;
       temConsumo = true;
+      dinCombConsumo[consumos++] = {i, total};
     }
     if (comExcedente && t.temExcedente && !t.excedenteIndexado) {
       const int64_t valor = contasDoExcedente(dinPrecoDoExcedente(t), b.excedente).valor;
       if (!temExcedente || valor > maiorExcedente) maiorExcedente = valor;
       temExcedente = true;
+      dinCombExcedente[excedentes++] = {i, valor};
     }
   }
 
@@ -1060,12 +1121,22 @@ static void dinContasDoAmbito(const BaldesDoAmbito& b, uint16_t dias, const Mund
     r.diferencaSoExcedente    = maiorExcedente - r.atualExcedente;
   }
 
-  //  Combinado: qualquer consumo combina com qualquer excedente, ou com
-  //  nenhum, e por isso o menor total é o do consumo mais barato com o
-  //  excedente que mais rende. Só com exportação: sem ela, é o mesmo que só o
-  //  consumo.
+  //  Combinado: cada consumo com cada excedente que combina com ele, ou com
+  //  nenhum (não vender combina sempre). Só com exportação: sem ela, é o mesmo
+  //  que só o consumo.
   if (r.temAtualTotal && comExcedente && temConsumo) {
-    const int64_t menor = menorConsumo - ((maiorExcedente > 0) ? maiorExcedente : 0);
+    int64_t menor = 0;
+    bool    tem   = false;
+    for (uint8_t c = 0; c < consumos; c++) {
+      int64_t melhor = dinCombConsumo[c].valor;
+      for (uint8_t x = 0; x < excedentes; x++) {
+        if (!dinCombinam(dinTarifarios[dinCombConsumo[c].indice], dinTarifarios[dinCombExcedente[x].indice])) continue;
+        const int64_t total = dinCombConsumo[c].valor - dinCombExcedente[x].valor;
+        if (total < melhor) melhor = total;
+      }
+      if (!tem || melhor < menor) menor = melhor;
+      tem = true;
+    }
     if (r.atualTotal - menor > CONTAS_GANHO_MINIMO) {
       r.temDiferencaCombinado = true;
       r.diferencaCombinado    = r.atualTotal - menor;
@@ -1191,12 +1262,13 @@ static void dinCarregar(bool local, bool remoto) {
 
   if (local) {
     uint8_t q = 0, fora = 0, ix = 0;
-    d.validacaoDoFicheiroLocal.definir(dinCarregarFicheiro(false, regiao, texto, q, fora, ix));
+    int32_t semPrazo = 0;
+    d.validacaoDoFicheiroLocal.definir(dinCarregarFicheiro(false, regiao, texto, q, fora, ix, semPrazo));
     dinLocais = q;
   }
   if (remoto) {
     uint8_t q = 0, fora = 0, ix = 0;
-    d.validacaoDoFicheiroRemoto.definir(dinCarregarFicheiro(true, regiao, texto, q, fora, ix));
+    d.validacaoDoFicheiroRemoto.definir(dinCarregarFicheiro(true, regiao, texto, q, fora, ix, dinRemotosValidosAte));
     dinRemotos = q;
     d.tarifariosRemotosDeOutraRegiao.definir(fora);
   }
@@ -1299,6 +1371,14 @@ static void dinheiroTarefa(void* /*parametro*/) {
     agregacaoEnergiaConsultar(dinCopiarEnergia, &energia);
     int64_t agoraUtc = 0;
     const bool temHora = relogioAgora(agoraUtc);
+
+    //  Os remotos passaram o valido_ate, ou voltaram a valer com outra lista:
+    //  as contas refazem-se já.
+    const bool emVigor = dinRemotosEmVigorAgora(temHora, agoraUtc);
+    if (emVigor != dinRemotosEmVigor) {
+      dinRemotosEmVigor = emVigor;
+      contasFeitas      = false;
+    }
 
     if (mundo.apurado && temHora &&
         (!contasFeitas || agoraEmMs() - ultimasContas >= DIN_CONTAS_DE_MINUTO_MS)) {

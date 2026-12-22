@@ -247,6 +247,8 @@ const ENERGIA_OFERTA=(op,precos)=>{const e={separar_tar:false,iva_incluido:false
 const potenciasOferta=(lista)=>lista.map(([kva,energia,total])=>({kva,energia,separar_tar:false,iva_incluido:false,total}));
 const oferta=(nome,regioes,op,energias,potencias,condicionado,reparticao)=>{const o={nome,regioes,nota:'',ligacao:LIGACAO_EXEMPLO,condicionado:condicionado||'',consumo:{tipo:'fixo',opcao:op,
   fixo:{energias:energias.map(p=>ENERGIA_OFERTA(op,p)),potencias:potenciasOferta(potencias)}}};if(reparticao!=null)o.consumo.reparticao_tarifa_social={eur_kwh:reparticao,eur_dia:null,iva_incluido:false};return o};
+// Cada oferta diz o comercializador; as da Endesa só se contratam uma com a outra (so_com_o_mesmo).
+const comComercializador=o=>{const c=o.nome.split(/[ ,]/)[0].toLowerCase();return{...o,comercializador:c,so_com_o_mesmo:c==='endesa'}};
 function exemploRemoto(){return{versao_esquema:VERSAO_ESQUEMA,valido_ate:'2027-01-31',ofertas:[
   oferta('EDP Digital simples',['continente'],'simples',[[0.142],[0.1424]],
     [[3.45,0,0.2891],[4.6,0,0.4347],[5.75,0,0.5203],[6.9,0,0.578],[10.35,0,0.8485],[13.8,1,1.0943],[17.25,1,1.3777],[20.7,1,1.7068]]),
@@ -257,7 +259,7 @@ function exemploRemoto(){return{versao_esquema:VERSAO_ESQUEMA,valido_ate:'2027-0
   {nome:'Endesa, energia injetada',regioes:['continente'],nota:'',ligacao:'',condicionado:'Só para quem também compra a energia à Endesa',excedente:excedenteDe(0.05)},
   oferta('EEM bi-horário, 6,90 kVA',['madeira'],'bi_horario',[[0.085,0.156]],[[6.9,0,0.3]]),
   {nome:'Iberdrola, energia injetada',regioes:['continente'],nota:'',ligacao:'',condicionado:'',excedente:excedenteDe(0.045)},
-  {nome:'Luzboa indexado, 6,90 kVA',regioes:['continente'],nota:'',ligacao:'',condicionado:'',consumo:{tipo:'indexado',opcao:'simples',indexado:{}}}]}}
+  {nome:'Luzboa indexado, 6,90 kVA',regioes:['continente'],nota:'',ligacao:'',condicionado:'',consumo:{tipo:'indexado',opcao:'simples',indexado:{}}}].map(comComercializador)}}
 
 // ───────────────────────── os ensaios: as duas faturas ─────────────────────────
 // Cada fatura com o seu cliente: a de janeiro é de uma casa, com a contribuição audiovisual ao dia e sem IEC; a
@@ -311,7 +313,11 @@ Pulso.tarifarios = (() => {
     } else local = { ...D.clienteDoModelo(m), tarifarios: [] };
     if (local.cliente.assumir_valores_mais_recentes) atualizarLei(local);
     local.lei = D.normalizarLei(local.lei, m); local.tarifarios.forEach(t => D.normalizar(t, m));
-    const todas = r && r.versao_esquema === D.VERSAO_ESQUEMA && Array.isArray(r.ofertas) ? r.ofertas : [];
+    // As ofertas valem até ao fim do dia valido_ate, na hora legal; sem ele, o Mostrador recusa o ficheiro. Uma lista
+    // caducada conta como se não tivesse chegado, até o servidor mandar outra.
+    const p = P.hora.partes(P.agoraUtc()), hoje = p.ano * 10000 + p.mes * 100 + p.dia;
+    const emVigor = r && D.dataNum(r.valido_ate) > 0 && hoje <= D.dataNum(r.valido_ate);
+    const todas = emVigor && r.versao_esquema === D.VERSAO_ESQUEMA && Array.isArray(r.ofertas) ? r.ofertas : [];
     // O Mostrador deita fora as ofertas que não são da região dele; a página mostra o mesmo, sem os indexados,
     // que ainda não se calculam.
     const fixo = t => (t.consumo || t.excedente || {}).tipo === 'fixo';
@@ -366,6 +372,12 @@ Pulso.tarifarios = (() => {
     const regs = await R.ler('energia', de - 300, Math.min(ate, P.agoraUtc()) + 300);
     const q = R.quartos(regs), cd = await R.classificador('tri_horario', 'diario'), cs = await R.classificador('tri_horario', 'semanal');
     const nome = { V: 'vazio', P: 'ponta', C: 'cheia' };
+    // Antes do primeiro registo não há energia: o período começa no primeiro dia inteiro com registos, para os custos
+    // fixos contarem os mesmos dias que a energia.
+    let primeiro = Infinity; for (const k of q.keys()) if (k * 900 >= de && k * 900 < ate && k * 900 < primeiro) primeiro = k * 900;
+    if (primeiro === Infinity) return { dias: 0, meses: 0, de, ate, cortado: true, consumo: null };
+    const dia = P.hora.inicioDoDia(primeiro), desde = Math.max(de, dia === primeiro ? dia : P.hora.somarDias(dia, 1)), cortado = desde > de;
+    de = desde;
     const c = { simples: 0, diario: { vazio: 0, ponta: 0, cheia: 0 }, semanal: { vazio: 0, ponta: 0, cheia: 0 }, excedente: 0 };
     for (const [k, e] of q) {
       if (k * 900 < de || k * 900 >= ate) continue;
@@ -374,7 +386,7 @@ Pulso.tarifarios = (() => {
     }
     for (const o of [c, c.diario, c.semanal]) for (const k in o) if (typeof o[k] === 'number') o[k] = Math.round(o[k]);
     const dias = Math.round((ate - de) / 86400);
-    return { dias, meses: Math.max(1, Math.round(dias * 12 / 365.25)), consumo: c };
+    return { dias, meses: Math.max(1, Math.round(dias * 12 / 365.25)), de, ate, cortado, consumo: c };
   }
 
   // Os números como no protótipo.

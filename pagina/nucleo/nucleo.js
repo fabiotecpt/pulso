@@ -29,6 +29,7 @@ const Pulso = (() => {
     armazenamento: '<ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.66 3.58 3 8 3s8-1.34 8-3v-13"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/>',
     recolher: '<path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/>', expandir: '<path d="M13 17l5-5-5-5M6 17l5-5-5-5"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+    mais: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>', menos: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
     energia: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
     tensao: '<path d="M2 12c2.5-6 5-6 7.5 0s5 6 7.5 0 3.5-4 5-2"/>',
     potencia: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 4-5"/><circle cx="12" cy="17" r="1"/>',

@@ -89,7 +89,9 @@
             }
           ]
         }
-      }
+      },
+      "comercializador": "edp",
+      "so_com_o_mesmo": false
     },
     {
       "nome": "EDP Digital bi-horário",
@@ -184,7 +186,9 @@
             }
           ]
         }
-      }
+      },
+      "comercializador": "edp",
+      "so_com_o_mesmo": false
     },
     {
       "nome": "Galp simples, 6,90 kVA",
@@ -224,7 +228,9 @@
           "eur_dia": null,
           "iva_incluido": false
         }
-      }
+      },
+      "comercializador": "galp",
+      "so_com_o_mesmo": false
     },
     {
       "nome": "Endesa bi-horário, 6,90 kVA",
@@ -260,7 +266,9 @@
             }
           ]
         }
-      }
+      },
+      "comercializador": "endesa",
+      "so_com_o_mesmo": true
     },
     {
       "nome": "Endesa, energia injetada",
@@ -276,7 +284,9 @@
           "valor": 0.05,
           "iva_incluido": false
         }
-      }
+      },
+      "comercializador": "endesa",
+      "so_com_o_mesmo": true
     },
     {
       "nome": "EEM bi-horário, 6,90 kVA",
@@ -312,7 +322,9 @@
             }
           ]
         }
-      }
+      },
+      "comercializador": "eem",
+      "so_com_o_mesmo": false
     },
     {
       "nome": "Iberdrola, energia injetada",
@@ -328,7 +340,9 @@
           "valor": 0.045,
           "iva_incluido": false
         }
-      }
+      },
+      "comercializador": "iberdrola",
+      "so_com_o_mesmo": false
     },
     {
       "nome": "Luzboa indexado, 6,90 kVA",
@@ -342,7 +356,9 @@
         "tipo": "indexado",
         "opcao": "simples",
         "indexado": {}
-      }
+      },
+      "comercializador": "luzboa",
+      "so_com_o_mesmo": false
     }
   ]
 }
