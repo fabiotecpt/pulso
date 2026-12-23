@@ -36,7 +36,7 @@ Projeto ESP32 em Arduino: o firmware do Mostrador do Contador Inteligente, organ
 
 2.4. **Pela rede**: o Mostrador está em `192.168.1.200`, na rede de casa (o que é da rede confirma-se no `estados rede`). Sem a COM4, ensaia-se pela API:
 - 2.4.1. os estados pelo `/api/estados?tarefa=<tarefa>&formato=texto`, os logs pelo `/api/logs?formato=texto`, a configuração pelo POST ao `/api/configuracao`, e o reinício pelo POST ao `/api/reiniciar` com `autorizado=1`;
-- 2.4.2. o firmware carrega-se pelo `/api/carregar` (só em desenvolvimento), que é o que o `compilar.cmd` faz sem a COM4. **Espera-se que o `estadoDaImagem` (17017) fique em Válida antes de gravar a configuração**: uma gravação reinicia o produto, e um reinício antes da confirmação faz a ota voltar à versão anterior.
+- 2.4.2. o firmware carrega-se pelo `/api/carregar` (só em desenvolvimento), que é o que o `compilar.cmd` faz sem a COM4. **Espera-se que o `estadoDaImagem` (17017) fique em Válida antes de gravar a configuração**: uma gravação pode reiniciar o produto (os parâmetros com `.semReinicio` não reiniciam: a escrita, no `65.5_canais.md`), e um reinício antes da confirmação faz a ota voltar à versão anterior.
 
 ## 3. Regras de trabalho
 

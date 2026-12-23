@@ -15,12 +15,14 @@ Pulso.seccao({
     const { ROT, contasDoConsumo, contasDoExcedente } = D;
     const { kva: fmtKva, eur, eurC, pr, qtd, pct, data: dataPt } = T.fmt;
     const V = Object.assign({ periodo: 'estimativa', vista: 'comb', aberta: null, de: null, ate: null, potencias: null }, Pu.ler('custos', {}), { filtros: false, mais: false, todas: false });
-    const guardarVista = () => Pu.guardar('custos', { periodo: V.periodo, vista: V.vista, de: V.de, ate: V.ate, potencias: V.potencias });
+    // A vista não se guarda no browser: abre sempre na avaliacaoCustos (21040) do aparelho.
+    const guardarVista = () => Pu.guardar('custos', { periodo: V.periodo, de: V.de, ate: V.ate, potencias: V.potencias });
     const CONTADOR = { ciclo: M.ciclo, kva: M.kva };
 
     add(view, Pu.carregar('A ler os tarifários e os consumos…'));
     const [, C] = await Promise.all([T.carregar(true), T.consumosDoMostrador(), D.preparar()]);
     let S = T.local; const G = D.ganhoMinimo(), LEI = D.potenciasDaLei(T.modelo);
+    V.vista = ({ combinado: 'comb', consumo: 'cons', injecao: 'exc' })[C.avaliacao] || 'comb';
     // As potências marcadas: as que os Custos guardaram (a potência pode mandar a recomendada), ou a contratada.
     if (!Array.isArray(V.potencias) || !V.potencias.some(k => LEI.includes(k))) V.potencias = LEI.includes(M.kva) ? [M.kva] : [];
     V.potencias = V.potencias.filter(k => LEI.includes(k));

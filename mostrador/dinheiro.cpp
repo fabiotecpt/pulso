@@ -1343,6 +1343,10 @@ static void dinheiroTarefa(void* /*parametro*/) {
   int64_t ultimasContas  = 0;
   bool    contasFeitas   = false;
   for (;;) {
+    //  A avaliacaoCustos gravada sem reiniciar: a gravação acorda a tarefa, e
+    //  publica-se nesta passagem.
+    configuracaoAplicarNovos(REGISTO_DA_TAREFA, &dinTrabalho, true);
+
     const bool recarregarLocal  = dinRecarregarLocal;
     const bool recarregarRemoto = dinRecarregarRemoto;
     if (recarregarLocal || recarregarRemoto) {

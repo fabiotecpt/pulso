@@ -12,16 +12,17 @@
 //
 //  Os dados com ficheiro gravam-se, e o produto reinicia para os aplicar. O
 //  canal só muda o que se confere no passo 2. A exceção são os dados com
-//  .semReinicio, que só a dona escreve (INTERNO): já estão no estado dela, e
-//  um lote só com eles grava sem reiniciar.
+//  .semReinicio: os que só a dona escreve (INTERNO) já estão no estado dela,
+//  e os de fora chegam-lhe pelo aviso da configuracao (configuracaoAplicarNovos).
+//  Um lote só com eles grava sem reiniciar; basta um dos outros para reiniciar.
 // ============================================================================
 
 #pragma once
 
 #include "comum.h"
 
-//  Uma gravação inteira cabe num lote, porque cada lote aplicado reinicia o
-//  produto: partir uma gravação em dois perdia o segundo. Com os do ecrã há
+//  Uma gravação inteira cabe num lote, porque um lote aplicado pode reiniciar
+//  o produto: partir uma gravação em dois perdia o segundo. Com os do ecrã há
 //  perto de 35 parâmetros; cada item custa 136 B (6,5 KB o lote), e o lote
 //  vive na PSRAM (escritaNovoLote). Revê-se quando entrarem os do dinheiro.
 static const uint8_t NUMERO_MAXIMO_DE_ITENS_POR_LOTE = 48;
@@ -73,5 +74,7 @@ bool escritaAcrescentarSemValor(LoteDeEscrita& lote, uint8_t canal, const char* 
                                 const char* chave, char* erro, size_t tamanhoDoErro);
 
 //  Aplica o lote inteiro. Verdadeiro: gravado, e o reinício está pedido; num
-//  lote só com dados .semReinicio, gravado e sem reinício.
-bool escritaAplicar(const LoteDeEscrita& lote, char* erro, size_t tamanhoDoErro);
+//  lote só com dados .semReinicio (e donas avisadas), gravado e sem reinício.
+//  Em reinicia, se não é nulo, diz qual dos dois.
+bool escritaAplicar(const LoteDeEscrita& lote, char* erro, size_t tamanhoDoErro,
+                    bool* reinicia = nullptr);

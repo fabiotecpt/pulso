@@ -269,6 +269,8 @@ static void publicadorFormulario(EscritorJson& json, const LinhaDado& linha, uin
   json.booleano("alteravel", (linha.p.escrita & canal) != 0);
   json.booleano("guardado", linha.p.ficheiro != FICHEIRO_NENHUM);
   if (linha.p.ficheiro != FICHEIRO_NENHUM) json.texto("ambito", configuracaoNomeDoAmbito(linha.p.ambito));
+  //  Se gravá-lo reinicia o produto: a página diz-o antes de gravar.
+  if (linha.p.ficheiro != FICHEIRO_NENHUM) json.booleano("reinicia", !linha.p.semReinicio);
   if (linha.p.ajuda[0] != '\0') json.texto("ajuda", linha.p.ajuda);
 
   const Restricao& r = linha.p.restricao;
@@ -644,7 +646,8 @@ static void publicadorGravar(const PedidoDaRota& pedido, RespostaDaRota& respost
   }
 
   const uint8_t gravados = lote->numero;
-  if (codigo == 0 && gravados > 0 && !escritaAplicar(*lote, erro, sizeof(erro))) codigo = 500;
+  bool          reinicia = false;
+  if (codigo == 0 && gravados > 0 && !escritaAplicar(*lote, erro, sizeof(erro), &reinicia)) codigo = 500;
 
   heap_caps_free(corpo);
   escritaLibertarLote(lote);
@@ -656,7 +659,8 @@ static void publicadorGravar(const PedidoDaRota& pedido, RespostaDaRota& respost
   EscritorJson json(resposta);
   json.abrirObjeto();
   json.inteiro("gravados", gravados);
-  json.texto("nota", gravados > 0 ? "a reiniciar para aplicar" : "nada mudou");
+  json.booleano("reinicia", reinicia);
+  json.texto("nota", gravados == 0 ? "nada mudou" : reinicia ? "a reiniciar para aplicar" : "aplicado sem reiniciar");
   json.fecharObjeto();
 }
 

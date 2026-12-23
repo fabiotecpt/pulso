@@ -9,7 +9,8 @@
 //
 //  UM BLOCO (vocabulario.h)
 //    21000 a 21099   a situação, os tarifários, o consumo e o excedente por
-//                    hora, a passagem e os quatro comuns (21196 a 21199)
+//                    hora, a passagem, os parâmetros (de 21040) e os quatro
+//                    comuns (21196 a 21199)
 //    21100 a 21102   o mês até hoje: o par atual
 //    21200 a 21205   a estimativa do mês: o par atual e as três diferenças
 //
@@ -49,6 +50,13 @@ OPCOES_LISTA(ValidacaoDosTarifarios,
              OPCAO(TARIFARIOS_SEM_FICHEIRO, "sem_ficheiro", "Sem ficheiro"),
              OPCAO(TARIFARIOS_VALIDOS,      "validos",      "Válidos"),
              OPCAO(TARIFARIOS_INVALIDOS,    "invalidos",    "Inválidos"))
+
+//  O que os Custos avaliam por omissão: as combinações do consumo com a
+//  injeção, só o consumo ou só a injeção. Sem exportação é sempre o consumo.
+OPCOES_LISTA(AvaliacaoDosCustos,
+             OPCAO(AVALIACAO_COMBINADA, "combinado", "Combinações"),
+             OPCAO(AVALIACAO_CONSUMO,   "consumo",   "Energia consumida"),
+             OPCAO(AVALIACAO_INJECAO,   "injecao",   "Energia injetada"))
 
 // ============================================================================
 //  A situação e os tarifários
@@ -146,6 +154,21 @@ DADO(uint32_t, duracaoDasContas, BLOCO_DO_DINHEIRO + 30, 1, SEM_VALOR,
 DADO(uint32_t, duracaoMaximaDasContas, BLOCO_DO_DINHEIRO + 31, 1, SEM_VALOR,
      .rotulo = "Duração máxima das contas", .unidade = "µs", .leitura = CANAIS_DE_CONSULTA,
      .grupo = "passagem")
+
+// ============================================================================
+//  Os parâmetros
+// ============================================================================
+//  A página abre os Custos nesta avaliação, e o aviso de uma alternativa
+//  melhor usa a diferença dela (21203 a 21205). Muda-se sem reiniciar: só a
+//  página e o aviso a leem, e a tarefa não guarda nada que dependa dela.
+
+DADO(AvaliacaoDosCustos, avaliacaoCustos, BLOCO_DO_DINHEIRO + 40, 1, AVALIACAO_COMBINADA,
+     .rotulo = "Avaliação dos custos",
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "custos",
+     .ajuda = "O que os Custos comparam ao abrir: as combinações do consumo com a injeção, só a energia "
+              "consumida ou só a injetada. Sem exportação, é sempre a consumida.",
+     .semReinicio = true)
 
 // ============================================================================
 //  Os dois períodos

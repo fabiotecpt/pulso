@@ -70,7 +70,8 @@ DADO(uint8_t, horaDaInstalacao, BLOCO_DA_OTA + 1, 1, 20,
      .rotulo = "Hora da instalação", .restricao = intervalo(0, 23),
      .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "atualizacoes",
-     .ajuda = "Hora legal em que uma versão já descarregada se instala, se a instalação automática estiver ligada.")
+     .ajuda = "Hora legal em que uma versão já descarregada se instala, se a instalação automática estiver ligada.",
+     .semReinicio = true)
 
 //  O manifesto: {"version": "0.0.2", "url": "https://…/firmware….bin",
 //  "sha256": "…"}.
@@ -85,13 +86,15 @@ DADO(bool, verificacaoAutomatica, BLOCO_DA_OTA + 3, 1, true,
      .rotulo = "Verificação automática",
      .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "atualizacoes",
-     .ajuda = "Uma vez por dia, procura e descarrega a versão nova.")
+     .ajuda = "Uma vez por dia, procura e descarrega a versão nova.",
+     .semReinicio = true)
 
 DADO(bool, instalacaoAutomatica, BLOCO_DA_OTA + 4, 1, true,
      .rotulo = "Instalação automática",
      .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "atualizacoes",
-     .ajuda = "Instala a versão descarregada na hora da instalação. Só tem efeito com a verificação automática ligada.")
+     .ajuda = "Instala a versão descarregada na hora da instalação. Só tem efeito com a verificação automática ligada.",
+     .semReinicio = true)
 
 // ============================================================================
 //  A verificação

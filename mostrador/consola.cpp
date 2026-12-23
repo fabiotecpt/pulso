@@ -233,11 +233,13 @@ static void consolaComandoConfigurar(char** argumentos, uint8_t quantos) {
     aceite = escritaAcrescentar(*lote, SERIE, tarefa, argumentos[i], igual + 1, erro, sizeof(erro));
   }
 
-  if (aceite) aceite = escritaAplicar(*lote, erro, sizeof(erro));
+  bool reinicia = false;
+  if (aceite) aceite = escritaAplicar(*lote, erro, sizeof(erro), &reinicia);
   if (aceite) {
     Serial.print(F("gravado: "));
     Serial.print(lote->numero);
-    Serial.println(F(" dados. A reiniciar para aplicar."));
+    if (reinicia) Serial.println(F(" dados. A reiniciar para aplicar."));
+    else          Serial.println(F(" dados. Aplicam-se sem reiniciar."));
   } else {
     consolaErro(erro);
   }

@@ -674,6 +674,13 @@ static void sondagemTarefa(void* /*parametro*/) {
     EstadoSondagemMundo& d = sondagemTrabalho;
     sondagemCadencia       = SONDAGEM_CADENCIA_PARADA_MS;
 
+    //  A hora da revisão gravada sem reiniciar: a revisão marcada passa para
+    //  a hora nova. Uma passagem aberta agenda a seguinte quando fecha.
+    if (configuracaoAplicarNovos(REGISTO_DA_TAREFA, &sondagemTrabalho) && !sondagemPassagemAberta &&
+        !sondagemReinicioPedido && sondagemProximaRevisao != 0) {
+      sondagemAgendarRevisao();
+    }
+
     if (sondagemReinicioPedido) {
       //  O mundo mudou e o reinício está pedido: não se pergunta mais nada.
       //  Só se volta a pedir se ninguém o tiver anunciado.

@@ -1214,8 +1214,8 @@ static uint32_t ecraTempoDaTarefaUs() {
 // ---------------------------------------------------------------------------
 
 static void ecraTarefa(void* /*parametro*/) {
-  //  Os parâmetros gravados, por cima dos de fábrica. Não mudam até ao
-  //  reinício: uma gravação reinicia o produto.
+  //  Os parâmetros gravados, por cima dos de fábrica. Os do brilho mudam
+  //  depois sem reiniciar, pela configuracaoAplicarNovos no ciclo.
   configuracaoCarregar(REGISTO_DA_TAREFA, &ecraTrabalho);
   EstadoEcra& d = ecraTrabalho;
 
@@ -1246,6 +1246,11 @@ static void ecraTarefa(void* /*parametro*/) {
   for (;;) {
     const int64_t  inicio         = agoraEmMs();
     const uint32_t inicioNaTarefa = ecraTempoDaTarefaUs();
+
+    //  O brilho gravado sem reiniciar: refaz-se já, sem esperar pela hora.
+    if (configuracaoAplicarNovos(REGISTO_DA_TAREFA, &ecraTrabalho)) {
+      ultimaLeituraDaHora = inicio - ECRA_LEITURA_DA_HORA_MS;
+    }
 
     if (inicio - ultimaLeituraDaHora >= ECRA_LEITURA_DA_HORA_MS) {
       ecraLerValoresEBrilho(d);

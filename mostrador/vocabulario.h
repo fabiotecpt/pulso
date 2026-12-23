@@ -696,6 +696,7 @@ enum : uint16_t {
   LOG_CONFIGURACAO_RECUSADA           = LOGS_DA_CONFIGURACAO + 4,   // valor = 0, a gravação falhou
   LOG_REPOSICAO_PEDIDA                = LOGS_DA_CONFIGURACAO + 5,   // valor = âmbito
   LOG_REPOSICAO_EXECUTADA             = LOGS_DA_CONFIGURACAO + 6,   // valor = âmbito
+  LOG_CONFIGURACAO_APLICADA           = LOGS_DA_CONFIGURACAO + 7,   // valor = bloco da dona que aplicou sem reiniciar
 
   // --- o armazenamento ------------------------------------------------------
   //  Um MÊS DE UMA FAMÍLIA escreve-se família × 1000000 + AAAAMM, pelos
@@ -932,6 +933,7 @@ static constexpr NomeDeCodigoDeLog NOMES_DOS_CODIGOS_DE_LOG[] = {
     {LOG_CONFIGURACAO_RECUSADA,     "Configuração recusada"},
     {LOG_REPOSICAO_PEDIDA,          "Reposição pedida"},
     {LOG_REPOSICAO_EXECUTADA,       "Reposição executada"},
+    {LOG_CONFIGURACAO_APLICADA,     "Configuração aplicada"},
 
     {LOG_FLASH_FORMATADA,           "Flash formatada"},
     {LOG_FORMATACAO_FALHOU,         "Formatação falhou"},

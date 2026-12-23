@@ -1,6 +1,7 @@
 // A configuração do produto: os parâmetros, montados a partir das linhas deles (o rótulo, a ajuda,
 // a unidade, as casas, as opções e a restrição vêm do /api/configuracao), o tema, e o estado do
-// produto. Gravar é um lote, tudo ou nada, e o Mostrador reinicia.
+// produto. Gravar é um lote, tudo ou nada. O Mostrador reinicia se uma das alterações o pedir (o
+// "reinicia" de cada dado); sem nenhuma dessas, aplica-as logo e a página relê-se.
 // Só no PC: a escolha do mundo simulado pelo abrir.js e a subscrição forçada, para ensaiar.
 'use strict';
 Pulso.seccao({
@@ -99,12 +100,15 @@ Pulso.seccao({
     P.troca(params, [...porTarefa].map(([t, ds]) => h('details', { class: 'pormenor panel' }, h('summary', {}, NOMES[t] || t, h('span', { class: 'note', style: 'font-weight:400;margin-left:6px' }, `${ds.length} parâmetro${ds.length > 1 ? 's' : ''}`)),
       h('div', {}, ds.map(campo)))), barra);
 
+    // Se o que está por gravar reinicia o aparelho: basta uma alteração que o peça.
+    const porNumero = new Map(dados.map(d => [d.numero, d]));
+    const reinicia = () => [...mudancas.keys()].some(n => (porNumero.get(n) || {}).reinicia !== false);
     function atualizarBarra() {
-      const invalidos = [...mudancas.values()].filter(x => x === undefined).length, n = mudancas.size;
+      const invalidos = [...mudancas.values()].filter(x => x === undefined).length, n = mudancas.size, r = reinicia();
       barra.hidden = n === 0;
-      P.troca(barra, h('span', {}, invalidos ? `${invalidos} valor${invalidos > 1 ? 'es' : ''} por corrigir` : `${n} alteraç${n > 1 ? 'ões' : 'ão'} por gravar. Gravar reinicia o aparelho.`),
+      P.troca(barra, h('span', {}, invalidos ? `${invalidos} valor${invalidos > 1 ? 'es' : ''} por corrigir` : `${n} alteraç${n > 1 ? 'ões' : 'ão'} por gravar.${r ? ' Gravar reinicia o aparelho.' : ''}`),
         h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => P.reabrir() }, 'Desfazer'),
-          h('button', { class: 'btn sm pri', disabled: !!invalidos, onclick: confirmar }, 'Gravar e reiniciar')));
+          h('button', { class: 'btn sm pri', disabled: !!invalidos, onclick: r ? confirmar : gravar }, r ? 'Gravar e reiniciar' : 'Gravar')));
     }
     function confirmar() {
       P.troca(barra, h('span', {}, 'Gravar obriga a reiniciar: são uns segundos sem resposta. Continuar?'),
@@ -119,8 +123,11 @@ Pulso.seccao({
       const TEMPO = 8005, ESPERA_S = 180;
       let antes = null;
       try { antes = (await P.api.estados([TEMPO])).v[TEMPO] ?? null; } catch (e) { /* sem o tempo, basta a resposta */ }
-      try { await P.api.post('/api/configuracao', JSON.stringify(corpo)); }
+      let resposta = {};
+      try { resposta = JSON.parse(await P.api.post('/api/configuracao', JSON.stringify(corpo)) || '{}'); }
       catch (e) { P.troca(barra, h('span', {}, 'A gravação foi recusada: ' + e.message), h('button', { class: 'btn sm', onclick: atualizarBarra }, 'Voltar')); return; }
+      // Sem reinício, o aparelho já as aplicou: a página relê-se, com os valores novos.
+      if (resposta.reinicia === false) { await P.lerMundo().catch(() => {}); P.reabrir(); return; }
       esperar();
       // A contagem decrescente; no fim, a pergunta para tentar outra vez.
       function esperar() {

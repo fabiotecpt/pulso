@@ -1250,6 +1250,13 @@ static void otaTarefa(void* /*parametro*/) {
   d.horaUtcDaVerificacaoMs.definir(otaSegundoDoDia * 1000LL);
 
   for (;;) {
+    //  Os parâmetros gravados sem reiniciar; a gravação acorda a tarefa, que
+    //  dorme até ao próximo acontecimento. Sem a verificação automática, a
+    //  próxima esquece-se: ao voltar a ligar, conta-se de novo.
+    if (configuracaoAplicarNovos(REGISTO_DA_TAREFA, &otaTrabalho, true) && !d.verificacaoAutomatica.valor) {
+      otaProximaUtc = 0;
+    }
+
     //  O que veio do servidor e da consola.
     PartilhadoDaOta p;
     portENTER_CRITICAL(&otaTranca);

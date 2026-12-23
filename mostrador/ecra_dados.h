@@ -34,20 +34,23 @@ DADO(uint8_t, brilhoDoEcra, BLOCO_DO_ECRA + 1, 1, 80,
      .rotulo = "Brilho do ecrã", .unidade = "%", .restricao = intervalo(5, 100),
      .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ecra",
-     .ajuda = "O brilho normal do ecrã.")
+     .ajuda = "O brilho normal do ecrã.",
+     .semReinicio = true)
 
 DADO(uint8_t, brilhoReduzido, BLOCO_DO_ECRA + 2, 1, 40,
      .rotulo = "Brilho reduzido", .unidade = "%", .restricao = intervalo(0, 100),
      .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ecra",
      .ajuda = "O brilho entre as horas de início e de fim, com o brilho reduzido de noite "
-              "ligado. Com 0, o ecrã apaga-se.")
+              "ligado. Com 0, o ecrã apaga-se.",
+     .semReinicio = true)
 
 DADO(bool, brilhoReduzidoDeNoite, BLOCO_DO_ECRA + 3, 1, true,
      .rotulo = "Brilho reduzido de noite",
      .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ecra",
-     .ajuda = "Liga o brilho reduzido entre as horas de início e de fim.")
+     .ajuda = "Liga o brilho reduzido entre as horas de início e de fim.",
+     .semReinicio = true)
 
 //  As horas são inclusive: de 21 a 7 é das 21:00:00 às 07:59:59, e de 21 a 21
 //  é a hora das 21 completa. Um início maior do que o fim atravessa a
@@ -56,13 +59,15 @@ DADO(uint8_t, horaDeInicioDoBrilhoReduzido, BLOCO_DO_ECRA + 4, 1, 21,
      .rotulo = "Início do brilho reduzido", .restricao = intervalo(0, 23),
      .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ecra",
-     .ajuda = "Hora legal em que o brilho reduzido começa, às :00.")
+     .ajuda = "Hora legal em que o brilho reduzido começa, às :00.",
+     .semReinicio = true)
 
 DADO(uint8_t, horaDeFimDoBrilhoReduzido, BLOCO_DO_ECRA + 5, 1, 7,
      .rotulo = "Fim do brilho reduzido", .restricao = intervalo(0, 23),
      .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ecra",
-     .ajuda = "Hora legal em que o brilho reduzido acaba, inclusive: com 7, acaba às 07:59.")
+     .ajuda = "Hora legal em que o brilho reduzido acaba, inclusive: com 7, acaba às 07:59.",
+     .semReinicio = true)
 
 // ============================================================================
 //  O painel

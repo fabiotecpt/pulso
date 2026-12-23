@@ -156,7 +156,8 @@ void escritaLibertarLote(LoteDeEscrita* lote) {
   if (lote != nullptr) heap_caps_free(lote);
 }
 
-bool escritaAplicar(const LoteDeEscrita& lote, char* erro, size_t tamanhoDoErro) {
+bool escritaAplicar(const LoteDeEscrita& lote, char* erro, size_t tamanhoDoErro, bool* reinicia) {
+  if (reinicia != nullptr) *reinicia = false;
   if (lote.numero == 0) {
     snprintf(erro, tamanhoDoErro, "nada para gravar");
     return false;
@@ -175,13 +176,21 @@ bool escritaAplicar(const LoteDeEscrita& lote, char* erro, size_t tamanhoDoErro)
     }
     aGravar[i].linha = &linha;
     aGravar[i].valor = lote.itens[i].semValor ? nullptr : lote.itens[i].valor;
+    //  Sem reinício: um dado que só a dona escreve, que já o tem no estado, ou
+    //  um de fora cuja dona recebe o aviso (configuracaoAplicarNovos).
     if (!linha.p.semReinicio) reiniciar = true;
+    else if (linha.p.escrita != INTERNO &&
+             !configuracaoDonaRecebeNovos(lote.itens[i].tarefa->bloco)) {
+      reiniciar = true;
+    }
   }
 
   if (!configuracaoGravar(aGravar, lote.numero, erro, tamanhoDoErro)) return false;
 
   //  Devolve de imediato: o reinício acontece depois da espera mínima, e
-  //  quem pediu tem tempo de responder. Sem ele, a dona já tem o valor.
+  //  quem pediu tem tempo de responder. Sem ele, a dona já tem o valor, ou
+  //  aplica-o na passagem seguinte.
   if (reiniciar) pedirReinicio(REINICIO_POR_CONFIGURACAO);
+  if (reinicia != nullptr) *reinicia = reiniciar;
   return true;
 }

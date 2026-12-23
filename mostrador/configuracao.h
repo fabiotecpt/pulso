@@ -35,6 +35,25 @@ AmbitoDeReposicao configuracaoAmbitoDoArranque();
 //  Uma dona não usa parâmetros gravados antes disto devolver.
 uint16_t configuracaoCarregar(const RegistoDeTarefa& tarefa, void* estado);
 
+//  NA TAREFA DA DONA, no ciclo dela: os parâmetros com .semReinicio que se
+//  escrevem de fora e foram gravados desde a última chamada passam do
+//  ficheiro (em memória) para o estado de trabalho, um gravado sem valor
+//  volta ao valor inicial da linha. Verdadeiro quando aplicou alguma coisa: a
+//  dona refaz o que depende deles. Sem gravações novas, custa uma comparação.
+//
+//  A primeira chamada inscreve a dona: daí em diante, uma escrita só com
+//  esses parâmetros não reinicia o produto. Uma dona que nunca a chama
+//  recebe-os pelo reinício, como os outros.
+//
+//  acordar: a dona dorme à espera de uma notificação (ulTaskNotifyTake), e
+//  cada gravação dos parâmetros dela acorda-a com um xTaskNotifyGive. Só numa
+//  dona cujas notificações querem dizer "acorda e olha"; as outras olham na
+//  passagem seguinte da sua cadência.
+bool configuracaoAplicarNovos(const RegistoDeTarefa& tarefa, void* estado, bool acordar = false);
+
+//  Se a dona deste bloco já está inscrita na configuracaoAplicarNovos.
+bool configuracaoDonaRecebeNovos(uint16_t bloco);
+
 //  Um valor a gravar: a linha do dado e os bytes do campo, já validados.
 struct ValorAGravar {
   const LinhaDado* linha;

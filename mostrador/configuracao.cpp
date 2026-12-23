@@ -45,6 +45,7 @@
 
 #include <freertos/event_groups.h>
 #include <esp_attr.h>
+#include <atomic>
 
 static TaskHandle_t configuracaoHandle = nullptr;
 
@@ -58,6 +59,33 @@ static EventGroupHandle_t configuracaoSinais         = nullptr;
 static const EventBits_t  CONFIGURACAO_FICHEIRO_LIDO = (1u << 0);
 
 static bool configuracaoFlashMontada = false;
+
+//  As donas inscritas na configuracaoAplicarNovos: quantas gravações dos
+//  parâmetros delas houve, e quantas cada uma já aplicou. As gravações sobem
+//  na tarefa de quem grava; as aplicadas só a dona as mexe. Uma inscrição
+//  escreve-se toda antes de o número subir, e por isso lê-se sem tranca.
+struct AvisoDaDona {
+  uint16_t              bloco;
+  std::atomic<uint32_t> gravacoes;
+  uint32_t              aplicadas;
+  TaskHandle_t          acordar;   // nullptr: a dona olha na cadência dela
+};
+static const uint8_t      CONFIGURACAO_MAXIMO_DE_DONAS_AVISADAS = 12;
+static AvisoDaDona        configuracaoAvisos[CONFIGURACAO_MAXIMO_DE_DONAS_AVISADAS];
+static std::atomic<uint8_t> configuracaoDonasAvisadas{0};
+
+static AvisoDaDona* configuracaoAvisoDe(uint16_t bloco) {
+  const uint8_t n = configuracaoDonasAvisadas.load();
+  for (uint8_t i = 0; i < n; i++) {
+    if (configuracaoAvisos[i].bloco == bloco) return &configuracaoAvisos[i];
+  }
+  return nullptr;
+}
+
+//  Um parâmetro que chega à dona pelo aviso: os INTERNO já estão no estado dela.
+static bool configuracaoChegaPeloAviso(const LinhaDado& linha) {
+  return linha.p.semReinicio && linha.p.ficheiro == FICHEIRO_CONFIGURACAO && linha.p.escrita != INTERNO;
+}
 
 // ============================================================================
 //  A marca da reposição
@@ -262,12 +290,72 @@ bool configuracaoGravar(const ValorAGravar* valores, uint8_t quantos, char* erro
   xSemaphoreGive(configuracaoTranca);
 
   if (gravou) {
+    //  As donas avisadas: na passagem seguinte, cada uma aplica os seus.
+    for (uint8_t i = 0; i < quantos; i++) {
+      if (!configuracaoChegaPeloAviso(*valores[i].linha)) continue;
+      const RegistoDeTarefa* dona = registoPorNumero(valores[i].linha->numero);
+      AvisoDaDona* aviso = (dona != nullptr) ? configuracaoAvisoDe(dona->bloco) : nullptr;
+      if (aviso == nullptr) continue;
+      aviso->gravacoes++;
+      if (aviso->acordar != nullptr) xTaskNotifyGive(aviso->acordar);
+    }
     registarLog(LOG_NOTA, LOG_CONFIGURACAO_GRAVADA, (int32_t)quantos);
   } else {
     registarLog(LOG_AVISO, LOG_CONFIGURACAO_RECUSADA, 0);
     snprintf(erro, tamanhoDoErro, "a gravação do ficheiro falhou");
   }
   return gravou;
+}
+
+bool configuracaoDonaRecebeNovos(uint16_t bloco) { return configuracaoAvisoDe(bloco) != nullptr; }
+
+bool configuracaoAplicarNovos(const RegistoDeTarefa& tarefa, void* estado, bool acordar) {
+  if (configuracaoTranca == nullptr) return false;
+  AvisoDaDona* aviso = configuracaoAvisoDe(tarefa.bloco);
+  if (aviso == nullptr) {
+    //  A inscrição. O que já estava gravado chegou pelo configuracaoCarregar.
+    xSemaphoreTake(configuracaoTranca, portMAX_DELAY);
+    const uint8_t n = configuracaoDonasAvisadas.load();
+    if (configuracaoAvisoDe(tarefa.bloco) == nullptr && n < CONFIGURACAO_MAXIMO_DE_DONAS_AVISADAS) {
+      configuracaoAvisos[n].bloco = tarefa.bloco;
+      configuracaoAvisos[n].gravacoes.store(0);
+      configuracaoAvisos[n].aplicadas = 0;
+      configuracaoAvisos[n].acordar   = acordar ? xTaskGetCurrentTaskHandle() : nullptr;
+      configuracaoDonasAvisadas.store(n + 1);
+    }
+    xSemaphoreGive(configuracaoTranca);
+    return false;
+  }
+
+  const uint32_t gravacoes = aviso->gravacoes.load();
+  if (gravacoes == aviso->aplicadas) return false;
+  aviso->aplicadas = gravacoes;
+
+  uint8_t* base = static_cast<uint8_t*>(estado);
+  xSemaphoreTake(configuracaoTranca, portMAX_DELAY);
+  for (uint16_t i = 0; i < tarefa.numeroDeDados; i++) {
+    const LinhaDado& linha = tarefa.tabela[i];
+    if (!configuracaoChegaPeloAviso(linha)) continue;
+
+    char chave[8];
+    configuracaoChave(linha, chave, sizeof(chave));
+    JsonVariantConst valor = configuracaoDocumento[chave];
+    if (valor.isNull()) {
+      registoAplicarIniciais(&linha, 1, estado);   // saiu do ficheiro: o de fábrica
+      continue;
+    }
+    char erro[96];
+    if (valorDeJson(linha, valor, base + linha.posicao, erro, sizeof(erro))) {
+      base[linha.posicaoDoValorJaExiste] = 1;
+    } else {
+      registoAplicarIniciais(&linha, 1, estado);
+      registarLog(LOG_AVISO, LOG_CONFIGURACAO_INCOMPLETA, (int32_t)linha.numero);
+    }
+  }
+  xSemaphoreGive(configuracaoTranca);
+
+  registarLog(LOG_NOTA, LOG_CONFIGURACAO_APLICADA, (int32_t)tarefa.bloco);
+  return true;
 }
 
 // ============================================================================
@@ -497,6 +585,11 @@ static void configuracaoTraduzirGravada(int32_t valor, char* destino, size_t tam
   snprintf(destino, tamanho, "%ld dados", (long)valor);
 }
 
+static void configuracaoTraduzirAplicada(int32_t valor, char* destino, size_t tamanho) {
+  const RegistoDeTarefa* dona = registoPorNumero((uint16_t)valor);
+  snprintf(destino, tamanho, "%s, sem reiniciar", dona != nullptr ? dona->nome : "?");
+}
+
 // ============================================================================
 //  Criação
 // ============================================================================
@@ -509,6 +602,7 @@ void configuracaoIniciar() {
   LOGS_REGISTAR_TRADUTOR(LOG_REPOSICAO_EXECUTADA,     configuracaoTraduzirAmbito);
   LOGS_REGISTAR_TRADUTOR(LOG_CONFIGURACAO_INCOMPLETA, configuracaoTraduzirIncompleta);
   LOGS_REGISTAR_TRADUTOR(LOG_CONFIGURACAO_GRAVADA,    configuracaoTraduzirGravada);
+  LOGS_REGISTAR_TRADUTOR(LOG_CONFIGURACAO_APLICADA,   configuracaoTraduzirAplicada);
 
   rotasRegistar(ROTA_REPOR, METODO_DA_ROTA_POST, ORIGEM_LOCAL, true, configuracaoRotaRepor,
                 "repõe e reinicia (só em desenvolvimento)", CONFIGURACAO_ARGUMENTOS_DE_REPOR);

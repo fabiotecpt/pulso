@@ -358,13 +358,14 @@ Pulso.tarifarios = (() => {
   async function consumosDoMostrador() {
     const ns = [11012, 11013];
     for (const b of [11600, 12400]) ns.push(b, b + 1, b + 2, b + 3, b + 11, b + 12, b + 13, b + 20);
-    ns.push(21102, 21202);
+    ns.push(21102, 21202, 21040);
     const { v } = await P.api.estados(ns);
     const de = Date.parse(v[11012]) / 1000, ate = Date.parse(v[11013]) / 1000 + 1, agora = P.agoraUtc();
     const amb = (b, dias) => ({ dias, meses: 1, consumo: { simples: v[b] || 0, diario: { vazio: v[b + 1] || 0, ponta: v[b + 2] || 0, cheia: v[b + 3] || 0 },
       semanal: { vazio: v[b + 11] || 0, ponta: v[b + 12] || 0, cheia: v[b + 13] || 0 }, excedente: v[b + 20] || 0 } });
     const dias = Math.round((ate - de) / 86400), diasAteHoje = Math.max(1, Math.ceil((agora - de) / 86400));
-    return { estimativa: amb(12400, dias), atehoje: amb(11600, diasAteHoje), de, ate, totalFatura: v[21102], totalEstimativa: v[21202] };
+    return { estimativa: amb(12400, dias), atehoje: amb(11600, diasAteHoje), de, ate, totalFatura: v[21102], totalEstimativa: v[21202],
+      avaliacao: v[21040] };   // a avaliacaoCustos: o que os Custos abrem
   }
   // Os consumos de um intervalo qualquer, pelos registos: os três períodos nos dois ciclos, e o excedente.
   async function consumosDoIntervalo(de, ate) {
