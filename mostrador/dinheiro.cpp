@@ -1342,6 +1342,8 @@ static void dinheiroTarefa(void* /*parametro*/) {
   bool    mundoMarcado   = false;
   int64_t ultimasContas  = 0;
   bool    contasFeitas   = false;
+  bool    faturaNasContas     = false;   // se as últimas contas já tinham a energia de cada âmbito
+  bool    estimativaNasContas = false;
   for (;;) {
     //  A avaliacaoCustos gravada sem reiniciar: a gravação acorda a tarefa, e
     //  publica-se nesta passagem.
@@ -1384,12 +1386,21 @@ static void dinheiroTarefa(void* /*parametro*/) {
       contasFeitas      = false;
     }
 
+    //  A energia de um âmbito passou a existir: as contas refazem-se já. No
+    //  arranque, as primeiras saem vazias, porque a hora chega antes de a
+    //  reconstrução da energia acabar.
+    const bool temFatura     = energia.temPeriodo && energia.fatura.tem;
+    const bool temEstimativa = energia.temPeriodo && energia.estimativa.tem;
+    if ((temFatura && !faturaNasContas) || (temEstimativa && !estimativaNasContas)) contasFeitas = false;
+
     if (mundo.apurado && temHora &&
         (!contasFeitas || agoraEmMs() - ultimasContas >= DIN_CONTAS_DE_MINUTO_MS)) {
       dinFazerContas(mundo, energia, agoraUtc);
       dinAvisoDaPotencia(mundo);
-      ultimasContas = agoraEmMs();
-      contasFeitas  = true;
+      ultimasContas       = agoraEmMs();
+      contasFeitas        = true;
+      faturaNasContas     = temFatura;
+      estimativaNasContas = temEstimativa;
     }
     if (mundo.apurado) dinPorHora(mundo, energia);
 
