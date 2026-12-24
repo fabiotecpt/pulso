@@ -214,6 +214,12 @@ static const uint32_t IDENTIFICADOR_DO_PAINEL =
     (MODELO_DO_ECRA == ECRA_GC9A01_240) ? 0x009A01u : 0u;
 static const uint8_t  ESTADO_DO_PAINEL_A_FUNCIONAR = 0x9C;
 
+//  Os botões do ecrã, entre o pino e a massa, com o pull-up interno: premido
+//  lê-se a 0. O do centro está ligado, e ainda não faz nada.
+static const int8_t PINO_DO_BOTAO_ESQUERDO = 1;
+static const int8_t PINO_DO_BOTAO_DO_CENTRO = 2;
+static const int8_t PINO_DO_BOTAO_DIREITO  = 42;
+
 // ============================================================================
 //  O sensor do ambiente
 // ============================================================================

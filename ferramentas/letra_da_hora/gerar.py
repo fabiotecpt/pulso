@@ -13,6 +13,7 @@
 #  Escreve:               mostrador/letra_da_hora.h
 # ============================================================================
 
+import math
 import os
 import struct
 from PIL import Image, ImageDraw, ImageFont
@@ -31,16 +32,16 @@ LARGURA_DA_HORA = 0.62
 #  caracteres. O texto leva o alfabeto todo, para um texto novo no ecrã não
 #  pedir uma letra nova.
 PEQUENAS = [
-    ('LETRA_DO_TEXTO',   1 / 15,   ' -0123456789'
+    ('LETRA_DO_TEXTO',   1 / 15,   ' -/0123456789'
                                    'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
                                    '%°ÀÁÂÃÇÉÊÍÓÔÕÚàáâãçéêíóôõú€'),
     ('LETRA_DA_UNIDADE', 7 / 90,   'Wk'),
-    ('LETRA_DO_AMBIENTE', 58 / 360, '\x02\x03\x04,-0123456789'),
+    ('LETRA_DO_AMBIENTE', 58 / 360, '\x02\x03,-0123456789'),
 ]
 
 #  Os ícones são caracteres da letra do ambiente, desenhados aqui com as medidas
-#  de uma letra de 58 px e reduzidos com anti-aliasing: o termómetro (2), a gota
-#  (3) e o traço que separa as duas linhas (4). Assim desvanecem com o texto.
+#  de uma letra de 58 px e reduzidos com anti-aliasing: o termómetro (2) e a
+#  gota (3), com o reflexo em baixo à esquerda. Assim desvanecem com o texto.
 MEDIDA_DOS_ICONES = 58
 FINURA            = 16
 
@@ -48,17 +49,13 @@ FINURA            = 16
 def icone(c, tamanho):
     """A imagem, o avanço, e a altura do topo sobre a linha de base."""
     e = FINURA
-    if c == '\x04':
-        w, h, acima, folga = 150, 2, 2, 0
-    elif c == '\x03':
+    if c == '\x03':
         w, h, acima, folga = 30, 47, 44, 11
     else:
         w, h, acima, folga = 22, 48, 43, 13
     grande = Image.new('L', (w * e, h * e), 0)
     d = ImageDraw.Draw(grande)
-    if c == '\x04':
-        d.rectangle((0, 0, w * e, h * e), fill=255)
-    elif c == '\x03':
+    if c == '\x03':
         def curva(p, n=60):
             return [tuple(e * sum(b * q[k] for b, q in zip(
                 ((1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u * u * (1 - u), u ** 3), p))
@@ -66,6 +63,12 @@ def icone(c, tamanho):
         d.polygon(curva(((15, 0), (21, 12), (30, 21), (30, 32))) +
                   curva(((0, 32), (0, 21), (9, 12), (15, 0))), fill=255)
         d.ellipse((0, 17 * e, 30 * e, 47 * e), fill=255)
+        #  O reflexo: um arco com as pontas redondas, aberto no azul.
+        raio, grossura = 9.5, 3.4
+        for k in range(181):
+            a = math.radians(95 + 85 * k / 180)
+            x, y, m = 15 + raio * math.cos(a), 32 + raio * math.sin(a), grossura / 2
+            d.ellipse(((x - m) * e, (y - m) * e, (x + m) * e, (y + m) * e), fill=0)
     else:
         d.rounded_rectangle((5 * e, 0, 17 * e, 40 * e), radius=6 * e, fill=255)
         d.ellipse((0, 26 * e, 22 * e, 48 * e), fill=255)
@@ -108,7 +111,7 @@ def vlw(tamanho, caracteres=CARACTERES):
         if c == ' ':
             cabecalhos += struct.pack('>7i', ord(c), 0, 0, av[c], 0, 0, 0)
             continue
-        if c in '\x02\x03\x04':
+        if c in '\x02\x03':
             img, avanco, acima = icone(c, tamanho)
             cabecalhos += struct.pack('>7i', ord(c), img.height, img.width, avanco, acima, 0, 0)
             mapas += img.tobytes()

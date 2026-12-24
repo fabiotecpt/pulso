@@ -10,6 +10,9 @@
 //  partículas que andam à volta são o sinal de vida: paradas, a tarefa
 //  encravou; aos soluços, o núcleo está ocupado ou a flash está a gravar.
 //
+//  Os botões do ecrã também se leem aqui: o esquerdo e o direito passam ao ecrã
+//  anterior e ao seguinte.
+//
 //  Passam cinco ecrãs: o relógio, a potência, o dinheiro por hora, a estimativa
 //  do mês e o ambiente. Os de situação entram sobre esta base (documentação do ecra, 19).
 // ============================================================================

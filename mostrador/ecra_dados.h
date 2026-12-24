@@ -6,8 +6,8 @@
 //  e porquê: documentação do ecra, 19.
 //
 //  OS NÚMEROS
-//    19001 a 19049   os parâmetros; de 19006 para cima ficam para os que vêm
-//                    (a lista dos ecrãs escolhidos, o tempo por ecrã…)
+//    19001 a 19049   os parâmetros; de 19007 para cima ficam para os que vêm
+//                    (a lista dos ecrãs escolhidos…)
 //    19050 a 19195   o estado; de 19063 para cima ficam para os que vêm (o
 //                    ecrã em vigor, a situação em vigor…)
 //    19196 a 19199   os quatro dados comuns
@@ -67,6 +67,14 @@ DADO(uint8_t, horaDeFimDoBrilhoReduzido, BLOCO_DO_ECRA + 5, 1, 7,
      .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
      .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ecra",
      .ajuda = "Hora legal em que o brilho reduzido acaba, inclusive: com 7, acaba às 07:59.",
+     .semReinicio = true)
+
+//  Em princípio temporário. Conta com a passagem para ele, que dura 0,7 s.
+DADO(uint8_t, tempoPorEcra, BLOCO_DO_ECRA + 6, 1, 5,
+     .rotulo = "Tempo por ecrã", .unidade = "s", .restricao = intervalo(2, 60),
+     .leitura = CANAIS_DE_PARAMETRO, .escrita = CANAIS_DE_CONFIGURACAO,
+     .ficheiro = FICHEIRO_CONFIGURACAO, .grupo = "ecra",
+     .ajuda = "Quanto tempo fica cada ecrã antes de passar ao seguinte.",
      .semReinicio = true)
 
 // ============================================================================

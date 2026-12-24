@@ -30,6 +30,10 @@
 //  identificador, o estado, a orientação e o formato do pixel. Um painel
 //  desconfigurado, ou que volta depois de não responder, inicia-se de novo,
 //  sem reiniciar o produto.
+//
+//  OS BOTÕES leem-se em cada quadro, comparando o nível com o da leitura
+//  anterior, sem interrupções. Um toque inteiro durante uma paragem da tarefa
+//  (a flash, a reconstrução do arranque) perde-se.
 // ============================================================================
 
 #include "ecra.h"
@@ -70,8 +74,8 @@ static const int64_t ECRA_CADENCIA_MS = 33LL;
 //  cadência.
 static const int64_t ECRA_LEITURA_DA_HORA_MS = 250LL;
 
-//  Quanto tempo fica cada ecrã, e quanto demora a passar ao seguinte.
-static const int64_t ECRA_TEMPO_POR_ECRA_MS      = 8000LL;
+//  Quanto demora a passar de um ecrã a outro. O tempo de cada ecrã é o
+//  parâmetro tempoPorEcra (19006).
 static const int64_t ECRA_DURACAO_DA_PASSAGEM_MS = 700LL;
 
 //  O fundo branco.
@@ -95,6 +99,10 @@ static const uint8_t COMANDO_DO_FORMATO_DO_PIXEL = 0x0C;
 static const int64_t ECRA_NOVA_TENTATIVA_MS = 10000LL;
 
 static const int64_t ECRA_UM_SEGUNDO_MS = 1000LL;
+
+//  O mínimo entre duas leituras dos botões: mais do que os contactos demoram
+//  a assentar, e menos do que a cadência, para se lerem em todos os quadros.
+static const int64_t ECRA_LEITURA_DOS_BOTOES_MS = 20LL;
 
 //  O desenho mede-se num ecrã de 240 e escala-se pelo raio: o mesmo código
 //  serve o de 360.
@@ -205,7 +213,7 @@ void ecraConsultar(void (*funcao)(const EstadoEcra& estado, void* contexto), voi
 // ---------------------------------------------------------------------------
 //  Os ecrãs
 // ---------------------------------------------------------------------------
-//  Cada um é um conteúdo: o tema (as cores) e até quatro linhas de texto. Monta-se à
+//  Cada um é um conteúdo: o tema (as cores) e até três linhas de texto. Monta-se à
 //  ECRA_LEITURA_DA_HORA_MS com o que as outras tarefas publicaram; um ecrã sem
 //  valor não existe, e salta-se.
 
@@ -226,9 +234,8 @@ static const CorDoEcra COR_A_CONSUMIR     = {10, 122, 128};
 static const CorDoEcra COR_A_INJETAR      = {201, 133, 0};
 static const CorDoEcra COR_DA_TEMPERATURA = {228, 87, 46};
 static const CorDoEcra COR_DA_HUMIDADE    = {47, 128, 237};
-static const CorDoEcra COR_DO_TRACO       = {220, 228, 231};
 
-static const uint8_t ECRA_NUMERO_DE_LINHAS = 4;
+static const uint8_t ECRA_NUMERO_DE_LINHAS = 3;
 
 struct LinhaDoEcra {
   char           texto[24];
@@ -258,16 +265,12 @@ static const uint8_t ECRA_NUMERO_DE_ECRAS = 5;
 #define ECRA_PASSAR_AO_TEXTO "\001"
 #define ECRA_TERMOMETRO      "\002"
 #define ECRA_GOTA            "\003"
-#define ECRA_TRACO           "\004"
 
 static ConteudoDoEcra ecraConteudos[ECRA_NUMERO_DE_ECRAS] = {};
 
 static const char* const ECRA_DIAS_DA_SEMANA[] = {"Segunda-feira", "Terça-feira", "Quarta-feira",
                                                   "Quinta-feira",  "Sexta-feira", "Sábado",
                                                   "Domingo"};
-static const char* const ECRA_MESES[] = {"janeiro", "fevereiro", "março",    "abril",
-                                         "maio",    "junho",     "julho",    "agosto",
-                                         "setembro", "outubro",  "novembro", "dezembro"};
 
 static void ecraEscreverLinha(ConteudoDoEcra& conteudo, uint8_t linha, const uint8_t* letra,
                               float linhaDeBase, const CorDoEcra& cor, const char* formato, ...) {
@@ -290,13 +293,12 @@ static void ecraMontarRelogio(ConteudoDoEcra& c, bool temHora, const HoraLegal& 
     ecraEscreverLinha(c, 1, ECRA_LETRA_DA_HORA, 139.6f, COR_DA_HORA, "--:--");
     return;
   }
-  ecraEscreverLinha(c, 0, ECRA_LETRA_DO_TEXTO, 80.3f, COR_DO_TEXTO, "%s",
+  ecraEscreverLinha(c, 0, ECRA_LETRA_DO_TEXTO, 84.3f, COR_DO_TEXTO, "%s",
                     ECRA_DIAS_DA_SEMANA[(legal.diaDaSemana + 6) % 7]);
-  ecraEscreverLinha(c, 1, ECRA_LETRA_DA_HORA, 135.6f, COR_DA_HORA, "%02u:%02u", legal.hora,
+  ecraEscreverLinha(c, 1, ECRA_LETRA_DA_HORA, 139.6f, COR_DA_HORA, "%02u:%02u", legal.hora,
                     legal.minuto);
-  ecraEscreverLinha(c, 2, ECRA_LETRA_DO_TEXTO, 160.3f, COR_DO_TEXTO, "%u de %s", legal.dia,
-                    ECRA_MESES[(legal.mes + 11) % 12]);
-  ecraEscreverLinha(c, 3, ECRA_LETRA_DO_TEXTO, 178.9f, COR_DO_TEXTO, "de %u", legal.ano);
+  ecraEscreverLinha(c, 2, ECRA_LETRA_DO_TEXTO, 164.3f, COR_DO_TEXTO, "%02u/%02u/%u", legal.dia,
+                    legal.mes, legal.ano);
 }
 
 //  Os ecrãs de um valor têm a mesma forma: o que é, o número e a unidade.
@@ -414,8 +416,7 @@ static void ecraMontarAmbiente() {
   ecraEscreverLinha(c, 0, ECRA_LETRA_DO_AMBIENTE, 108.2f, COR_DA_TEMPERATURA,
                     ECRA_TERMOMETRO "%s%d,%d" ECRA_PASSAR_AO_TEXTO "°C", a.temperatura < 0 ? "-" : "",
                     decimas / 10, decimas % 10);
-  ecraEscreverLinha(c, 1, ECRA_LETRA_DO_AMBIENTE, 120.7f, COR_DO_TRACO, ECRA_TRACO);
-  ecraEscreverLinha(c, 2, ECRA_LETRA_DO_AMBIENTE, 158.9f, COR_DA_HUMIDADE,
+  ecraEscreverLinha(c, 1, ECRA_LETRA_DO_AMBIENTE, 158.9f, COR_DA_HUMIDADE,
                     ECRA_GOTA "%u" ECRA_PASSAR_AO_TEXTO "%%", a.humidade);
 }
 
@@ -434,19 +435,33 @@ static ConteudoDoEcra ecraMostrado           = {};    // o do último quadro
 static float          ecraAvancoDaPassagem   = 1.0f;  // 0..1, do tema que sai ao que entra
 static float          ecraOpacidadeDoTexto   = 1.0f;
 
-static EcraDeDados ecraSeguinte() {
+//  Os toques por atender: para a frente, positivos; para trás, negativos.
+static int16_t ecraPassosPedidos = 0;
+
+//  O ecrã com valor a seguir a este ou, com o sentido a -1, o anterior; o
+//  próprio, se não houver outro.
+static EcraDeDados ecraVizinho(EcraDeDados de, int8_t sentido) {
   for (uint8_t i = 1; i < ECRA_NUMERO_DE_ECRAS; i++) {
-    const uint8_t candidato = (uint8_t)((ecraEmVigor + i) % ECRA_NUMERO_DE_ECRAS);
+    const uint8_t salto     = (sentido > 0) ? i : (uint8_t)(ECRA_NUMERO_DE_ECRAS - i);
+    const uint8_t candidato = (uint8_t)((de + salto) % ECRA_NUMERO_DE_ECRAS);
     if (ecraConteudos[candidato].existe) return (EcraDeDados)candidato;
   }
-  return ecraEmVigor;
+  return de;
 }
 
-static void ecraEscolherConteudo(int64_t agora) {
+//  Os toques dados durante uma passagem esperam pelo fim dela, e atendem-se
+//  todos numa passagem só: dois seguidos saltam dois ecrãs.
+static void ecraEscolherConteudo(int64_t agora, int64_t tempoPorEcraMs) {
   if (ecraInicioDaPassagemMs < 0) {
     const ConteudoDoEcra& atual = ecraConteudos[ecraEmVigor];
     EcraDeDados           alvo  = ecraEmVigor;
-    if (!atual.existe || agora - ecraEmVigorDesdeMs >= ECRA_TEMPO_POR_ECRA_MS) alvo = ecraSeguinte();
+    if (ecraPassosPedidos != 0) {
+      for (; ecraPassosPedidos > 0; ecraPassosPedidos--) alvo = ecraVizinho(alvo, 1);
+      for (; ecraPassosPedidos < 0; ecraPassosPedidos++) alvo = ecraVizinho(alvo, -1);
+      ecraEmVigorDesdeMs = agora;
+    } else if (!atual.existe || agora - ecraEmVigorDesdeMs >= tempoPorEcraMs) {
+      alvo = ecraVizinho(ecraEmVigor, 1);
+    }
 
     if (alvo != ecraEmVigor || (atual.existe && ecraMostrado.existe && atual.tema != ecraMostrado.tema)) {
       ecraQueSai             = ecraMostrado;
@@ -474,6 +489,37 @@ static void ecraEscolherConteudo(int64_t agora) {
   //  Um ecrã que deixou de ter valor a meio da passagem fica com o último até
   //  ela acabar, e salta-se a seguir.
   if (ecraConteudos[ecraEmVigor].existe) ecraMostrado = ecraConteudos[ecraEmVigor];
+}
+
+// ---------------------------------------------------------------------------
+//  Os botões
+// ---------------------------------------------------------------------------
+//  Conta a mudança de solto para premido; ficar premido não repete. O do
+//  centro ainda não faz nada, e por isso não se lê.
+
+struct BotaoDoEcra {
+  int8_t pino;
+  int8_t passo;      // o que um toque pede: 1 o ecrã seguinte, -1 o anterior
+  bool   premido;    // o da última leitura
+};
+
+static BotaoDoEcra ecraBotoes[] = {{PINO_DO_BOTAO_ESQUERDO, -1, false},
+                                   {PINO_DO_BOTAO_DIREITO, 1, false}};
+
+static void ecraIniciarBotoes() {
+  pinMode(PINO_DO_BOTAO_DO_CENTRO, INPUT_PULLUP);
+  for (BotaoDoEcra& b : ecraBotoes) pinMode(b.pino, INPUT_PULLUP);
+}
+
+static void ecraLerBotoes(int64_t agora) {
+  static int64_t ultimaLeitura = 0;
+  if (agora - ultimaLeitura < ECRA_LEITURA_DOS_BOTOES_MS) return;
+  ultimaLeitura = agora;
+  for (BotaoDoEcra& b : ecraBotoes) {
+    const bool premido = digitalRead(b.pino) == LOW;
+    if (premido && !b.premido) ecraPassosPedidos = (int16_t)(ecraPassosPedidos + b.passo);
+    b.premido = premido;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -755,12 +801,12 @@ static bool ecraLinhasIguais(const LinhaDoEcra& a, const LinhaDoEcra& b) {
          a.cor.r == b.cor.r && a.cor.g == b.cor.g && a.cor.b == b.cor.b;
 }
 
-static void ecraDesenharQuadro(int64_t agora) {
+static void ecraDesenharQuadro(int64_t agora, int64_t tempoPorEcraMs) {
   const int32_t  centro = LARGURA_DO_ECRA / 2;
   const float    escala = (float)centro / ECRA_RAIO_DE_REFERENCIA;
   const uint16_t fundo  = ecraCor565(ECRA_FUNDO);
 
-  ecraEscolherConteudo(agora);
+  ecraEscolherConteudo(agora, tempoPorEcraMs);
 
   //  As partículas: andam sempre, e é isso que diz que a tarefa está viva.
   //  Primeiro onde vão estar; o desenho vem depois de apagar tudo o que
@@ -1214,7 +1260,7 @@ static uint32_t ecraTempoDaTarefaUs() {
 // ---------------------------------------------------------------------------
 
 static void ecraTarefa(void* /*parametro*/) {
-  //  Os parâmetros gravados, por cima dos de fábrica. Os do brilho mudam
+  //  Os parâmetros gravados, por cima dos de fábrica. Mudam todos
   //  depois sem reiniciar, pela configuracaoAplicarNovos no ciclo.
   configuracaoCarregar(REGISTO_DA_TAREFA, &ecraTrabalho);
   EstadoEcra& d = ecraTrabalho;
@@ -1230,6 +1276,7 @@ static void ecraTarefa(void* /*parametro*/) {
 
   d.cadenciaMs.definir(ECRA_CADENCIA_MS);
   ecraLigarTe();
+  ecraIniciarBotoes();
   ecraEmVigorDesdeMs = agoraEmMs();
 
   //  A leitura vigia logo no primeiro quadro; o TE precisa de uma cadência
@@ -1247,7 +1294,7 @@ static void ecraTarefa(void* /*parametro*/) {
     const int64_t  inicio         = agoraEmMs();
     const uint32_t inicioNaTarefa = ecraTempoDaTarefaUs();
 
-    //  O brilho gravado sem reiniciar: refaz-se já, sem esperar pela hora.
+    //  Os parâmetros gravados sem reiniciar: o brilho refaz-se já, sem esperar pela hora.
     if (configuracaoAplicarNovos(REGISTO_DA_TAREFA, &ecraTrabalho)) {
       ultimaLeituraDaHora = inicio - ECRA_LEITURA_DA_HORA_MS;
     }
@@ -1257,7 +1304,8 @@ static void ecraTarefa(void* /*parametro*/) {
       ultimaLeituraDaHora = inicio;
     }
 
-    ecraDesenharQuadro(inicio);
+    ecraLerBotoes(inicio);
+    ecraDesenharQuadro(inicio, (int64_t)d.tempoPorEcra.valor * ECRA_UM_SEGUNDO_MS);
 
     const int64_t fim     = agoraEmMs();
     const int64_t duracao = (int64_t)((ecraTempoDaTarefaUs() - inicioNaTarefa + 500u) / 1000u);
